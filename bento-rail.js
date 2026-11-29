@@ -51,6 +51,65 @@
     { id: "tally", href: "tally.html", title: "Tally", icon: ICON.tally },
   ];
 
+  // Use the same section order for links, keyboard navigation and browser history.
+  function sectionIndex(href) {
+    if (!href) return -1;
+    const url = new URL(href);
+    if (url.origin !== location.origin) return -1;
+    const name = url.pathname.split("/").pop().replace(/\.html$/, "");
+    return DESKTOP_LINKS.findIndex(link => link.id === (name === "todo-m" ? "todo" : name));
+  }
+
+  const section = sectionIndex(location.href);
+  const root = document.documentElement;
+  const motionAllowed = () => !matchMedia("(prefers-reduced-motion: reduce)").matches &&
+    root.dataset.workspaceLocked !== "true" && root.dataset.workspaceReady !== "false";
+
+  window.addEventListener("pageswap", event => {
+    const transition = event.viewTransition;
+    if (!transition) return;
+    // A skipped snapshot (e.g. viewport resize or rapid navigation) rejects ready.
+    transition.ready.catch(() => {});
+    const next = sectionIndex(event.activation?.entry?.url);
+    if (section < 0 || !motionAllowed() || (event.activation && (next < 0 || next === section))) {
+      transition.skipTransition();
+      return;
+    }
+    // Both directions capture the same surfaces. Older engines may only report
+    // the destination on arrival, where the actual direction is selected.
+    transition.types.add("section-slide");
+  });
+
+  function revealSection(event) {
+    const activation = window.navigation?.activation;
+    const kind = activation?.navigationType || performance.getEntriesByType("navigation")[0]?.type;
+    const from = activation ? activation.from?.url : document.referrer;
+    const previous = sectionIndex(from);
+    const transition = event?.viewTransition;
+    transition?.ready.catch(() => {});
+    if (kind === "reload" || (!activation && kind === "back_forward") ||
+        previous < 0 || section < 0 || previous === section || !motionAllowed()) {
+      transition?.skipTransition();
+      return;
+    }
+    const direction = section > previous ? "down" : "up";
+    if (transition) {
+      transition.types.add("section-slide");
+      transition.types.add("section-" + direction);
+    } else if (document.referrer || kind === "traverse") {
+      root.dataset.sectionEntry = direction;
+    }
+  }
+  if ("onpagereveal" in window) window.addEventListener("pagereveal", revealSection);
+  else revealSection();
+  function clearEntry() { delete root.dataset.sectionEntry; }
+  window.addEventListener("pagehide", clearEntry);
+  function finishEntry(event) {
+    if (event.animationName === "section-arrive" && event.target.matches(".main-area")) clearEntry();
+  }
+  document.addEventListener("animationend", finishEntry);
+  document.addEventListener("animationcancel", finishEntry);
+
   function navLinks() {
     return isNarrow() ? MOBILE_LINKS : DESKTOP_LINKS;
   }

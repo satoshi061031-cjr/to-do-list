@@ -1,9 +1,11 @@
-const CACHE_NAME = 'todo-v340';
+const CACHE_NAME = 'todo-v344-section-slide';
 const SCOPE_PATH = new URL(self.registration.scope).pathname.replace(/\/$/, '');
 const withScope = (path) => `${SCOPE_PATH}${path}`;
 const urlsToCache = [
   '/',
   '/index.html',
+  '/welcome.css',
+  '/welcome.js',
   '/tools.html',
   '/notes.html',
   '/review.html',

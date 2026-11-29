@@ -882,6 +882,67 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.equal(await page.locator("#todo-agent-overlay").isVisible(), false);
   });
 
+  await t.test("the nine original welcome ghosts blink, track touch and mouse, and rest with reduced motion", async () => {
+    const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    await page.goto(base + "/");
+    const stage = await page.locator(".welcome-stage").boundingBox();
+    const images = page.locator(".welcome-cast .spirit img");
+    assert.equal(await images.count(), 9);
+    assert.ok(await images.evaluateAll(nodes => nodes.every(img =>
+      img.getAttribute("src") === "welcome-sticker.png" && img.naturalWidth > 0)));
+    const blinks = await page.locator(".spirit-eye-large").evaluateAll(eyes => eyes.map(eye => {
+      const { animationName, animationDelay } = getComputedStyle(eye);
+      return [animationName, animationDelay];
+    }));
+    assert.ok(blinks.every(([name]) => name === "spirit-blink"));
+    assert.equal(new Set(blinks.map(([, delay]) => delay)).size, 9);
+    const gaze = () => parseFloat(document.querySelector(".spirit").style.getPropertyValue("--look-x")) || 0;
+    await page.touchscreen.tap(Math.round(stage.x + 12), Math.round(stage.y + stage.height / 2));
+    await page.waitForFunction(() => parseFloat(getComputedStyle(document.querySelector(".spirit-eye-large"), "::after").translate) < 0);
+    await page.waitForFunction(() => document.querySelector(".spirit").style.getPropertyValue("--look-x") === "0.0%");
+    const cast = await page.locator(".welcome-cast").boundingBox();
+    const finger = await page.context().newCDPSession(page);
+    const start = { x: Math.round(cast.x + 8), y: Math.round(cast.y + cast.height * .7) };
+    const end = { x: Math.round(cast.x + cast.width - 8), y: Math.round(cast.y + 12) };
+    await finger.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [start] });
+    await page.waitForFunction(() => parseFloat(document.querySelector(".spirit").style.getPropertyValue("--look-x")) < 0);
+    await finger.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [end] });
+    await page.waitForFunction(() => parseFloat(getComputedStyle(document.querySelector(".spirit-eye-large"), "::after").translate) > 0);
+    await finger.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await page.waitForFunction(() => document.querySelector(".spirit").style.getPropertyValue("--look-x") === "0.0%");
+    await page.mouse.move(stage.x + stage.width - 12, stage.y + stage.height / 2);
+    await page.waitForFunction(() => parseFloat(getComputedStyle(document.querySelector(".spirit-eye-small")).translate) > 0);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.touchscreen.tap(Math.round(stage.x + stage.width - 12), Math.round(stage.y + stage.height / 2));
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await page.evaluate(gaze), 0);
+    assert.equal(await page.locator(".spirit-face i").first().evaluate(eye => getComputedStyle(eye).animationName), "none");
+  });
+
+  await t.test("the compact welcome panel softens the glass, centers the copy and honors reduced transparency", async () => {
+    const page = await pageFor();
+    await page.goto(base + "/");
+    const glass = page.locator(".welcome-stage");
+    assert.equal(await page.locator(".welcome-entry > :first-child").getAttribute("id"), "welcome-title");
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 700 });
+      for (const selector of [".welcome-title", ".welcome-reveal-copy"]) {
+        assert.equal(await page.locator(selector).evaluate(el => getComputedStyle(el).textAlign), "center");
+      }
+    }
+    const material = await glass.evaluate(el => {
+      const style = getComputedStyle(el, "::before");
+      return [style.filter, style.backdropFilter, getComputedStyle(el).filter];
+    });
+    assert.match(material[0], /blur/);
+    assert.match(material[1], /blur/);
+    assert.equal(material[2], "none");
+    const client = await page.context().newCDPSession(page);
+    await client.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "reduce" }] });
+    assert.equal(await glass.evaluate(el => getComputedStyle(el, "::before").backdropFilter), "none");
+    assert.equal(await glass.evaluate(el => getComputedStyle(el, "::before").filter), "none");
+  });
+
   await t.test("Google sign-in and local Guest are consistent and preserve device data", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const signins = [];
@@ -1176,6 +1237,63 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     await page.waitForFunction(() => scrollY > 0);
     assert.ok(page.url().includes("todo-m.html"));
     assert.ok(await page.locator('[data-rail-page="todo"]').evaluate(node => node.hasAttribute("data-dock-active")));
+  });
+
+  await t.test("primary navigation slides the content in rail order and respects reduced motion", async () => {
+    for (const phone of [false, true]) {
+      const page = await pageFor(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : {});
+      if (phone) {
+        // Exercise the live-content fallback even on browsers with native snapshots.
+        await page.route(/\/m-dock\.css(?:\?.*)?$/, async route => {
+          const response = await route.fetch();
+          await route.fulfill({ response, body: (await response.text()) + "\n@view-transition { navigation: none; }" });
+        });
+      }
+      await page.addInitScript(() => {
+        async function capture(event) {
+          const transition = event.viewTransition;
+          if (transition) await transition.ready.catch(() => {});
+          requestAnimationFrame(() => {
+            const pane = document.querySelector(".main-area");
+            const entering = document.getAnimations().find(animation => animation.animationName === "section-arrive");
+            const first = entering?.effect.getKeyframes()[0];
+            window.sectionPaint = {
+              offset: first ? new DOMMatrix(first.transform).m42 : 0,
+              mode: transition?.types.has("section-slide") ? "native" : document.documentElement.dataset.sectionEntry,
+              paneAnimated: entering?.effect.target === pane,
+              rail: transition ? getComputedStyle(document.documentElement, "::view-transition-new(section-rail)").animationName : null,
+            };
+          });
+        }
+        window.addEventListener("onpagereveal" in window ? "pagereveal" : "DOMContentLoaded", capture);
+      });
+      async function paint() {
+        await page.waitForFunction(() => !!window.sectionPaint);
+        return page.evaluate(() => window.sectionPaint);
+      }
+      const home = phone ? "/todo-m.html#today" : "/todo.html#today";
+      await page.goto(base + home);
+      assert.equal((await paint()).offset, 0);
+      const calendar = page.locator('[data-rail-page="calendar"]');
+      if (phone) await calendar.tap();
+      else { await calendar.focus(); await page.keyboard.press("Enter"); }
+      await page.waitForURL("**/calendar.html");
+      const forward = await paint();
+      assert.ok(forward.offset < 0, "Calendar moves down from above");
+      if (forward.mode === "native") assert.equal(forward.rail, "none");
+      else assert.equal(forward.paneAnimated, true);
+      assert.equal(await page.locator(".bento-rail").evaluate(rail => getComputedStyle(rail).animationName), "none");
+      if (phone) assert.equal(forward.mode, "down");
+      await page.goBack({ waitUntil: "commit" });
+      await page.waitForURL(base + home);
+      assert.ok((await paint()).offset > 0, "Workbench returns from below");
+      await page.reload();
+      assert.equal((await paint()).offset, 0);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await calendar.click();
+      await page.waitForURL("**/calendar.html");
+      assert.equal((await paint()).offset, 0);
+    }
   });
 
   await t.test("phone dock follows touch and navigates once on release", async () => {

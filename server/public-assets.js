@@ -1,6 +1,8 @@
 // Only these client files may be served over HTTP or bundled for Capacitor.
 module.exports = [
   "index.html",
+  "welcome.css",
+  "welcome.js",
   "tools.html",
   "notes.html",
   "review.html",
