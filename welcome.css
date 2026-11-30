@@ -145,13 +145,15 @@
 .welcome-entry :is(button, a):focus-visible { outline: 2px solid var(--text); outline-offset: var(--space-xs); }
 
 @media (max-width: 880px) {
+  body { min-height: 100dvh; }
   .welcome-screen {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto auto;
-    align-content: start;
+    min-height: 100dvh;
+    align-content: center;
     gap: var(--space-lg);
     padding: max(var(--space-sm), env(safe-area-inset-top)) max(var(--space-sm), env(safe-area-inset-right))
-      max(var(--space-lg), env(safe-area-inset-bottom)) max(var(--space-sm), env(safe-area-inset-left));
+      max(var(--space-sm), env(safe-area-inset-bottom)) max(var(--space-sm), env(safe-area-inset-left));
     background:
       radial-gradient(ellipse 80% 30% at 94% 28%, color-mix(in srgb, var(--primary) 38%, transparent), transparent),
       radial-gradient(ellipse 66% 32% at 4% 3%, color-mix(in srgb, var(--primary) 26%, transparent), transparent),

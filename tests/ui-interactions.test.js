@@ -924,12 +924,25 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     await page.goto(base + "/");
     const glass = page.locator(".welcome-stage");
     assert.equal(await page.locator(".welcome-entry > :first-child").getAttribute("id"), "welcome-title");
-    for (const width of [390, 320]) {
-      await page.setViewportSize({ width, height: 700 });
+    for (const [width, height] of [[393, 728], [393, 814], [320, 568]]) {
+      await page.setViewportSize({ width, height });
       for (const selector of [".welcome-title", ".welcome-reveal-copy"]) {
         assert.equal(await page.locator(selector).evaluate(el => getComputedStyle(el).textAlign), "center");
       }
+      const [top, bottom] = await glass.evaluate(el => {
+        const screen = getComputedStyle(el.parentElement);
+        const button = document.querySelector(".welcome-enter").getBoundingClientRect();
+        return [
+          el.getBoundingClientRect().top - parseFloat(screen.paddingTop),
+          window.visualViewport.height - button.bottom - parseFloat(screen.paddingBottom),
+        ];
+      });
+      assert.ok(top >= 0 && Math.abs(top - bottom) <= 1, "Center the entire login group inside the safe area");
     }
+    await page.setViewportSize({ width: 320, height: 300 });
+    assert.ok((await glass.boundingBox()).y >= 0, "Short screens keep the top of the illustration reachable");
+    await page.locator(".welcome-enter").scrollIntoViewIfNeeded();
+    assert.ok(await page.locator(".welcome-enter").evaluate(el => el.getBoundingClientRect().bottom <= window.visualViewport.height + 1));
     const material = await glass.evaluate(el => {
       const style = getComputedStyle(el, "::before");
       return [style.filter, style.backdropFilter, getComputedStyle(el).filter];
