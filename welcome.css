@@ -31,7 +31,7 @@
   font: 900 clamp(5rem, 20cqw, 12rem)/1 var(--font-display);
   letter-spacing: -.052em;
   padding-inline-end: .07em;
-  color: var(--text);
+  color: var(--primary);
 }
 .welcome-cast {
   position: relative;
