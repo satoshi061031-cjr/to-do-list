@@ -15,7 +15,8 @@
     animation: section-arrive var(--section-duration) var(--ease-continuity);
   }
   @supports selector(:active-view-transition-type(section-slide)) {
-    @view-transition { navigation: auto; }
+    /* Phone navigation animates the live pane so the dock can receive touches throughout. */
+    @media (min-width: 820px) { @view-transition { navigation: auto; } }
     :root:active-view-transition-type(section-slide) {
       & .main-area { view-transition-name: section-pane; }
       & .bento-rail { view-transition-name: section-rail; }

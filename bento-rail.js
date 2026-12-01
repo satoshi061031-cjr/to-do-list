@@ -461,13 +461,6 @@
           nav.classList.remove("dock-instant");
           if (!gesture?.dragging) place(selected());
         });
-        if (saved && !motion.matches) {
-          const direction = Math.sign(controls().indexOf(target) / (items.length - 1) - saved.from);
-          document.querySelector(".main-area")?.animate([
-            { opacity: 0.92, transform: `translateX(${direction * 8}px)` },
-            { opacity: 1, transform: "translateX(0)" },
-          ], { duration: 160, easing: "ease-out" });
-        }
       } else place(target);
     }
     function schedule() {

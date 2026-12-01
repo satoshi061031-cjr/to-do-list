@@ -7,7 +7,7 @@ const { spawn } = require("node:child_process");
 const { chromium } = require("playwright-core");
 const { readStore } = require("../server/snapshot-values");
 
-test("browser interactions on desktop and touch screens", { timeout: 360_000 }, async t => {
+test("browser interactions on desktop and touch screens", async t => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "daily-space-ui-"));
   const port = 45000 + Math.floor(Math.random() * 5000);
   const base = `http://127.0.0.1:${port}`;
@@ -38,6 +38,10 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
   t.afterEach(async () => {
     await Promise.all(browser.contexts().map(context => context.close()));
   });
+  // Each scenario gets its own deadline, regardless of time spent in earlier scenarios.
+  function browserCase(name, run) {
+    return t.test(name, { timeout: 60_000 }, run);
+  }
   const errors = [];
 
   async function pageFor(options = {}) {
@@ -89,7 +93,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     await button.click(); await closeTaskFilters(page);
   }
 
-  await t.test("save feedback keeps task positions stable and the day range returns to the chosen date", async () => {
+  await browserCase("save feedback keeps task positions stable and the day range returns to the chosen date", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await page.route("https://**/*", route => route.abort());
     await page.addInitScript(() => sessionStorage.setItem("daily-space-guest-save-dismissed-v1", "1"));
@@ -106,7 +110,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     await page.locator('#m-add-task').tap(); assert.equal(await page.locator('#m-task-date').inputValue(), future);
   });
 
-  await t.test("selected calendar weekday has readable contrast in both themes", async () => {
+  await browserCase("selected calendar weekday has readable contrast in both themes", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await page.route('https://**/*', route => route.abort());
     await page.goto(`${base}/calendar.html`, { waitUntil: 'load' });
@@ -124,7 +128,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     }
   });
 
-  await t.test("Calendar task titles open editable details and completion and drawer targets remain at least 44px", async () => {
+  await browserCase("Calendar task titles open editable details and completion and drawer targets remain at least 44px", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await page.route("https://**/*", route => route.abort());
     await page.addInitScript(() => {
@@ -162,7 +166,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     }
   });
 
-  await t.test("phone More theme control responds to touch and keyboard and persists across pages and reloads", async () => {
+  await browserCase("phone More theme control responds to touch and keyboard and persists across pages and reloads", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await page.route("https://**/*", route => route.abort());
     await page.goto(`${base}/todo-m.html`, { waitUntil: "load" });
@@ -210,7 +214,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "dark");
   });
 
-  await t.test("quick capture previews dates explicitly, persists time, and exposes future tasks in the next seven days", async () => {
+  await browserCase("quick capture previews dates explicitly, persists time, and exposes future tasks in the next seven days", async () => {
     const page=await pageFor({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
     await page.goto(`${base}/todo-m.html`,{waitUntil:'load'});
     await page.locator('#m-add-task').click();await page.locator('#m-task-title').fill('明天下午三点取快递');
@@ -237,7 +241,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     await selectTaskRange(page, 'week');await captureMail(page,'upcoming-desktop-light.png');
   });
 
-  await t.test("phone task swipes reveal explicit actions, complete with Undo, and cancel vertical and interrupted gestures",async()=>{
+  await browserCase("phone task swipes reveal explicit actions, complete with Undo, and cancel vertical and interrupted gestures",async()=>{
     const page=await pageFor({viewport:{width:390,height:844},isMobile:true,hasTouch:true});await page.goto(`${base}/todo-m.html`,{waitUntil:'load'});
     async function swipe(dx,dy=0,cancel=false){await page.locator('#todo-list [data-id=a] .todo-main').evaluate((target,{dx,dy,cancel})=>{const r=target.getBoundingClientRect(),x=r.left+80,y=r.top+15;const touch=(cx,cy)=>new Touch({identifier:91,target,clientX:cx,clientY:cy});const fire=(type,cx,cy,end=false)=>target.dispatchEvent(new TouchEvent(type,{bubbles:true,cancelable:true,touches:end?[]:[touch(cx,cy)],changedTouches:[touch(cx,cy)]}));fire('touchstart',x,y);fire('touchmove',x+dx,y+dy);fire(cancel?'touchcancel':'touchend',x+dx,y+dy,true);},{dx,dy,cancel});}
     await swipe(5,80);assert.equal(await page.locator('.task-swipe-actions').count(),0);
@@ -259,7 +263,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     await page.locator('#undo-bar button').click();assert.ok(await page.locator('#todo-list [data-id=a]').isVisible());
   });
 
-  await t.test("phone capture follows the viewed day, ignores blank drafts, and preserves a real draft's date", async () => {
+  await browserCase("phone capture follows the viewed day, ignores blank drafts, and preserves a real draft's date", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await page.route("https://**/*", route => route.abort());
     await page.goto(`${base}/todo-m.html`, { waitUntil: "load" });
@@ -305,7 +309,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.equal(await page.evaluate(() => window.DailySpaceTodo.getTasks().find(task => task.text === "An edited undated task").dueDate), null);
   });
 
-  await t.test("Today preserves range, selected date, filters and scroll while explicit search navigation takes precedence", async () => {
+  await browserCase("Today preserves range, selected date, filters and scroll while explicit search navigation takes precedence", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await page.route("https://**/*", route => route.abort());
     await page.addInitScript(() => sessionStorage.setItem("daily-space-guest-save-dismissed-v1", "1"));
@@ -343,7 +347,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.equal(await page.evaluate(() => window.DailySpaceTodo.getVisibleTasks().some(task => task.completed)), false);
   });
 
-  await t.test("changing accounts while the task editor is open preserves each reader's view and private draft", async () => {
+  await browserCase("changing accounts while the task editor is open preserves each reader's view and private draft", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await page.route("https://**/*", route => route.abort());
     const readerA = { userId: "reader-a", email: "reader-a@example.test", label: "Reader A", provider: "Google" };
@@ -390,7 +394,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     await page.locator("#m-add-task").click(); assert.equal(await page.locator("#m-task-title").inputValue(), "Reader A private draft");
   });
 
-  await t.test("save feedback distinguishes failed cloud sync, retries without losing local edits, and shows offline state",async()=>{
+  await browserCase("save feedback distinguishes failed cloud sync, retries without losing local edits, and shows offline state",async()=>{
     const page=await pageFor({viewport:{width:390,height:844},isMobile:true,hasTouch:true});await seedWorkspace(page,true);
     let revision=0,fail=false,payload={},updatedAt=null;
     await page.route('**/api/user/snapshot',async route=>{
@@ -429,7 +433,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     } };
   }
 
-  await t.test('desktop sync pulls cloud edits in place, protects open drafts and exposes conflict choices in Account', async () => {
+  await browserCase('desktop sync pulls cloud edits in place, protects open drafts and exposes conflict choices in Account', async () => {
     const page=await pageFor(); const fixture=await liveSnapshotFixture(page);
     await page.goto(`${base}/todo.html?device=desktop`,{waitUntil:'load'});
     await page.waitForFunction(()=>document.querySelector('.workspace-save-status')?.textContent.includes('Synced to cloud'));
@@ -468,7 +472,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.ok(await page.evaluate(()=>window.DailySpaceTodo.getTasks().some(task=>task.text==='Local content to retain')));
   });
 
-  await t.test('expired sync sessions retain local data and offer usable reconnect controls on phone and desktop', async () => {
+  await browserCase('expired sync sessions retain local data and offer usable reconnect controls on phone and desktop', async () => {
     const page=await pageFor({viewport:{width:390,height:844},isMobile:true,hasTouch:true}); const fixture=await liveSnapshotFixture(page);
     await page.goto(`${base}/todo-m.html`,{waitUntil:'load'});
     await page.waitForFunction(()=>document.querySelector('.workspace-save-status')?.textContent.includes('Synced to cloud'));
@@ -495,7 +499,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.ok(await page.evaluate(()=>window.DailySpaceTodo.getTasks().some(task=>task.text==='Offline desktop note survives expiry')));
   });
 
-  await t.test("Travel phone defaults to today's route, keeps management reachable and remembers explicit views", async () => {
+  await browserCase("Travel phone defaults to today's route, keeps management reachable and remembers explicit views", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await seedWorkspace(page);
     await page.addInitScript(() => {
@@ -542,7 +546,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.ok(await page.locator('#travel-side-title').isVisible(), 'Explicit search navigation keeps its exact target visible');
   });
 
-  await t.test("Travel edits trips and places from itinerary, reorders, and shows bookings and personal spend in travel day mode",async()=>{
+  await browserCase("Travel edits trips and places from itinerary, reorders, and shows bookings and personal spend in travel day mode",async()=>{
     const page=await pageFor({viewport:{width:390,height:844},isMobile:true,hasTouch:true});await seedWorkspace(page);
     await page.addInitScript(()=>{if(sessionStorage.getItem('companion-fixture'))return;sessionStorage.setItem('companion-fixture','1');const state=JSON.parse(localStorage.getItem('travel-book-v1'));state.trips[0].reservations=[{id:'hotel',kind:'hotel',title:'Tokyo hotel',day:2,startDate:'2026-11-03',confirmationCode:'ABC123'}];localStorage.setItem('travel-book-v1',JSON.stringify(state));const tally=JSON.parse(localStorage.getItem('tally-book-v1'));tally.records.push({id:'trip-lunch',tripId:'trip-a',date:'2026-11-03',amount:15,category:'Lunch'});localStorage.setItem('tally-book-v1',JSON.stringify(tally));});
     await page.route('**/api/travel/places?*',route=>route.fulfill({contentType:'application/json',body:JSON.stringify({places:[{title:new URL(route.request().url()).searchParams.get('q'),label:'Tokyo, Japan',lat:35.68,lng:139.69}]})}));
@@ -591,7 +595,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.equal(await page.locator('#todo-list .todo-label').filter({hasText:'Tokyo autumn'}).count(),1);
   });
 
-  await t.test("iOS web bridge publishes Guest task changes and consumes cold and warm Today links", async () => {
+  await browserCase("iOS web bridge publishes Guest task changes and consumes cold and warm Today links", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await page.addInitScript(() => {
       if (!sessionStorage.getItem("widget-test-initialized")) {
@@ -637,7 +641,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     return () => queued.length ? Promise.resolve(queued.shift()) : new Promise(resolve => waiting.push(resolve));
   }
 
-  await t.test("material keeps dialogs in the viewport and respects transparency and motion preferences", async () => {
+  await browserCase("material keeps dialogs in the viewport and respects transparency and motion preferences", async () => {
     const page = await pageFor();
     await page.goto(`${base}/tally.html`, { waitUntil: "load" });
     await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
@@ -671,7 +675,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     await session.detach();
   });
 
-  await t.test("foreign expense rates ignore old currency/date responses and protect manual input", async () => {
+  await browserCase("foreign expense rates ignore old currency/date responses and protect manual input", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await seedWorkspace(page);
     const nextFx = await holdFxRequests(page);
@@ -715,7 +719,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.equal(record.currency, "EUR"); assert.equal(record.fxRate, 6.95); assert.equal(record.date, "2026-12-03");
   });
 
-  await t.test("FX requests cannot cross editor sessions or allow missing foreign rates to be saved", async () => {
+  await browserCase("FX requests cannot cross editor sessions or allow missing foreign rates to be saved", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await seedWorkspace(page);
     const nextFx = await holdFxRequests(page);
@@ -744,7 +748,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("tally-book-v1")).records.find(record => record.category === "After rate failure").fxRate), 7.7);
   });
 
-  await t.test("Agent Back and Forward preserve the page, unsent text and the opening control", async () => {
+  await browserCase("Agent Back and Forward preserve the page, unsent text and the opening control", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await page.goto(`${base}/tally.html`, { waitUntil: "load" });
     await page.goto(`${base}/calendar.html`, { waitUntil: "load" });
@@ -766,7 +770,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     await page.goBack({ waitUntil: "load" }); assert.match(page.url(), /tally\.html$/);
   });
 
-  await t.test("Agent outage fallback confirms deletion and never turns a question into a task", async () => {
+  await browserCase("Agent outage fallback confirms deletion and never turns a question into a task", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await page.route('**/api/agent/status', route => route.fulfill({contentType:'application/json',body:JSON.stringify({configured:true})}));
     await page.route('**/api/agent', route => route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Simulated outage'})}));
@@ -798,7 +802,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.equal(await page.evaluate(() => window.DailySpaceTodo.getTasks().length),offlineCount);
   });
 
-  await t.test("Agent rejects stale success and failure across account changes even when a fetch ignores abort", async () => {
+  await browserCase("Agent rejects stale success and failure across account changes even when a fetch ignores abort", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await page.route('**/api/agent/status', route => route.fulfill({contentType:'application/json',body:JSON.stringify({configured:true})}));
     await page.route('**/api/user/snapshot', route => route.fulfill({contentType:'application/json',body:JSON.stringify({payload:{},revision:0})}));
@@ -837,7 +841,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.match(await page.locator('.todo-agent-hint').textContent(), /responded successfully/);
   });
 
-  await t.test("Agent status errors do not claim connectivity or duplicate a submit while checking", async () => {
+  await browserCase("Agent status errors do not claim connectivity or duplicate a submit while checking", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await page.addInitScript(() => {
       const realFetch = window.fetch.bind(window); window.pendingAgentStatus = [];
@@ -861,7 +865,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     const data = await status.json(); assert.equal(data.modelVerified,false); assert.equal(data.connection, data.configured ? 'unverified' : 'unconfigured');
   });
 
-  await t.test("Back cancels a pending Agent reply and retains the message without stealing focus", async () => {
+  await browserCase("Back cancels a pending Agent reply and retains the message without stealing focus", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await page.route("**/api/agent/status", route => route.fulfill({ contentType: "application/json", body: JSON.stringify({ configured: true }) }));
     let answer, markRequested;
@@ -882,7 +886,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.equal(await page.locator("#todo-agent-overlay").isVisible(), false);
   });
 
-  await t.test("the nine original welcome ghosts blink, track touch and mouse, and rest with reduced motion", async () => {
+  await browserCase("the nine original welcome ghosts blink, track touch and mouse, and rest with reduced motion", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await page.goto(base + "/");
     const stage = await page.locator(".welcome-stage").boundingBox();
@@ -919,7 +923,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.equal(await page.locator(".spirit-face i").first().evaluate(eye => getComputedStyle(eye).animationName), "none");
   });
 
-  await t.test("the compact welcome panel softens the glass, centers the copy and honors reduced transparency", async () => {
+  await browserCase("the compact welcome panel softens the glass, centers the copy and honors reduced transparency", async () => {
     const page = await pageFor();
     await page.goto(base + "/");
     const glass = page.locator(".welcome-stage");
@@ -956,7 +960,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.equal(await glass.evaluate(el => getComputedStyle(el, "::before").filter), "none");
   });
 
-  await t.test("Google sign-in and local Guest are consistent and preserve device data", async () => {
+  await browserCase("Google sign-in and local Guest are consistent and preserve device data", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const signins = [];
     await page.route("**/api/auth/google/start", async route => {
@@ -1004,7 +1008,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.equal(await page.evaluate(() => localStorage.getItem("todo-app-v2")), saved);
   });
 
-  await t.test("completion and addition preserve unrelated rows and focus", async () => {
+  await browserCase("completion and addition preserve unrelated rows and focus", async () => {
     const page = await pageFor();
     await page.goto(`${base}/todo.html`, { waitUntil: "load" });
     assert.equal(await page.evaluate(() => scrollY), 0, "Opening Today keeps the page title in view");
@@ -1027,7 +1031,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.ok(await page.evaluate(() => JSON.parse(localStorage.getItem("todo-app-v2")).todos.some(todo => todo.text === "Renamed task")));
   });
 
-  await t.test("editing drafts survive an update to another task", async () => {
+  await browserCase("editing drafts survive an update to another task", async () => {
     const page = await pageFor();
     await page.goto(`${base}/todo.html`, { waitUntil: "load" });
     const label = page.locator('#todo-list [data-id="b"] .todo-label');
@@ -1046,7 +1050,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.ok(await page.evaluate(() => JSON.parse(localStorage.getItem("todo-app-v2")).todos.some(todo => todo.text === "Draft still typing")));
   });
 
-  await t.test("Agent traps focus, isolates background, and restores its trigger", async () => {
+  await browserCase("Agent traps focus, isolates background, and restores its trigger", async () => {
     const page = await pageFor();
     await page.goto(`${base}/todo.html`, { waitUntil: "load" });
     await page.locator("#daily-loop-focus").click();
@@ -1060,7 +1064,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.ok(await page.locator("#add-form").evaluate(node => !node.closest("[inert]")));
   });
 
-  await t.test("expense and trip sheets trap focus and return to their opening button", async () => {
+  await browserCase("expense and trip sheets trap focus and return to their opening button", async () => {
     const page = await pageFor();
     for (const [route, opener, sheet, panel] of [
       ["tally.html", "#tally-empty-cta", "#tally-add-sheet", ".tally-sheet-panel"],
@@ -1076,7 +1080,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     }
   });
 
-  await t.test("keyboard delete does not open expense editing and Undo restores the row", async () => {
+  await browserCase("keyboard delete does not open expense editing and Undo restores the row", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await page.goto(`${base}/tally.html`, { waitUntil: "load" });
     await page.locator("#tally-quick-options > summary").click();
@@ -1101,7 +1105,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.ok(await row.evaluate(node => document.activeElement === node));
   });
 
-  await t.test("phone capture preserves drafts, supports consecutive entry, and respects IME composition", async () => {
+  await browserCase("phone capture preserves drafts, supports consecutive entry, and respects IME composition", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await page.goto(`${base}/todo-m.html`, { waitUntil: "load" });
     await page.locator("#m-add-task").click();
@@ -1137,7 +1141,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     await reopened.close();
   });
 
-  await t.test("phone task details save dates and repeat, delete with Undo, and remember the completed tab", async () => {
+  await browserCase("phone task details save dates and repeat, delete with Undo, and remember the completed tab", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await page.goto(`${base}/todo-m.html`, { waitUntil: "load" });
     await page.locator('#todo-list [data-id="b"] .todo-main').click();
@@ -1189,7 +1193,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
   }
 
-  await t.test("native touch alone drags from the whole dock and ignores duplicate pointer cancellation", async () => {
+  await browserCase("native touch alone drags from the whole dock and ignores duplicate pointer cancellation", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await page.goto(`${base}/todo-m.html`, { waitUntil: "load" });
     await page.locator(".bento-rail-nav.dock-ready").waitFor();
@@ -1219,7 +1223,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.equal(await page.evaluate(() => history.length), before + 1, "one release creates one navigation");
   });
 
-  await t.test("dock padding accepts precise dragging and horizontal outside release cancels", async () => {
+  await browserCase("dock padding accepts precise dragging and horizontal outside release cancels", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await page.goto(`${base}/todo-m.html`, { waitUntil: "load" });
     await page.locator(".bento-rail-nav.dock-ready").waitFor();
@@ -1232,12 +1236,15 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     await page.mouse.up();
     await page.waitForURL(`${base}/calendar.html`);
     const from = await dockCenter(page, '[data-rail-page="calendar"]');
+    assert.ok(await page.evaluate(({ x, y }) =>
+      !!document.elementFromPoint(x, y)?.closest('[data-rail-page="calendar"]'), from),
+    "Calendar must receive touches immediately after navigation");
     await touchDock(page, from, { x: 450, y: from.y });
     assert.ok(page.url().endsWith("/calendar.html"));
     await page.waitForFunction(() => document.querySelector('[data-rail-page="calendar"]').hasAttribute("data-dock-active"));
   });
 
-  await t.test("vertical touch starting on the dock keeps page scrolling available", async () => {
+  await browserCase("vertical touch starting on the dock keeps page scrolling available", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await page.goto(`${base}/todo-m.html`, { waitUntil: "load" });
     await page.locator(".bento-rail-nav.dock-ready").waitFor();
@@ -1252,16 +1259,9 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.ok(await page.locator('[data-rail-page="todo"]').evaluate(node => node.hasAttribute("data-dock-active")));
   });
 
-  await t.test("primary navigation slides the content in rail order and respects reduced motion", async () => {
+  await browserCase("primary navigation slides the content in rail order and respects reduced motion", async () => {
     for (const phone of [false, true]) {
       const page = await pageFor(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : {});
-      if (phone) {
-        // Exercise the live-content fallback even on browsers with native snapshots.
-        await page.route(/\/m-dock\.css(?:\?.*)?$/, async route => {
-          const response = await route.fetch();
-          await route.fulfill({ response, body: (await response.text()) + "\n@view-transition { navigation: none; }" });
-        });
-      }
       await page.addInitScript(() => {
         async function capture(event) {
           const transition = event.viewTransition;
@@ -1309,7 +1309,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     }
   });
 
-  await t.test("phone dock follows touch and navigates once on release", async () => {
+  await browserCase("phone dock follows touch and navigates once on release", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await page.goto(`${base}/todo-m.html`, { waitUntil: "load" });
     await page.locator(".bento-rail-nav.dock-ready").waitFor();
@@ -1334,7 +1334,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.ok(await page.evaluate(() => history.length < 6), "a gesture must not create duplicate navigation");
   });
 
-  await t.test("dock cancellation restores selection and More opens once", async () => {
+  await browserCase("dock cancellation restores selection and More opens once", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await page.goto(`${base}/todo-m.html`, { waitUntil: "load" });
     await page.locator(".bento-rail-nav.dock-ready").waitFor();
@@ -1357,7 +1357,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.equal(await page.locator("#bento-menu-toggle").getAttribute("aria-current"), "page");
   });
 
-  await t.test("dock gestures work with reduced motion and after resizing", async () => {
+  await browserCase("dock gestures work with reduced motion and after resizing", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
     await page.goto(`${base}/calendar.html`, { waitUntil: "load" });
     await page.locator(".bento-rail-nav.dock-ready").waitFor();
@@ -1376,7 +1376,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     await page.waitForURL(`${base}/calendar.html`);
   });
 
-  await t.test("phone layouts expose 44px task controls without horizontal overflow", async () => {
+  await browserCase("phone layouts expose 44px task controls without horizontal overflow", async () => {
     for (const width of [360, 390, 768]) {
       const page = await pageFor({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true });
       await page.goto(`${base}/todo-m.html`, { waitUntil: "load" });
@@ -1415,7 +1415,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     }
   });
 
-  await t.test("reduced-motion preference removes task entry and completion animations", async () => {
+  await browserCase("reduced-motion preference removes task entry and completion animations", async () => {
     const page = await pageFor({ reducedMotion: "reduce" });
     await page.goto(`${base}/todo.html`, { waitUntil: "load" });
     await clickTaskFilter(page,'.filter-btn[data-filter="active"]');
@@ -1428,7 +1428,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.equal(await page.locator("#todo-list .is-leaving").count(), 0);
   });
 
-  await t.test("nested dialogs restore prior focus and preserve existing inert regions", async () => {
+  await browserCase("nested dialogs restore prior focus and preserve existing inert regions", async () => {
     const page = await pageFor();
     await page.goto(`${base}/todo.html`, { waitUntil: "load" });
     await page.evaluate(() => {
@@ -1493,7 +1493,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     await page.screenshot({ path: path.join(process.env.UI_CAPTURE_DIR, filename), animations: "disabled", style: "#sidebar-hint { visibility: hidden; }" });
   }
 
-  await t.test("Mail reader is safe, keyboard accessible, and adds a task once", async () => {
+  await browserCase("Mail reader is safe, keyboard accessible, and adds a task once", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await mockMail(page);
     await page.goto(`${base}/mail.html`, { waitUntil: "load" });
@@ -1552,7 +1552,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   });
 
-  await t.test("Mail selection survives refresh errors, retries and excludes added tasks", async () => {
+  await browserCase("Mail selection survives refresh errors, retries and excludes added tasks", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     let releaseRefresh;
     let response = null;
@@ -1594,7 +1594,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.ok(narrowBar.y + narrowBar.height <= narrowDock.y);
   });
 
-  await t.test("Mailbox changes and sign-out ignore old responses and clear private views", async () => {
+  await browserCase("Mailbox changes and sign-out ignore old responses and clear private views", async () => {
     const page = await pageFor();
     let releasePersonal;
     let personalPending = false;
@@ -1629,7 +1629,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.ok(!(await page.locator("#mail-refresh").isVisible()));
   });
 
-  await t.test("Mail booking details nest safely and reader actions remain visible on short screens", async () => {
+  await browserCase("Mail booking details nest safely and reader actions remain visible on short screens", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 420 }, isMobile: true, hasTouch: true });
     const messages = mailMessages.map(message => message.id === "hotel"
       ? { ...message, subject: message.subject.repeat(12), snippet: message.snippet.repeat(30) } : message);
@@ -1716,7 +1716,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     return palette;
   }
 
-  await t.test("phone Today dock keeps its height and working controls after rotation and wide resize", async () => {
+  await browserCase("phone Today dock keeps its height and working controls after rotation and wide resize", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await page.goto(`${base}/todo-m.html`, { waitUntil: "load" });
     for (const viewport of [{ width: 844, height: 390 }, { width: 1280, height: 768 }, { width: 390, height: 844 }]) {
@@ -1737,7 +1737,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     }
   });
 
-  await t.test("page switching restores the desktop content pane and phone document scroll", async () => {
+  await browserCase("page switching restores the desktop content pane and phone document scroll", async () => {
     const page = await pageFor();
     await seedWorkspace(page);
     await page.goto(`${base}/tally.html`, { waitUntil: "load" });
@@ -1765,7 +1765,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     }
   });
 
-  await t.test("desktop Today shows tasks once and keeps capture and the list in the first screen", async () => {
+  await browserCase("desktop Today shows tasks once and keeps capture and the list in the first screen", async () => {
     const page = await pageFor({ viewport: { width: 1280, height: 768 } });
     await seedWorkspace(page);
     await page.goto(`${base}/todo.html`, { waitUntil: "load" });
@@ -1801,7 +1801,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.equal(await row.locator(".todo-repeat-badge").textContent(), "Weekly");
   });
 
-  await t.test("phone project tools filter the board, preserve search on resize, clear done and manage boards", async () => {
+  await browserCase("phone project tools filter the board, preserve search on resize, clear done and manage boards", async () => {
     const page = await pageFor({ viewport: { width: 320, height: 844 }, isMobile: true, hasTouch: true });
     await seedWorkspace(page);
     await page.goto(`${base}/planner.html`, { waitUntil: "load" });
@@ -1840,7 +1840,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     await page.waitForFunction(() => !document.body.classList.contains("sidebar-drawer-open"));
   });
 
-  await t.test("Travel creates one tagged task per trip, keeps links and completion, and supports task deletion and Undo", async () => {
+  await browserCase("Travel creates one tagged task per trip, keeps links and completion, and supports task deletion and Undo", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await page.route("https://**/*", route => route.abort());
     await page.route("**/api/travel/places?*", route => route.fulfill({ contentType: "application/json", body: JSON.stringify({ places: [{ title: "Tokyo", label: "Tokyo, Japan", lat: 35.68, lng: 139.69 }] }) }));
@@ -1913,7 +1913,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("todo-app-v2")).todos.filter(task => task.sourceTripId).length), 0);
   });
 
-  await t.test("travel initializes the phone map on demand and reuses it, including after a desktop transition", async () => {
+  await browserCase("travel initializes the phone map on demand and reuses it, including after a desktop transition", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await seedWorkspace(page);
     const tiles = [];
@@ -1940,7 +1940,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.equal(await page.locator("#travel-map").isVisible(), true);
   });
 
-  await t.test("page headers group search and notifications without overlapping phone controls", async () => {
+  await browserCase("page headers group search and notifications without overlapping phone controls", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await seedWorkspace(page, true);
     await mockMail(page);
@@ -1986,7 +1986,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     }
   });
 
-  await t.test("phone Calendar captures tasks and reminders, retains drafts and closes on Back", async () => {
+  await browserCase("phone Calendar captures tasks and reminders, retains drafts and closes on Back", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await seedWorkspace(page);
     await page.goto(`${base}/calendar.html`, { waitUntil: "load" });
@@ -2056,7 +2056,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     });
   }
 
-  await t.test("Tally month view sums converted daily expenses, adds and edits selected dates, and restores navigation", async () => {
+  await browserCase("Tally month view sums converted daily expenses, adds and edits selected dates, and restores navigation", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await seedMonthlyLedger(page);
     await page.goto(`${base}/tally.html`, { waitUntil: "load" });
@@ -2118,7 +2118,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.equal(await page.locator('[data-tally-day="2024-02-29"]').getAttribute("aria-pressed"), "true");
   });
 
-  await t.test("Tally month view keeps full touch targets, focused days and keyboard navigation through updates", async () => {
+  await browserCase("Tally month view keeps full touch targets, focused days and keyboard navigation through updates", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await seedMonthlyLedger(page);
     await page.goto(`${base}/tally.html`, { waitUntil: "load" });
@@ -2167,7 +2167,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.ok(focused.y >= 0 && focused.y + focused.height <= capture.y, "Keyboard day navigation clears the fixed capture and dock");
   });
 
-  await t.test("Tally month preferences stay account scoped and drafts, trip filters and expense links retain their dates", async () => {
+  await browserCase("Tally month preferences stay account scoped and drafts, trip filters and expense links retain their dates", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await seedMonthlyLedger(page);
     await page.goto(`${base}/tally.html`, { waitUntil: "load" });
@@ -2209,7 +2209,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.equal(await page.locator('[data-tally-day="2024-02-29"]').getAttribute("aria-pressed"), "true");
   });
 
-  await t.test("Tally saves amount-only expenses without opening options and keeps custom base currencies selected", async () => {
+  await browserCase("Tally saves amount-only expenses without opening options and keeps custom base currencies selected", async () => {
     for (const [width, currency] of [[390,'CNY'],[320,'MYR'],[1280,'AUD']]) {
       const page=await pageFor({viewport:{width,height:844},isMobile:width<820,hasTouch:width<820});
       await seedWorkspace(page);
@@ -2236,7 +2236,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     }
   });
 
-  await t.test("Tally explains invalid amounts, inline rates and missing split participants beside Save", async () => {
+  await browserCase("Tally explains invalid amounts, inline rates and missing split participants beside Save", async () => {
     const page=await pageFor({viewport:{width:390,height:420},isMobile:true,hasTouch:true}); await seedWorkspace(page);
     const nextFx=await holdFxRequests(page);
     await page.goto(`${base}/tally.html`,{waitUntil:'load'}); await page.locator('#tally-add-open').click();
@@ -2273,7 +2273,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('tally-book-v1')).records[0].currency),'NZD');
   });
 
-  await t.test("phone Tally saves editor drafts, exposes tools and preserves the selected month", async () => {
+  await browserCase("phone Tally saves editor drafts, exposes tools and preserves the selected month", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await seedWorkspace(page);
     await page.goto(`${base}/tally.html`, { waitUntil: "load" });
@@ -2330,7 +2330,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     await captureMail(page, "tally-desktop-dark.png");
   });
 
-  await t.test("expense capture preserves optional fields through refresh and saves without rebuilding twice", async () => {
+  await browserCase("expense capture preserves optional fields through refresh and saves without rebuilding twice", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await seedWorkspace(page);
     await page.goto(`${base}/tally.html`, { waitUntil: "load" });
@@ -2382,7 +2382,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.equal(await page.evaluate(() => { document.getElementById("tally-add-close").click(); return document.getElementById("tally-add-sheet").hidden; }), true);
   });
 
-  await t.test("workspace search opens the exact completed task, old expense, reminder, card and trip", async () => {
+  await browserCase("workspace search opens the exact completed task, old expense, reminder, card and trip", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await seedWorkspace(page);
     await page.goto(`${base}/calendar.html`, { waitUntil: "load" });
@@ -2429,7 +2429,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   });
 
-  await t.test("task notes and subtasks preserve drafts, sources, calendar edits and recurrence", async () => {
+  await browserCase("task notes and subtasks preserve drafts, sources, calendar edits and recurrence", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await page.addInitScript(() => { const state = JSON.parse(localStorage.getItem("todo-app-v2")); state.todos[0].sourceMailId = "mail:fixture:a"; state.todos[0].sourceMailUrl = "https://mail.google.com/mail/?authuser=fixture%40example.test#all/a"; localStorage.setItem("todo-app-v2", JSON.stringify(state)); });
     await page.goto(`${base}/todo-m.html`, { waitUntil: "load" });
@@ -2464,7 +2464,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.notEqual(next.subtasks[0].id, state.todos.find(task => task.id === 'a').subtasks[0].id);
   });
 
-  await t.test("batch selection is scoped, reschedules and categorises tasks with reversible recurrence", async () => {
+  await browserCase("batch selection is scoped, reschedules and categorises tasks with reversible recurrence", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await page.addInitScript(() => { const state = JSON.parse(localStorage.getItem('todo-app-v2')); state.categories = [{ id: 'work', name: '工作' }]; state.todos[0].repeat = 'weekly'; state.todos.push({ id: 'hidden-future', text: 'Future', dueDate: '2027-02-01', completed: false }); localStorage.setItem('todo-app-v2', JSON.stringify(state)); });
     await page.goto(`${base}/todo-m.html`, { waitUntil: 'load' });
@@ -2492,7 +2492,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('todo-app-v2')).todos.filter(task => task.dueDate === '2026-11-01').length), 2);
   });
 
-  await t.test("desktop details trap focus and Guest snooze stays local", async () => {
+  await browserCase("desktop details trap focus and Guest snooze stays local", async () => {
     const page = await pageFor(); const remote = []; page.on('request', request => { if (request.url().includes('/api/reminders/')) remote.push(request.url()); });
     await page.goto(`${base}/todo.html`, { waitUntil: 'load' });
     await page.locator('#todo-list [data-id="a"] .task-details-open').click();
@@ -2513,7 +2513,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('todo-app-v2')).todos.find(task => task.id === 'a').notes), 'Edited after the batch');
   });
 
-  await t.test("Google background opt-in syncs changes and avoids simultaneous local alerts", async () => {
+  await browserCase("Google background opt-in syncs changes and avoids simultaneous local alerts", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await seedWorkspace(page, true);
     await page.addInitScript(() => {
@@ -2552,7 +2552,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     assert.ok(requests.some(request => request.startsWith('DELETE:')));
   });
 
-  await t.test("templates apply fresh checklists on a chosen date, save selections and undo creation", async () => {
+  await browserCase("templates apply fresh checklists on a chosen date, save selections and undo creation", async () => {
     const page=await pageFor({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
     await page.goto(`${base}/todo-m.html`,{waitUntil:'load'});
     assert.equal(await page.locator('.task-selection-head .workspace-task-shortcuts').count(),0);
@@ -2588,7 +2588,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     await page.setViewportSize({width:320,height:568});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   });
 
-  await t.test("file preview merges CSV safely, re-imports once and rejects stale or malformed data", async () => {
+  await browserCase("file preview merges CSV safely, re-imports once and rejects stale or malformed data", async () => {
     const page=await pageFor({viewport:{width:390,height:844},isMobile:true,hasTouch:true});const remote=[];page.on('request',request=>{if(request.url().includes('/api/user/snapshot')&&request.method()==='PUT')remote.push(request.url());});
     await page.goto(`${base}/todo-m.html`,{waitUntil:'load'});
     await page.evaluate(()=>window.DailySpaceWorkspaceTools.open());
@@ -2605,7 +2605,7 @@ test("browser interactions on desktop and touch screens", { timeout: 360_000 }, 
     await page.setViewportSize({width:320,height:420});const save=await page.locator('#workspace-import-apply').boundingBox();assert.ok(save.y+save.height<=420);await trapped(page,'#workspace-tools-sheet .workspace-tool-panel');
   });
 
-  await t.test("travel costs use saved exchange rates, persist budget and link capture back to the trip", async () => {
+  await browserCase("travel costs use saved exchange rates, persist budget and link capture back to the trip", async () => {
     const page=await pageFor({viewport:{width:390,height:844},isMobile:true,hasTouch:true});await seedWorkspace(page);
     await page.addInitScript(()=>{if(sessionStorage.getItem('trip-expense-fixture'))return;sessionStorage.setItem('trip-expense-fixture','1');const state=JSON.parse(localStorage.getItem('tally-book-v1'));const lunch=state.records.find(record=>record.id==='lunch');lunch.tripId='focus-trip';lunch.tripName='Search destination trip';lunch.date='2026-11-04';state.records.push({id:'hotel-cost',date:'2026-11-04',amount:20,currency:'USD',fxRate:7.1,category:'Hotel',scope:'personal',tripId:'focus-trip',tripName:'Search destination trip'});localStorage.setItem('tally-book-v1',JSON.stringify(state));});
     await page.goto(`${base}/travel.html?focus=trip&id=focus-trip`,{waitUntil:'load'});
