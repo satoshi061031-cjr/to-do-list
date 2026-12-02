@@ -243,6 +243,7 @@ test("browser interactions on desktop and touch screens", async t => {
 
   await browserCase("phone task swipes reveal explicit actions, complete with Undo, and cancel vertical and interrupted gestures",async()=>{
     const page=await pageFor({viewport:{width:390,height:844},isMobile:true,hasTouch:true});await page.goto(`${base}/todo-m.html`,{waitUntil:'load'});
+    await page.locator('#todo-list [data-id=a] .todo-main').scrollIntoViewIfNeeded();
     async function swipe(dx,dy=0,cancel=false){await page.locator('#todo-list [data-id=a] .todo-main').evaluate((target,{dx,dy,cancel})=>{const r=target.getBoundingClientRect(),x=r.left+80,y=r.top+15;const touch=(cx,cy)=>new Touch({identifier:91,target,clientX:cx,clientY:cy});const fire=(type,cx,cy,end=false)=>target.dispatchEvent(new TouchEvent(type,{bubbles:true,cancelable:true,touches:end?[]:[touch(cx,cy)],changedTouches:[touch(cx,cy)]}));fire('touchstart',x,y);fire('touchmove',x+dx,y+dy);fire(cancel?'touchcancel':'touchend',x+dx,y+dy,true);},{dx,dy,cancel});}
     await swipe(5,80);assert.equal(await page.locator('.task-swipe-actions').count(),0);
     await swipe(-80,0,true);assert.equal(await page.locator('.task-swipe-actions').count(),0);
@@ -2557,7 +2558,14 @@ test("browser interactions on desktop and touch screens", async t => {
     await page.goto(`${base}/todo-m.html`,{waitUntil:'load'});
     assert.equal(await page.locator('.task-selection-head .workspace-task-shortcuts').count(),0);
     assert.equal(await page.locator('.m-add-bar .workspace-task-shortcuts button').count(),0,'Templates is secondary inside Tools');
-    assert.equal(await page.locator('.m-add-bar #m-add-task').count(),1,'Only New task stays in the bottom action area');
+    const newTask = page.locator('#m-add-task');
+    assert.equal(await newTask.count(),1,'Both positions share one New task button');
+    await page.locator('.phone-daily-brand #m-add-task').click();
+    await page.locator('#m-task-editor').waitFor({state:'visible'});
+    await page.locator('#m-task-close').click();
+    await page.locator('#m-task-editor').waitFor({state:'hidden'});
+    await page.locator('#todo-list .todo-item').first().scrollIntoViewIfNeeded();
+    await page.locator('.m-add-bar #m-add-task').waitFor({state:'visible'});
     await openTemplates(page);
     await page.locator('[data-template-id=builtin-review]').click();
     assert.equal(await page.locator('[data-template-id=builtin-review]').getAttribute('aria-pressed'),'true');

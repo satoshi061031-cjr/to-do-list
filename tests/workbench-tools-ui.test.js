@@ -31,9 +31,25 @@ test('toolbox routes expose real tools and preserve the original records', { tim
   for (const width of [320, 390, 1280, 1440]) await t.test(`${width}px navigation leads to the toolbox with named, reachable entries`, async () => {
     const page = await pageFor(width, width < 820 ? 'todo-m.html' : 'todo.html');
     assert.equal(await page.locator('[data-workbench-tools-trigger]').count(), 0);
-    const first = await page.locator('#todo-list .todo-item').first().boundingBox(); assert.ok(first.y < 800);
-    if (width < 820) { await page.locator('#bento-menu-toggle').click(); }
-    else { const link = page.locator('.bento-rail [data-rail-page=tools]'); assert.equal(await link.locator('.bento-rail-sr').textContent(), 'Toolbox'); await link.click(); }
+    const first = page.locator('#todo-list .todo-item').first();
+    if (width < 820) {
+      const summary = page.locator('[data-phone-summary=tasks]');
+      const dock = page.locator('#bento-menu-toggle');
+      const summaryBox = await summary.boundingBox();
+      const dockBox = await dock.boundingBox();
+      assert.ok(summaryBox.y >= 0 && summaryBox.y + summaryBox.height <= dockBox.y);
+      await first.scrollIntoViewIfNeeded();
+      assert.ok(await first.evaluate(row => {
+        const rect = row.getBoundingClientRect();
+        return row.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+      }), 'A user can reach the first task beneath the dashboard');
+      await dock.click();
+    } else {
+      assert.ok((await first.boundingBox()).y < 800);
+      const link = page.locator('.bento-rail [data-rail-page=tools]');
+      assert.equal(await link.locator('.bento-rail-sr').textContent(), 'Toolbox');
+      await link.click();
+    }
     await page.waitForURL('**/tools.html'); await page.locator('[data-tool=notes]').waitFor();
     assert.equal(await page.locator('.toolbox-card').count(), 11); assert.equal(await page.locator('.notes-launch').count(), 0);
     assert.equal(await page.locator('.bento-rail [data-rail-page=tools]').getAttribute('aria-current'), 'page');
