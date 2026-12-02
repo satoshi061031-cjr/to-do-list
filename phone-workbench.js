@@ -18,7 +18,32 @@
     const grid = document.createElement('div'); grid.className = 'phone-overview-grid'; grid.id = 'phone-overview-details'; grid.hidden = true;
     toggle.setAttribute('aria-controls',grid.id); toggle.setAttribute('aria-expanded','false');
     const error = document.createElement('p'); error.className = 'phone-overview-error'; error.setAttribute('role','status'); error.hidden = true;
-    summary.append(today,next,toggle); root.append(summary,grid,error); sections.before(root);
+    const brand = document.createElement('header');
+    brand.className = 'phone-daily-brand';
+    const wordmark = document.createElement('strong');
+    wordmark.textContent = 'dayfly';
+    const add = document.getElementById('m-add-task');
+    const addBar = add.parentElement;
+    brand.append(wordmark, add);
+    const date = document.createElement('time');
+    const completed = document.createElement('span');
+    const progress = document.createElement('progress');
+    const progressBlock = document.createElement('div');
+    progressBlock.className = 'phone-daily-progress';
+    progressBlock.append(completed, progress);
+    const metrics = document.createElement('div');
+    metrics.className = 'phone-daily-metrics';
+    summary.append(today, progressBlock, next, metrics);
+    root.append(brand, date, summary);
+    const details = document.createElement('div');
+    details.className = 'phone-daily-details';
+    details.append(toggle, grid, error);
+    sections.before(details);
+    document.getElementById('m-top').before(root);
+    new IntersectionObserver(([entry]) => {
+      document.body.classList.toggle('daily-add-visible', entry.isIntersecting);
+      (entry.isIntersecting ? brand : addBar).append(add);
+    }).observe(brand);
     const tiles = {};
     const destinations = {schedule:'calendar.html#today',projects:'planner.html',spend:'tally.html'};
     for (const id of ['tasks','schedule','projects','spend']) {
@@ -26,7 +51,7 @@
       tile.className = 'phone-overview-tile'; tile.dataset.phoneOverview = id;
       if (id === 'tasks') tile.type = 'button'; else tile.href = destinations[id];
       const value = document.createElement('strong'), label = document.createElement('span');
-      value.className = 'phone-overview-value'; label.className = 'phone-overview-label'; tile.append(value,label); grid.append(tile);
+      value.className = 'phone-overview-value'; label.className = 'phone-overview-label'; tile.append(value,label); (id === 'schedule' || id === 'spend' ? metrics : grid).append(tile);
       tiles[id] = {tile,value,label};
     }
     function showToday() {
@@ -51,6 +76,7 @@
     let queued = false;
     function render() {
       root.hidden = !Preferences.ready();
+      details.hidden = root.hidden;
       if (root.hidden) {
         renderOwner = ''; todayValue.textContent = ''; todayLabel.textContent = ''; nextLabel.textContent = ''; nextValue.textContent = ''; next.href = 'calendar.html#today'; next.removeAttribute('title'); next.removeAttribute('aria-label'); error.hidden = true;
         for (const tile of Object.values(tiles)) tile.value.textContent = ''; return;
@@ -63,15 +89,22 @@
       grid.hidden = !expanded; root.dataset.expanded = String(expanded); toggle.setAttribute('aria-expanded',String(expanded));
       toggle.setAttribute('aria-label',expanded?t('Hide detailed overview','收起详细概览'):t('Show detailed overview','展开详细概览'));
       toggle.title = expanded?t('Hide detailed overview','收起详细概览'):t('Show detailed overview','展开详细概览');
+      date.dateTime = stats.today;
+      date.textContent = new Intl.DateTimeFormat(t('en-US','zh-CN'), {month:'long', day:'numeric', weekday:'short'}).format(new Date());
+      add.setAttribute('aria-label', t('New task','新建任务'));
+      completed.textContent = t('Completed','已完成') + ' ' + stats.dueTodayDone + ' / ' + stats.dueTodayTotal;
+      progress.max = Math.max(1, stats.dueTodayTotal);
+      progress.value = stats.dueTodayDone;
+      progress.setAttribute('aria-label', completed.textContent);
       todayValue.textContent = String(stats.dueTodayOpen);
-      todayLabel.textContent = stats.dueTodayOpen ? t('To do today','今日待办') : t('Today is clear','今天已清空');
+      todayLabel.textContent = t(stats.dueTodayOpen === 1 ? 'task left' : 'tasks left','件待办');
       today.setAttribute('aria-label',stats.dueTodayOpen?t(`${stats.dueTodayOpen} tasks left today. Open today.`, `今天剩余 ${stats.dueTodayOpen} 项待办，打开今天。`):t('No unfinished tasks today. Open today.','今天暂无未完成任务，打开今天。'));
       const now = new Date(), hm = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
       const arrangements = stats.remindersToday.filter(item => item.startTime && !tasks.some(task => task.sourceReminderId === item.id && task.completed)).map(item => ({ text:item.text,time:item.startTime,end:item.endTime,href:`calendar.html?focus=reminder&id=${encodeURIComponent(item.id)}` }));
       tasks.filter(task => !task.completed && !task.inbox && !task.sourceReminderId && (task.plannedDate || task.dueDate) === stats.today && (task.plannedDate ? task.plannedTime : task.dueTime)).forEach(task => arrangements.push({text:task.text,time:task.plannedDate ? task.plannedTime : task.dueTime,href:`todo.html?focus=todo&id=${encodeURIComponent(task.id)}`}));
       const upcoming = arrangements.filter(item => (item.end || item.time) >= hm).sort((a,b) => a.time.localeCompare(b.time))[0];
       next.hidden = config.hidden.includes('agenda'); summary.classList.toggle('has-no-agenda',next.hidden);
-      nextLabel.textContent = upcoming ? `${t('Next','接下来')} · ${upcoming.time}` : t('Calendar','日历');
+      nextLabel.textContent = upcoming ? `${t('Next','接下来')} · ${upcoming.time}` : t('Next up','下一项');
       nextValue.textContent = upcoming?.text || t('No plans','暂无安排');
       next.href = upcoming?.href || 'calendar.html#today'; next.title = [nextLabel.textContent,nextValue.textContent].join(' · '); next.setAttribute('aria-label',next.title);
       for (const [id,label] of Object.entries(labels)) tiles[id].label.textContent = t(...label);

@@ -239,8 +239,7 @@
     });
     quickStart.dataset.focusCardStart = '';
     if (focusCard?.classList.contains('phone-workbench-overview')) {
-      const summary = focusCard.querySelector('.phone-overview-summary');
-      summary.insertBefore(quickStart,summary.lastElementChild);
+      document.querySelector('.phone-daily-details')?.prepend(quickStart);
     } else focusCard?.append(quickStart);
     for (const event of ['daily-space-agent-data-updated', 'daily-space-focus-updated', 'daily-space-user-sync-updated', 'daily-space-todo-view-updated', 'daily-space-locale-changed', 'storage']) window.addEventListener(event, render);
     window.addEventListener('daily-space-auth-updated', () => { clearInterval(ticker); ticker = null; sheetOwner = ''; selectedTask = ''; tasksSignature = ''; complete.checked = false; close(true, true); render(); });

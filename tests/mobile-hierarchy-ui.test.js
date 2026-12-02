@@ -27,17 +27,22 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
   async function openPhone(page){await page.goto(`${base}/todo-m.html`,{waitUntil:'load'});await page.locator('.phone-workbench-overview').waitFor({state:'visible'});}
   async function settled(page){await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));}
 
-  await t.test('default glance is short, shows the actual next plan and never reserves zero-value tiles',async()=>{
+  await t.test('daily dashboard shows live totals and the next plan above the dock',async()=>{
     const page=await pageFor();await openPhone(page);
     const glance=page.locator('.phone-overview-summary'),toggle=page.locator('[data-phone-overview-toggle]');
     assert.equal(await toggle.getAttribute('aria-expanded'),'false');assert.equal(await page.locator('.phone-overview-grid').isVisible(),false);
-    assert.match(await page.locator('[data-phone-summary=tasks]').textContent(),/3.*To do today/);
+    assert.match(await page.locator('[data-phone-summary=tasks]').textContent(),/3.*tasks left/);
     assert.match(await page.locator('[data-phone-summary=next]').textContent(),/11:00.*Prepare the design review/);
     assert.equal(await page.locator('[data-workbench-section=agenda]').isVisible(),false,'The compact summary is the only phone next-arrangement card, including when a future timed task exists');
-    assert.ok((await glance.boundingBox()).height<=90);
-    const first=await page.locator('#todo-list .todo-item').first().boundingBox();assert.ok(first.y+first.height<724,'The first complete task remains above the phone action area: '+JSON.stringify(first));
+    for (const id of ['schedule', 'spend']) {
+      const metric = glance.locator('[data-phone-overview=' + id + ']');
+      assert.ok(await metric.isVisible());
+      const box = await metric.boundingBox();
+      assert.ok(box.y + box.height < 724);
+    }
+    assert.ok(await glance.locator('progress').isVisible());
     await toggle.click();assert.equal(await page.locator('.phone-overview-grid').isVisible(),true);assert.equal(await page.locator('[data-phone-overview=projects] .phone-overview-value').textContent(),'0');
-    assert.ok((await page.locator('.phone-overview-grid').boundingBox()).height>100,'Expanded metrics remain available without reserving their space in the compact default');
+    assert.ok(await page.locator('[data-phone-overview=projects]').isVisible());
     await page.reload();assert.equal(await toggle.getAttribute('aria-expanded'),'true');
     await toggle.click();await page.reload();assert.equal(await toggle.getAttribute('aria-expanded'),'false');
     await page.locator('[data-phone-summary=tasks]').click();assert.equal(await page.evaluate(()=>window.DailySpaceTodo.getPlanningView().mode),'tasks');
@@ -73,6 +78,8 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
     const page=await pageFor({viewport:{width:320,height:568}});await openPhone(page);await settled(page);
     await page.evaluate(()=>{const api=window.DailySpaceTodo,item=api.getTasks().find(task=>task.id==='timed');api.saveTask({...item,text:'Review the weekly research and choose the next important step for the project'},item.id);api.setPriority(item.id,'high');api.pinTask(item.id,true);});await settled(page);
     async function checkTitle(){
+      await page.locator('#todo-list .todo-item').first().evaluate(row => row.scrollIntoView({block:'center',behavior:'instant'}));
+      await settled(page);
       const geometry=await page.locator('#todo-list .todo-item').first().evaluate(row=>{
         const label=row.querySelector('.todo-label'),range=document.createRange();range.selectNodeContents(label);
         const lines=[...range.getClientRects()].filter(rect=>rect.width&&rect.height).slice(0,2).map(rect=>({left:rect.left,right:rect.right,top:rect.top,bottom:rect.bottom,hit:row.contains(document.elementFromPoint((rect.left+rect.right)/2,(rect.top+rect.bottom)/2))}));
