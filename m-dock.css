@@ -3,50 +3,23 @@
   :root {
     --section-travel: clamp(72px, 20vh, 176px);
     --section-entry-y: calc(-1 * var(--section-travel));
-    --section-exit-y: calc(.42 * var(--section-travel));
     --section-duration: 320ms;
   }
-  :root:is([data-section-entry="up"], :active-view-transition-type(section-up)) {
+  :root[data-section-entry="up"] {
     --section-entry-y: var(--section-travel);
-    --section-exit-y: calc(-.42 * var(--section-travel));
   }
-  /* When cross-document snapshots are unavailable, slide the arriving content. */
+  /* Animate the arriving pane after navigation, using its current motion preference. */
   :root[data-section-entry] .main-area {
     animation: section-arrive var(--section-duration) var(--ease-continuity);
   }
-  @supports selector(:active-view-transition-type(section-slide)) {
-    /* Phone navigation animates the live pane so the dock can receive touches throughout. */
-    @media (min-width: 820px) { @view-transition { navigation: auto; } }
-    :root:active-view-transition-type(section-slide) {
-      & .main-area { view-transition-name: section-pane; }
-      & .bento-rail { view-transition-name: section-rail; }
-      &::view-transition { pointer-events: none; }
-      &::view-transition-old(root), &::view-transition-old(section-rail) { display: none; }
-      &::view-transition-new(root), &::view-transition-new(section-rail),
-      &::view-transition-group(root), &::view-transition-group(section-rail) { animation: none; }
-      &::view-transition-group(section-rail) { z-index: 1; }
-      &::view-transition-group(section-pane) { animation: none; overflow: clip; }
-      &::view-transition-old(section-pane), &::view-transition-new(section-pane) {
-        mix-blend-mode: normal;
-        animation: section-arrive var(--section-duration) var(--ease-continuity) both;
-      }
-      &::view-transition-old(section-pane) { animation-name: section-leave; }
-    }
-    :root:is([data-workspace-locked="true"], [data-workspace-ready="false"])::view-transition { display: none; }
-  }
+  :root:is([data-workspace-locked="true"], [data-workspace-ready="false"]) .main-area { animation: none; }
 }
 @media (max-width: 819px) { :root { --section-duration: 400ms; } }
-@media (prefers-reduced-motion: reduce) {
-  :root:active-view-transition-type(section-slide)::view-transition { display: none; }
-}
 @keyframes section-arrive {
   from { transform: translateY(var(--section-entry-y)); opacity: .12; }
   to { transform: translateY(0); opacity: 1; }
 }
-@keyframes section-leave {
-  from { transform: translateY(0); opacity: 1; }
-  to { transform: translateY(var(--section-exit-y)); opacity: 0; }
-}
+
 
 .sidebar-chrome {
   display: none;

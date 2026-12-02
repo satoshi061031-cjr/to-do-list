@@ -39,7 +39,9 @@ test("browser interactions on desktop and touch screens", async t => {
     await Promise.all(browser.contexts().map(context => context.close()));
   });
   // Each scenario gets its own deadline, regardless of time spent in earlier scenarios.
+  let currentScenario;
   function browserCase(name, run) {
+    currentScenario = name;
     return t.test(name, { timeout: 60_000 }, run);
   }
   const errors = [];
@@ -49,7 +51,8 @@ test("browser interactions on desktop and touch screens", async t => {
     const page = await context.newPage();
     page.setDefaultTimeout(5000);
     page.setDefaultNavigationTimeout(10000);
-    page.on("pageerror", error => errors.push(error.message));
+    const scenario = currentScenario;
+    page.on("pageerror", error => errors.push({ scenario, url: page.url(), message: error.message }));
     await page.addInitScript(() => {
       if (!localStorage.getItem("todo-app-v2")) {
         const now = new Date(), today = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}-${String(now.getDate()).padStart(2,"0")}`;
@@ -1260,30 +1263,42 @@ test("browser interactions on desktop and touch screens", async t => {
     assert.ok(await page.locator('[data-rail-page="todo"]').evaluate(node => node.hasAttribute("data-dock-active")));
   });
 
+  await browserCase("desktop Workbench to Calendar honors reduced motion enabled during navigation", async () => {
+    const page = await pageFor();
+    await page.goto(base + "/todo.html?device=desktop");
+    // The outgoing page has already committed to navigation when Calendar requests its CSS.
+    await page.route("**/m-dock.css*", async route => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await route.continue();
+    });
+    await page.locator('[data-rail-page=calendar]').click();
+    await page.waitForURL("**/calendar.html");
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.ok(await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches));
+    assert.equal(await page.locator(".main-area").evaluate(el => getComputedStyle(el).animationName), "none");
+  });
+
   await browserCase("primary navigation slides the content in rail order and respects reduced motion", async () => {
     for (const phone of [false, true]) {
       const page = await pageFor(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : {});
       await page.addInitScript(() => {
-        async function capture(event) {
-          const transition = event.viewTransition;
-          if (transition) await transition.ready.catch(() => {});
-          requestAnimationFrame(() => {
-            const pane = document.querySelector(".main-area");
-            const entering = document.getAnimations().find(animation => animation.animationName === "section-arrive");
-            const first = entering?.effect.getKeyframes()[0];
-            window.sectionPaint = {
-              offset: first ? new DOMMatrix(first.transform).m42 : 0,
-              mode: transition?.types.has("section-slide") ? "native" : document.documentElement.dataset.sectionEntry,
-              paneAnimated: entering?.effect.target === pane,
-              rail: transition ? getComputedStyle(document.documentElement, "::view-transition-new(section-rail)").animationName : null,
-            };
-          });
-        }
-        window.addEventListener("onpagereveal" in window ? "pagereveal" : "DOMContentLoaded", capture);
+        // Observe the real animation rather than assuming it starts on pagereveal's next frame.
+        document.addEventListener("animationstart", event => {
+          if (event.animationName !== "section-arrive" || !event.target.matches(".main-area") || event.pseudoElement) return;
+          const entering = event.target.getAnimations().find(animation => animation.animationName === event.animationName);
+          const first = entering?.effect.getKeyframes()[0];
+          if (first) window.sectionPaint = {
+            offset: new DOMMatrix(first.transform).m42,
+            mode: document.documentElement.dataset.sectionEntry,
+            paneAnimated: entering.effect.target === event.target,
+          };
+        });
+        window.addEventListener("pagehide", () => { delete window.sectionPaint; });
       });
-      async function paint() {
-        await page.waitForFunction(() => !!window.sectionPaint);
-        return page.evaluate(() => window.sectionPaint);
+      async function paint(expectSlide = false) {
+        if (expectSlide) await page.waitForFunction(() => !!window.sectionPaint);
+        else await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        return page.evaluate(() => window.sectionPaint || {offset: 0});
       }
       const home = phone ? "/todo-m.html#today" : "/todo.html#today";
       await page.goto(base + home);
@@ -1292,15 +1307,14 @@ test("browser interactions on desktop and touch screens", async t => {
       if (phone) await calendar.tap();
       else { await calendar.focus(); await page.keyboard.press("Enter"); }
       await page.waitForURL("**/calendar.html");
-      const forward = await paint();
+      const forward = await paint(true);
       assert.ok(forward.offset < 0, "Calendar moves down from above");
-      if (forward.mode === "native") assert.equal(forward.rail, "none");
-      else assert.equal(forward.paneAnimated, true);
+      assert.equal(forward.paneAnimated, true);
       assert.equal(await page.locator(".bento-rail").evaluate(rail => getComputedStyle(rail).animationName), "none");
-      if (phone) assert.equal(forward.mode, "down");
+      assert.equal(forward.mode, "down");
       await page.goBack({ waitUntil: "commit" });
       await page.waitForURL(base + home);
-      assert.ok((await paint()).offset > 0, "Workbench returns from below");
+      assert.ok((await paint(true)).offset > 0, "Workbench returns from below");
       await page.reload();
       assert.equal((await paint()).offset, 0);
       await page.emulateMedia({ reducedMotion: "reduce" });

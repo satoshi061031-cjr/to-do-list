@@ -65,39 +65,15 @@
   const motionAllowed = () => !matchMedia("(prefers-reduced-motion: reduce)").matches &&
     root.dataset.workspaceLocked !== "true" && root.dataset.workspaceReady !== "false";
 
-  window.addEventListener("pageswap", event => {
-    const transition = event.viewTransition;
-    if (!transition) return;
-    // A skipped snapshot (e.g. viewport resize or rapid navigation) rejects ready.
-    transition.ready.catch(() => {});
-    const next = sectionIndex(event.activation?.entry?.url);
-    if (section < 0 || !motionAllowed() || (event.activation && (next < 0 || next === section))) {
-      transition.skipTransition();
-      return;
-    }
-    // Both directions capture the same surfaces. Older engines may only report
-    // the destination on arrival, where the actual direction is selected.
-    transition.types.add("section-slide");
-  });
-
-  function revealSection(event) {
+  function revealSection() {
     const activation = window.navigation?.activation;
     const kind = activation?.navigationType || performance.getEntriesByType("navigation")[0]?.type;
     const from = activation ? activation.from?.url : document.referrer;
     const previous = sectionIndex(from);
-    const transition = event?.viewTransition;
-    transition?.ready.catch(() => {});
     if (kind === "reload" || (!activation && kind === "back_forward") ||
-        previous < 0 || section < 0 || previous === section || !motionAllowed()) {
-      transition?.skipTransition();
-      return;
-    }
-    const direction = section > previous ? "down" : "up";
-    if (transition) {
-      transition.types.add("section-slide");
-      transition.types.add("section-" + direction);
-    } else if (document.referrer || kind === "traverse") {
-      root.dataset.sectionEntry = direction;
+        previous < 0 || section < 0 || previous === section || !motionAllowed()) return;
+    if (from && (document.referrer || kind === "traverse")) {
+      root.dataset.sectionEntry = section > previous ? "down" : "up";
     }
   }
   if ("onpagereveal" in window) window.addEventListener("pagereveal", revealSection);
