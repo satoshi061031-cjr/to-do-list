@@ -32,8 +32,9 @@ test("browser interactions on desktop and touch screens", async t => {
     await new Promise(resolve => setTimeout(resolve, 150));
   }
   assert.ok(ready, output);
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium",
-    args: process.env.CHROMIUM_NO_SANDBOX === "1" ? ["--no-sandbox"] : [] });
+  const launchOptions = { executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium",
+    args: process.env.CHROMIUM_NO_SANDBOX === "1" ? ["--no-sandbox"] : [] };
+  const browser = await chromium.launch(launchOptions);
   t.after(() => browser.close());
   t.afterEach(async () => {
     await Promise.all(browser.contexts().map(context => context.close()));
@@ -46,8 +47,8 @@ test("browser interactions on desktop and touch screens", async t => {
   }
   const errors = [];
 
-  async function pageFor(options = {}) {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block", timezoneId: "Asia/Kuala_Lumpur", ...options });
+  async function pageFor(options = {}, owner = browser) {
+    const context = await owner.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block", timezoneId: "Asia/Kuala_Lumpur", ...options });
     const page = await context.newPage();
     page.setDefaultTimeout(5000);
     page.setDefaultNavigationTimeout(10000);
@@ -1278,50 +1279,185 @@ test("browser interactions on desktop and touch screens", async t => {
     assert.equal(await page.locator(".main-area").evaluate(el => getComputedStyle(el).animationName), "none");
   });
 
+  // Hold only the section animation's clock. This lets slow CI inspect actual
+  // rendered positions without racing a 320/400ms animationend event.
+  async function holdSectionAnimation(page) {
+    await page.addInitScript(() => {
+      const observer = new MutationObserver(() => {
+        if (!document.head) return;
+        observer.disconnect();
+        const style = document.createElement("style");
+        style.textContent = ":root[data-section-entry] .main-area { animation-play-state: paused !important; }";
+        document.head.append(style);
+      });
+      observer.observe(document, { childList: true, subtree: true });
+      window.addEventListener("pageshow", event => {
+        // Older engines queue their restore in this event. Inspect the held
+        // animation after its rendering opportunity, even for a negative check.
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          window.sectionPageShown = event.persisted ? "restored" : "loaded";
+        }));
+      });
+      window.addEventListener("pagehide", () => { delete window.sectionPageShown; });
+    });
+  }
+
+  async function assertSectionSlide(page, direction) {
+    await page.waitForFunction(() => document.querySelector(".main-area")?.getAnimations()
+      .some(animation => animation.animationName === "section-arrive"));
+    const samples = await page.locator(".main-area").evaluate(pane => {
+      const animation = pane.getAnimations().find(effect => effect.animationName === "section-arrive");
+      const rail = document.querySelector(".bento-rail");
+      const duration = animation.effect.getTiming().duration;
+      const mode = document.documentElement.dataset.sectionEntry;
+      const frames = [0, duration / 2, duration].map(time => {
+        animation.currentTime = time;
+        const rect = rail.getBoundingClientRect();
+        return { y: new DOMMatrix(getComputedStyle(pane).transform).m42, rail: [rect.x, rect.y, rect.width, rect.height] };
+      });
+      animation.finish();
+      return { mode, frames };
+    });
+    assert.equal(samples.mode, direction);
+    const [start, middle, end] = samples.frames;
+    assert.ok(direction === "up" ? start.y > middle.y && middle.y > 0 : start.y < middle.y && middle.y < 0,
+      "the live pane slides towards its resting position");
+    assert.equal(end.y, 0);
+    assert.deepEqual(start.rail, end.rail, "rail stays in its viewport position from start to finish");
+    assert.deepEqual(middle.rail, end.rail, "rail also stays fixed halfway through the slide");
+    await page.waitForFunction(() => !document.documentElement.hasAttribute("data-section-entry"));
+    return end.rail;
+  }
+
+  async function assertNoSectionSlide(page) {
+    await page.waitForFunction(() => window.sectionPageShown);
+    const state = await page.locator(".main-area").evaluate(pane => ({
+      entry: document.documentElement.hasAttribute("data-section-entry"),
+      animation: getComputedStyle(pane).animationName,
+    }));
+    assert.deepEqual(state, { entry: false, animation: "none" });
+  }
+
   await browserCase("primary navigation slides the content in rail order and respects reduced motion", async () => {
     for (const phone of [false, true]) {
       const page = await pageFor(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : {});
-      await page.addInitScript(() => {
-        // Observe the real animation rather than assuming it starts on pagereveal's next frame.
-        document.addEventListener("animationstart", event => {
-          if (event.animationName !== "section-arrive" || !event.target.matches(".main-area") || event.pseudoElement) return;
-          const entering = event.target.getAnimations().find(animation => animation.animationName === event.animationName);
-          const first = entering?.effect.getKeyframes()[0];
-          if (first) window.sectionPaint = {
-            offset: new DOMMatrix(first.transform).m42,
-            mode: document.documentElement.dataset.sectionEntry,
-            paneAnimated: entering.effect.target === event.target,
-          };
-        });
-        window.addEventListener("pagehide", () => { delete window.sectionPaint; });
-      });
-      async function paint(expectSlide = false) {
-        if (expectSlide) await page.waitForFunction(() => !!window.sectionPaint);
-        else await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-        return page.evaluate(() => window.sectionPaint || {offset: 0});
-      }
+      await holdSectionAnimation(page);
       const home = phone ? "/todo-m.html#today" : "/todo.html#today";
       await page.goto(base + home);
-      assert.equal((await paint()).offset, 0);
+      await assertNoSectionSlide(page);
       const calendar = page.locator('[data-rail-page="calendar"]');
       if (phone) await calendar.tap();
       else { await calendar.focus(); await page.keyboard.press("Enter"); }
       await page.waitForURL("**/calendar.html");
-      const forward = await paint(true);
-      assert.ok(forward.offset < 0, "Calendar moves down from above");
-      assert.equal(forward.paneAnimated, true);
-      assert.equal(await page.locator(".bento-rail").evaluate(rail => getComputedStyle(rail).animationName), "none");
-      assert.equal(forward.mode, "down");
+      await assertSectionSlide(page, "down");
       await page.goBack({ waitUntil: "commit" });
       await page.waitForURL(base + home);
-      assert.ok((await paint(true)).offset > 0, "Workbench returns from below");
+      await assertSectionSlide(page, "up");
       await page.reload();
-      assert.equal((await paint()).offset, 0);
+      await assertNoSectionSlide(page);
       await page.emulateMedia({ reducedMotion: "reduce" });
       await calendar.click();
       await page.waitForURL("**/calendar.html");
-      assert.equal((await paint()).offset, 0);
+      await assertNoSectionSlide(page);
     }
+  });
+
+  for (const mode of ["native", "without navigation", "without navigation or pagereveal"]) {
+    await browserCase("section history restores Calendar from Tally with the dock fixed: " + mode, async () => {
+      const historyBrowser = await chromium.launch({ ...launchOptions, ignoreDefaultArgs: ["--disable-back-forward-cache"] });
+      try {
+        const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, historyBrowser);
+        await page.addInitScript(mode => {
+          if (mode !== "native") Object.defineProperty(window, "navigation", { value: undefined });
+          if (mode === "without navigation or pagereveal") delete window.onpagereveal;
+        }, mode);
+        await holdSectionAnimation(page);
+        await page.goto(base + "/todo-m.html#today");
+        await page.locator('[data-rail-page="calendar"]').tap();
+        await page.waitForURL("**/calendar.html");
+        const calendarRail = await assertSectionSlide(page, "down");
+        // A restored document can retain the timing entry of its previous reload.
+        await page.reload();
+        await assertNoSectionSlide(page);
+        await page.locator('[data-rail-page="tally"]').tap();
+        await page.waitForURL("**/tally.html");
+        await assertSectionSlide(page, "down");
+        await page.goBack({ waitUntil: "commit" });
+        await page.waitForFunction(() => location.pathname === "/calendar.html" && window.sectionPageShown === "restored");
+        assert.deepEqual(await assertSectionSlide(page, "up"), calendarRail, "return restores the same dock geometry");
+        await page.goForward({ waitUntil: "commit" });
+        await page.waitForFunction(() => location.pathname === "/tally.html" && window.sectionPageShown === "restored");
+        await assertSectionSlide(page, "down");
+      } finally { await historyBrowser.close(); }
+    });
+  }
+
+  await browserCase("section history cold returns honor known sections, storage denial and an external detour", async () => {
+    for (const path of ["known", "denied", "external"]) {
+      // Playwright's default browser disables BFCache. Require an actual cold history load.
+      const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      await page.addInitScript(denyStorage => {
+        Object.defineProperty(window, "navigation", { value: undefined });
+        delete window.onpagereveal;
+        if (denyStorage) {
+          const read = Storage.prototype.getItem;
+          Storage.prototype.getItem = function(key) {
+            if (key === "dayfly-active-section") throw new DOMException("Storage denied", "SecurityError");
+            return read.call(this, key);
+          };
+        }
+      }, path === "denied");
+      await holdSectionAnimation(page);
+      await page.goto(base + "/todo-m.html#today");
+      await page.locator('[data-rail-page="calendar"]').tap();
+      await assertSectionSlide(page, "down");
+      if (path === "external") {
+        const other = "http://outside.test/visit";
+        await page.route(other, route => route.fulfill({ contentType: "text/html", body: '<a href="' + base + '/tally.html">Tally</a>' }));
+        await page.goto(other);
+        await page.getByRole("link", { name: "Tally" }).click();
+        await assertNoSectionSlide(page);
+        await page.goBack();
+        assert.equal(page.url(), other);
+      } else {
+        await page.locator('[data-rail-page="tally"]').tap();
+        await assertSectionSlide(page, "down");
+      }
+      await page.goBack();
+      assert.equal(new URL(page.url()).pathname, "/calendar.html");
+      assert.equal(await page.evaluate(() => performance.getEntriesByType("navigation")[0].type), "back_forward");
+      if (path === "known") await assertSectionSlide(page, "up");
+      else await assertNoSectionSlide(page);
+      await page.context().close();
+    }
+  });
+
+  await browserCase("running section animation cancels when reduced motion is enabled", async () => {
+    const page = await pageFor();
+    await holdSectionAnimation(page);
+    await page.goto(base + "/todo.html?device=desktop");
+    await page.locator('[data-rail-page="calendar"]').click();
+    await page.waitForURL("**/calendar.html");
+    await page.waitForFunction(() => document.querySelector(".main-area")?.getAnimations().some(a => a.animationName === "section-arrive"));
+    const running = await page.locator(".main-area").evaluate(async pane => {
+      const animation = pane.getAnimations().find(a => a.animationName === "section-arrive");
+      animation.currentTime = animation.effect.getTiming().duration / 2;
+      animation.playbackRate = 0.01;
+      pane.addEventListener("animationcancel", event => {
+        if (event.animationName === "section-arrive") window.sectionCancelled = true;
+      });
+      animation.play();
+      await animation.ready;
+      return { playing: animation.playState, y: new DOMMatrix(getComputedStyle(pane).transform).m42 };
+    });
+    assert.equal(running.playing, "running");
+    assert.ok(running.y < 0, "the arriving pane is still moving when the preference changes");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.waitForFunction(() => window.sectionCancelled);
+    await assertNoSectionSlide(page);
+    assert.equal(await page.locator(".main-area").evaluate(el => getComputedStyle(el).transform), "none");
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await assertNoSectionSlide(page);
   });
 
   await browserCase("phone dock follows touch and navigates once on release", async () => {

@@ -65,21 +65,47 @@
   const motionAllowed = () => !matchMedia("(prefers-reduced-motion: reduce)").matches &&
     root.dataset.workspaceLocked !== "true" && root.dataset.workspaceReady !== "false";
 
+  // A restored document keeps its original referrer. On older engines remember
+  // the current section as soon as it appears, before the next navigation.
+  const lastSectionKey = "dayfly-active-section";
+  let wasHidden = false;
+  let restoreFrame;
   function revealSection() {
     const activation = window.navigation?.activation;
     const kind = activation?.navigationType || performance.getEntriesByType("navigation")[0]?.type;
-    const from = activation ? activation.from?.url : document.referrer;
-    const previous = sectionIndex(from);
-    if (kind === "reload" || (!activation && kind === "back_forward") ||
-        previous < 0 || section < 0 || previous === section || !motionAllowed()) return;
-    if (from && (document.referrer || kind === "traverse")) {
-      root.dataset.sectionEntry = section > previous ? "down" : "up";
+    const traversal = wasHidden || kind === "traverse" || kind === "back_forward";
+    wasHidden = false;
+    let previous = sectionIndex(activation ? activation.from?.url : document.referrer);
+    if (!activation) {
+      try {
+        if (traversal) {
+          const departed = sessionStorage.getItem(lastSectionKey);
+          previous = DESKTOP_LINKS.findIndex(link => link.id === departed);
+        }
+        // An external or direct arrival breaks the known in-app history chain.
+        // A reload of this entry keeps the chain it already belongs to.
+        if (kind !== "reload" || traversal) {
+          if (section >= 0 && previous >= 0) sessionStorage.setItem(lastSectionKey, DESKTOP_LINKS[section].id);
+          else sessionStorage.removeItem(lastSectionKey);
+        }
+      } catch {
+        if (traversal) previous = -1;
+      }
     }
+    if ((!traversal && kind === "reload") || previous < 0 || section < 0 || previous === section || !motionAllowed()) return;
+    if (document.referrer || traversal) root.dataset.sectionEntry = section > previous ? "down" : "up";
   }
   if ("onpagereveal" in window) window.addEventListener("pagereveal", revealSection);
-  else revealSection();
+  else {
+    revealSection();
+    window.addEventListener("pageshow", event => { if (event.persisted) restoreFrame = requestAnimationFrame(revealSection); });
+  }
   function clearEntry() { delete root.dataset.sectionEntry; }
-  window.addEventListener("pagehide", clearEntry);
+  window.addEventListener("pagehide", () => {
+    cancelAnimationFrame(restoreFrame);
+    wasHidden = true;
+    clearEntry();
+  });
   function finishEntry(event) {
     if (event.animationName === "section-arrive" && event.target.matches(".main-area")) clearEntry();
   }
