@@ -1,0 +1,31 @@
+name: Apple Watch complication
+
+on:
+  pull_request:
+    paths:
+      - 'watchOS/**'
+      - 'tests/watch-spending.test.js'
+      - '.github/workflows/watch-complication.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'watchOS/**'
+      - 'tests/watch-spending.test.js'
+      - '.github/workflows/watch-complication.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  timeline:
+    name: Native spending timeline
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compile and run the Swift timeline checks
+        run: bash watchOS/Tests/check-spending-timeline.sh

@@ -19,14 +19,8 @@ function fixture(t) {
   return { api, time, snapshots, pair };
 }
 
-test("native complication timeline, midnight, cached totals and localized amounts", { skip: process.platform !== "darwin" }, t => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dayfly-face-test-"));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const binary = path.join(dir, "checks");
-  execFileSync("xcrun", ["swiftc", "-module-cache-path", path.join(dir, "modules"),
-    "watchOS/Shared/Spending.swift", "watchOS/SpendingWidget/SpendingTimeline.swift",
-    "watchOS/Tests/SpendingTimelineChecks.swift", "-o", binary], { cwd: path.join(__dirname, "..") });
-  execFileSync(binary);
+test("native complication timeline, midnight, cached totals and localized amounts", { skip: process.platform !== "darwin" }, () => {
+  execFileSync("bash", [path.join(__dirname, "../watchOS/Tests/check-spending-timeline.sh")], { stdio: "inherit" });
 });
 
 test("watch shows only today's personal total at recorded rates in the watch's zone", async t => {
