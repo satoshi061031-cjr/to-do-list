@@ -114,7 +114,21 @@
     const filtersClose = () => surface ? surface.close() : (options.open = false);
     for (const eventName of ['click', 'change']) content.addEventListener(eventName, event => { if (!allowed()) { event.preventDefault(); event.stopImmediatePropagation(); } }, true);
     const status = node('p', 'task-planning-status'); status.setAttribute('role', 'status');
-    bar.append(tabs, options); root.append(bar, chips, capture, status);
+    bar.append(tabs, options);
+    const listActions = document.querySelector('.today-list-actions');
+    if (listActions) {
+      const desktop = matchMedia('(min-width: 820px)');
+      function placeListActions() {
+        if (desktop.matches === (listActions.parentElement === bar)) return;
+        const focused = listActions.contains(document.activeElement) && document.activeElement;
+        if (desktop.matches) bar.append(listActions);
+        else list.before(listActions);
+        if (focused) focused.focus({ preventScroll: true });
+      }
+      placeListActions();
+      desktop.addEventListener('change', placeListActions);
+    }
+    root.append(bar, chips, capture, status);
     const section = document.querySelector('[data-workbench-section=tasks], [data-module-id=tasks]');
     if (section) section.prepend(root); else list.before(root);
     function allowed() { return ready() && renderOwner === owner(); }

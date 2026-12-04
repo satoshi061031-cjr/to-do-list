@@ -72,7 +72,7 @@
         error.textContent = t('Could not save this choice. Your overview is unchanged; try again.', '未能保存此设置，概览保持原样，请重试。'); error.hidden = false;
       }
     });
-    const labels = {tasks:['Today’s tasks','今日待办'],schedule:['Today’s schedule','今日日程'],projects:['Projects','项目'],spend:['Today’s spending','今日支出']};
+    const labels = {tasks:['Open today’s tasks','打开今日待办'],schedule:['Today’s schedule','今日日程'],projects:['Projects','项目'],spend:['Today’s spending','今日支出']};
     let queued = false;
     function render() {
       root.hidden = !Preferences.ready();

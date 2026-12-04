@@ -49,19 +49,11 @@
   overflow: visible;
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-lg);
-  background: var(--glass);
-  box-shadow: var(--shadow-pop);
   transform-origin: center;
   transition:
     transform var(--motion-slow) var(--ease-out),
     filter var(--motion-slow) ease,
     box-shadow var(--motion-slow) ease;
-}
-
-.teamwork-hero.teamwork-card:hover {
-  transform: translateY(-2px) scale(1.01);
-  filter: drop-shadow(0 16px 28px color-mix(in srgb, var(--highlight) 16%, transparent));
-  box-shadow: var(--glow);
 }
 
 .teamwork-eyebrow,
@@ -141,16 +133,10 @@
 .teamwork-form-input:focus,
 .teamwork-member-input:focus,
 .teamwork-task-input:focus {
-  outline: none;
   z-index: 4;
   border-color: color-mix(in srgb, var(--highlight) 48%, transparent);
   border-radius: var(--radius-lg);
   background: var(--glass-strong);
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--highlight) 22%, transparent),
-    0 18px 40px rgba(0, 0, 0, 0.22),
-    0 6px 18px color-mix(in srgb, var(--highlight) 18%, transparent);
-  animation: teamwork-bubble-pop 0.34s cubic-bezier(0.22, 1.35, 0.36, 1) both;
 }
 
 .teamwork-inline-input:focus {
@@ -180,8 +166,6 @@
 .teamwork-task-item:focus-within {
   z-index: 3;
   position: relative;
-  transform: translateY(-2px);
-  box-shadow: var(--glow);
 }
 
 .teamwork-add-form:focus-within .teamwork-form-input,
@@ -440,13 +424,6 @@
     transform: none;
   }
 
-  .teamwork-inline-input:focus,
-  .teamwork-form-input:focus,
-  .teamwork-member-input:focus,
-  .teamwork-task-input:focus {
-    animation: none;
-    transform: none;
-  }
 }
 
 @media (max-width: 900px) {
@@ -474,9 +451,6 @@
 
 .teamwork-workspace-panel {
   padding: clamp(1.1rem, 2.5vw, 1.55rem);
-  border-color: color-mix(in srgb, var(--tertiary) 38%, var(--glass-border));
-  background: color-mix(in srgb, var(--tertiary) 8%, var(--glass));
-  box-shadow: var(--shadow-pop);
 }
 
 .teamwork-planner-link {
@@ -500,9 +474,7 @@
 }
 
 .teamwork-workspace-panel:hover {
-  transform: translateY(-1px);
   filter: none;
-  box-shadow: var(--shadow);
 }
 
 .teamwork-workspace-status {

@@ -1,0 +1,62 @@
+/* Shared action roles and keyboard focus. */
+.btn,
+.sidebar-page-link,
+.filter-btn,
+.todo-category-pill { letter-spacing: 0; text-transform: none; }
+.btn { font-size: var(--type-action-size); font-weight: var(--type-action-weight); }
+.btn-primary,
+.btn-category-submit,
+.tally-fab,
+.tally-empty-cta {
+  background: var(--primary);
+  color: var(--on-primary);
+  border-color: transparent;
+  box-shadow: none;
+}
+.btn-primary:hover,
+.btn-category-submit:hover,
+.tally-fab:hover,
+.tally-empty-cta:hover { background: var(--primary-hover); color: var(--on-primary); box-shadow: none; }
+.btn:hover,
+.category-btn:hover,
+.sidebar-page-link:hover,
+.filter-btn:hover { transform: none; box-shadow: none; }
+
+:where(button, input, select, textarea, a):focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 3px;
+}
+
+body :is(.btn, .filter-btn, .category-btn, .todo-delete, .todo-edit, .todo-deadline, .todo-source-btn,
+  .todo-agent-close, .auth-close, .shortcuts-sheet-close) { min-height: var(--touch-target); min-width: var(--touch-target); }
+body :is(.filter-btn, .todo-source-btn) { border-radius: var(--radius-pill); font: var(--type-action-weight) var(--type-action-size)/var(--type-action-lh) var(--font-ui); }
+body .filter-btn.is-active { background: var(--surface-muted); color: var(--text); border-color: transparent; }
+
+/* Form fields. */
+.task-detail-fields textarea, .task-detail-fields input[type=text], .task-desktop-body input, .task-desktop-body select, .task-batch-choices input, .task-batch-choices select,
+.workspace-tool-body input, .workspace-tool-body select, .workspace-tool-body textarea,
+.trip-expense-budget input {
+  min-width: 0;
+  min-height: var(--touch-target);
+  padding: var(--space-sm);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  background: var(--surface);
+  font: var(--type-body-weight) var(--type-body-size)/var(--type-body-lh) var(--font-ui);
+}
+
+.task-detail-fields textarea, .task-detail-fields input[type=text], .task-desktop-body input, .task-desktop-body select, .task-batch-choices input, .task-batch-choices select { width: 100%; box-sizing: border-box; border: 1px solid color-mix(in srgb, var(--text) 12%, transparent); }
+
+.workspace-tool-body input, .workspace-tool-body select, .workspace-tool-body textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--border); }
+
+.trip-expense-budget input { border: 1px solid var(--border); }
+
+/* Dialog panels and their scrims. */
+.task-desktop-backdrop, .workspace-tool-backdrop { position: absolute; inset: 0; border: 0; }
+body :is(.auth-modal-backdrop, .shortcuts-sheet-backdrop, .command-palette-backdrop, .todo-agent-backdrop,
+  .mail-detail-backdrop, .mail-booking-backdrop, .travel-sheet-backdrop) { background: var(--modal-scrim); }
+body :is(.auth-card, .shortcuts-sheet-panel, .todo-agent-panel, .mail-booking-panel, .travel-sheet-panel) {
+  background: var(--panel-fill); border-radius: var(--radius-lg); box-shadow: var(--shadow-pop);
+}
+
+.workspace-tool-backdrop, body.tally-page .tally-sheet-backdrop, .m-task-backdrop, #calendar-editor-backdrop, .task-desktop-backdrop { background: var(--modal-scrim); backdrop-filter: none; -webkit-backdrop-filter: none; }

@@ -346,7 +346,7 @@
     const count = Math.min(366, totalDays(trip));
     for (let index = 0; index < count; index++) {
       const value = String(index + 1),
-        label = `${dateAt(trip, index + 1)} · ${t("Day", "第")}${index + 1}${t("", "天")}`;
+        label = `${dateAt(trip, index + 1)} · ${t(`Day ${index + 1}`, `第${index + 1}天`)}`;
       let option = select.options[index];
       if (!option) {
         option = new Option(label, value);
@@ -370,6 +370,7 @@
       bookings: new Map(),
       head: node("header"),
       name: node("h2"),
+      dayPicker: node("div", "", "travel-day-picker"),
       select: node("select"),
       nextTitle: node("h3"),
       next: node("a", "", "travel-next-stop"),
@@ -395,19 +396,20 @@
     });
     view.next.target = "_blank";
     view.next.rel = "noopener noreferrer";
-    view.head.append(view.name, view.select);
+    view.dayPicker.append(view.select);
+    view.head.append(view.name, view.dayPicker);
     view.edit = button("", () => open("trip"));
     view.add = button("", () => open("places"));
     view.actions.append(view.edit, view.add);
     view.options.append(view.optionsTitle, view.actions);
+    const route = node("section", "", "travel-day-group");
+    route.append(view.nextTitle, view.list, view.emptyStops);
+    const bookings = node("section", "", "travel-day-group");
+    bookings.append(view.bookingTitle, view.emptyBookings, view.bookingList);
     companion.replaceChildren(
       view.head,
-      view.nextTitle,
-      view.list,
-      view.emptyStops,
-      view.bookingTitle,
-      view.emptyBookings,
-      view.bookingList,
+      route,
+      bookings,
       view.expenseTitle,
       view.amount,
       view.budget,
@@ -460,7 +462,7 @@
     let view = companionView;
     if (!view || view.owner !== owner() || view.ref !== tripRef(trip, shared))
       view = buildCompanion(trip, shared);
-    if (tripChrome.parentNode !== view.head) view.head.insertBefore(tripChrome, view.select);
+    if (tripChrome.parentNode !== view.head) view.head.insertBefore(tripChrome, view.dayPicker);
     if (newTrip.parentNode !== view.actions) view.actions.append(newTrip);
     if (deleteTrip.parentNode !== view.actions) view.actions.append(deleteTrip);
     if (share.parentNode !== view.options) view.options.append(share);
@@ -482,7 +484,7 @@
       text(view.next, `${t("Navigate", "导航")} · ${next.title}`);
       view.next.href = `https://www.google.com/maps/dir/?${new URLSearchParams({ api: "1", destination: `${next.lat},${next.lng}`, travelmode: "transit" })}`;
       if (view.next.nextSibling !== view.list)
-        companion.insertBefore(view.next, view.list);
+        view.list.before(view.next);
     } else view.next.remove();
     const stopIds = new Set(stops.map((stop) => stop.id));
     for (const [id] of view.stops) if (!stopIds.has(id)) view.stops.delete(id);
@@ -551,7 +553,10 @@
           title: node("strong"),
           details: node("p"),
           confirmation: node("p"),
+          label: node("span"),
+          code: node("code"),
         };
+        row.confirmation.append(row.label, row.code);
         row.item.append(row.title, row.details, row.confirmation);
         view.bookings.set(id, row);
       }
@@ -567,12 +572,8 @@
           .join(" · "),
       );
       row.confirmation.hidden = !booking.confirmationCode;
-      text(
-        row.confirmation,
-        booking.confirmationCode
-          ? `${t("Confirmation", "确认号")} · ${booking.confirmationCode}`
-          : "",
-      );
+      text(row.label, `${t("Confirmation", "确认号")} · `);
+      text(row.code, booking.confirmationCode || "");
       return row.item;
     });
     for (const [id] of view.bookings)

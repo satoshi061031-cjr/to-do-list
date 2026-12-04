@@ -13,7 +13,7 @@ function write(file, value) {
 }
 write(path.join(assets, "Contents.json"), { info });
 for (const [name, light, dark] of [
-  ["WidgetBackground", "panel", "panel-dark"], ["WidgetText", "text", "text-dark"], ["WidgetMuted", "text-muted", "muted-dark"],
+  ["WidgetBackground", "panel", "panel-dark"], ["WidgetText", "text", "text-dark"], ["WidgetMuted", "secondary", "muted-dark"],
 ]) {
   function color(key) {
     const hex = colors[key];

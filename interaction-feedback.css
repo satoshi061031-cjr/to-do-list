@@ -1,6 +1,6 @@
 /* Inline state stays next to its action, using the existing semantic tokens. */
 :is(.notes-status, .focus-sheet-status, .workspace-tool-status, .task-planning-status)[data-feedback] {
-  font: var(--phone-meta-weight) var(--phone-meta-size)/var(--phone-meta-lh) var(--font-ui);
+  font: var(--type-meta-weight) var(--type-meta-size)/var(--type-meta-lh) var(--font-ui);
   overflow-wrap: anywhere;
 }
 :is(.notes-status, .focus-sheet-status, .workspace-tool-status, .task-planning-status)[data-feedback='success'] { color: var(--success); }

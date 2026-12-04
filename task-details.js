@@ -315,7 +315,7 @@
     const head = element('div', '', 'task-selection-head');
     const selected = new Set(); let selecting = false;
     const toggle = button(t('Select', '选择'), () => { selecting = !selecting; selected.clear(); refresh(); }); toggle.id = 'task-select-mode';
-    const allLabel = element('label', '', 'task-select-all'); const all = element('input'); all.type = 'checkbox'; all.id = 'task-select-all'; allLabel.append(all, element('span', t('Select visible', '选择当前列表')));
+    const allLabel = element('label', '', 'task-select-all'); const all = element('input'); all.type = 'checkbox'; all.id = 'task-select-all'; const allText = element('span'); allLabel.append(all, allText);
     head.append(allLabel, toggle);
     const listActions = document.querySelector('.today-list-actions');
     if (listActions) listActions.append(head); else list.before(head);
@@ -340,7 +340,8 @@
       const rows = visibleRows(); const ids = new Set(rows.map(row => row.dataset.id)); selected.forEach(id => { if (!ids.has(id)) selected.delete(id); });
       document.body.classList.toggle('task-selecting', selecting); allLabel.hidden = !selecting; bar.hidden = !selecting;
       if (!selecting) secondary.open = false;
-      toggle.textContent = selecting ? t('Cancel selection', '取消选择') : t('Select', '选择'); toggle.setAttribute('aria-pressed', String(selecting));
+      allText.textContent = localized('Select visible', '选择当前列表');
+      toggle.textContent = selecting ? localized('Cancel selection', '取消选择') : localized('Select', '选择'); toggle.setAttribute('aria-pressed', String(selecting));
       all.checked = rows.length > 0 && selected.size === rows.length; all.indeterminate = selected.size > 0 && selected.size < rows.length; all.disabled = !rows.length;
       rows.forEach(row => {
         let check = row.querySelector('.task-batch-check input');

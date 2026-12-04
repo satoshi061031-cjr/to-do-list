@@ -33,14 +33,14 @@
   background: var(--glass-strong);
   box-shadow: var(--shadow-soft);
   color: var(--text);
-  font-size: var(--type-label-size);
+  font-size: var(--type-meta-size);
   line-height: 1.45;
   text-align: center;
 }
 
 .travel-preview-banner a {
   color: var(--highlight);
-  font-weight: var(--type-label-weight);
+  font-weight: var(--type-meta-weight);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -67,14 +67,14 @@
   gap: var(--space-lg);
   min-height: 100dvh;
   padding: calc(env(safe-area-inset-top, 0px) + var(--space-lg)) var(--space-md)
-    calc(env(safe-area-inset-bottom, 0px) + 6rem);
+    calc(var(--safe-bottom) + 6rem);
 }
 
 .travel-kicker {
   margin: 0 0 var(--space-xs);
   color: var(--highlight);
-  font-size: var(--type-label-size);
-  font-weight: var(--type-label-weight);
+  font-size: var(--type-meta-size);
+  font-weight: var(--type-meta-weight);
   letter-spacing: var(--type-label-tracking);
   text-transform: uppercase;
 }
@@ -208,7 +208,7 @@
 /* Zoom sits bottom-left, above the dock and clear of the bento rail. */
 .travel-map .leaflet-bottom.leaflet-left {
   left: calc(env(safe-area-inset-left, 0px) + 4.25rem);
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 5.5rem);
+  bottom: calc(var(--safe-bottom) + 5.5rem);
 }
 
 .travel-map .leaflet-control-zoom {
@@ -250,7 +250,7 @@
   background: var(--glass);
   color: var(--text);
   font: inherit;
-  font-size: var(--type-label-size);
+  font-size: var(--type-meta-size);
 }
 
 .travel-trip-select-wrap select:focus {
@@ -264,7 +264,7 @@
   min-width: 3.6rem;
   min-height: 2.1rem;
   padding-inline: 0.85rem;
-  font-size: var(--type-label-size);
+  font-size: var(--type-meta-size);
 }
 
 .travel-add-label-desktop {
@@ -339,7 +339,7 @@ body.travel-page.has-bento-rail > .theme-toggle:not(.bento-rail-theme) {
   background: color-mix(in srgb, var(--tertiary) 16%, transparent);
   color: var(--text);
   font: inherit;
-  font-size: var(--type-label-size);
+  font-size: var(--type-meta-size);
   font-weight: 600;
   letter-spacing: var(--type-body-tracking);
   cursor: pointer;
@@ -360,7 +360,7 @@ body.travel-page.has-bento-rail > .theme-toggle:not(.bento-rail-theme) {
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--surface) 18%, transparent);
   color: var(--text-muted);
-  font-size: var(--type-label-size);
+  font-size: var(--type-meta-size);
   line-height: 1.35;
   text-align: center;
 }
@@ -408,7 +408,7 @@ body.travel-page.has-bento-rail > .theme-toggle:not(.bento-rail-theme) {
 
 .travel-place-result-meta {
   color: var(--text-muted);
-  font-size: var(--type-label-size);
+  font-size: var(--type-meta-size);
   line-height: 1.35;
 }
 
@@ -456,7 +456,7 @@ body.travel-page.has-bento-rail > .theme-toggle:not(.bento-rail-theme) {
 .travel-side-meta {
   margin: 0.15rem 0 0;
   color: var(--text-muted);
-  font-size: var(--type-label-size);
+  font-size: var(--type-meta-size);
   line-height: 1.35;
 }
 
@@ -483,7 +483,7 @@ body.travel-page.has-bento-rail > .theme-toggle:not(.bento-rail-theme) {
 .travel-members-wrap h4 {
   margin: 0;
   color: var(--text);
-  font-size: var(--type-label-size);
+  font-size: var(--type-meta-size);
   font-weight: 400;
   letter-spacing: var(--type-label-tracking);
   text-transform: uppercase;
@@ -497,7 +497,7 @@ body.travel-page.has-bento-rail > .theme-toggle:not(.bento-rail-theme) {
   background: var(--glass);
   color: var(--text);
   font: inherit;
-  font-size: var(--type-label-size);
+  font-size: var(--type-meta-size);
   cursor: pointer;
 }
 
@@ -505,7 +505,7 @@ body.travel-page.has-bento-rail > .theme-toggle:not(.bento-rail-theme) {
 .travel-share-note {
   margin: 0.3rem 0 0;
   color: var(--text-muted);
-  font-size: var(--type-label-size);
+  font-size: var(--type-meta-size);
   line-height: 1.4;
 }
 
@@ -557,7 +557,7 @@ body.travel-page.has-bento-rail > .theme-toggle:not(.bento-rail-theme) {
   border-radius: var(--radius-sm);
   background: var(--accent-soft);
   color: var(--text);
-  font-size: var(--type-label-size);
+  font-size: var(--type-meta-size);
 }
 
 .travel-member span,
@@ -582,7 +582,7 @@ body.travel-page.has-bento-rail > .theme-toggle:not(.bento-rail-theme) {
   display: grid;
   gap: var(--space-xs);
   color: var(--text-muted);
-  font-size: var(--type-label-size);
+  font-size: var(--type-meta-size);
 }
 
 .travel-invite-form input,
@@ -609,7 +609,7 @@ body.travel-page.has-bento-rail > .theme-toggle:not(.bento-rail-theme) {
   background: var(--glass);
   color: var(--text);
   font: inherit;
-  font-size: var(--type-label-size);
+  font-size: var(--type-meta-size);
   cursor: pointer;
 }
 
@@ -675,7 +675,7 @@ body.travel-page.has-bento-rail > .theme-toggle:not(.bento-rail-theme) {
 .travel-stops-head h3 {
   margin: 0;
   color: var(--text);
-  font-size: var(--type-label-size);
+  font-size: var(--type-meta-size);
   font-weight: 400;
   letter-spacing: var(--type-label-tracking);
   text-transform: uppercase;
@@ -683,14 +683,14 @@ body.travel-page.has-bento-rail > .theme-toggle:not(.bento-rail-theme) {
 
 .travel-stops-head span {
   color: var(--text-muted);
-  font-size: var(--type-label-size);
+  font-size: var(--type-meta-size);
 }
 
 .travel-route-hint {
   margin: 0 0 0.35rem;
   padding: 0 0.1rem;
   color: var(--text-muted);
-  font-size: var(--type-label-size);
+  font-size: var(--type-meta-size);
   line-height: 1.4;
 }
 
@@ -706,7 +706,7 @@ body.travel-page.has-bento-rail > .theme-toggle:not(.bento-rail-theme) {
   background: var(--tertiary);
   color: var(--on-tertiary);
   font: inherit;
-  font-size: var(--type-label-size);
+  font-size: var(--type-meta-size);
   letter-spacing: var(--type-body-tracking);
   cursor: pointer;
   text-align: center;
@@ -771,14 +771,14 @@ body.travel-page.has-bento-rail > .theme-toggle:not(.bento-rail-theme) {
 
 .travel-stop-index {
   color: var(--highlight);
-  font-size: var(--type-label-size);
-  font-weight: var(--type-label-weight);
+  font-size: var(--type-meta-size);
+  font-weight: var(--type-meta-weight);
 }
 
 .travel-stop-title {
   margin: 0;
   color: var(--text);
-  font-size: var(--type-label-size);
+  font-size: var(--type-meta-size);
   line-height: 1.35;
   word-break: break-word;
 }
@@ -786,7 +786,7 @@ body.travel-page.has-bento-rail > .theme-toggle:not(.bento-rail-theme) {
 .travel-stop-note {
   margin: 0.2rem 0 0;
   color: var(--text-muted);
-  font-size: var(--type-label-size);
+  font-size: var(--type-meta-size);
 }
 
 .travel-stop-delete {
@@ -808,7 +808,7 @@ body.travel-page.has-bento-rail > .theme-toggle:not(.bento-rail-theme) {
 .travel-stops-empty {
   margin: 0;
   color: var(--text-muted);
-  font-size: var(--type-label-size);
+  font-size: var(--type-meta-size);
   line-height: 1.5;
 }
 
@@ -835,8 +835,7 @@ body.travel-page.has-bento-rail > .theme-toggle:not(.bento-rail-theme) {
   margin: 0;
   padding: var(--space-md);
   border: 1px solid var(--glass-border);
-  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-  background: var(--glass-strong);
+  border-radius: var(--sheet-rounding);
   box-shadow: var(--shadow-pop);
 }
 
@@ -865,8 +864,8 @@ body.travel-page.has-bento-rail > .theme-toggle:not(.bento-rail-theme) {
   display: grid;
   gap: 0.35rem;
   color: var(--text-muted);
-  font-size: var(--type-label-size);
-  font-weight: var(--type-label-weight);
+  font-size: var(--type-meta-size);
+  font-weight: var(--type-meta-weight);
   letter-spacing: var(--type-label-tracking);
   text-transform: uppercase;
 }
@@ -895,7 +894,7 @@ body.travel-page.has-bento-rail > .theme-toggle:not(.bento-rail-theme) {
   margin: 0;
   min-height: 1.2rem;
   color: var(--text-muted);
-  font-size: var(--type-label-size);
+  font-size: var(--type-meta-size);
   text-transform: none;
   letter-spacing: var(--type-body-tracking);
   font-weight: 400;
@@ -955,18 +954,7 @@ body.travel-page.has-bento-rail > .theme-toggle:not(.bento-rail-theme) {
 
 @media (min-width: 820px) {
   body.travel-page.has-bento-rail .layout {
-    width: 100%;
-    max-width: none;
     margin: 0;
-    padding: 0;
-  }
-
-  body.travel-page.has-bento-rail .bento-rail {
-    position: fixed;
-    top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
-    left: calc(env(safe-area-inset-left, 0px) + 0.75rem);
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 0.75rem);
-    height: auto;
   }
 
   body.travel-page.has-bento-rail .sidebar-hint {
@@ -981,7 +969,7 @@ body.travel-page.has-bento-rail > .theme-toggle:not(.bento-rail-theme) {
     top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
     left: calc(env(safe-area-inset-left, 0px) + 0.75rem + 4.75rem + var(--space-md));
     right: auto;
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 0.75rem);
+    bottom: calc(var(--safe-bottom) + 0.75rem);
     width: clamp(18rem, 23vw, 22rem);
     max-height: none;
     padding: var(--space-md);
@@ -1087,8 +1075,8 @@ body.travel-page.has-bento-rail > .theme-toggle:not(.bento-rail-theme) {
   }
 
   .travel-desktop-day-number {
-    font-size: var(--type-label-size);
-    font-weight: var(--type-label-weight);
+    font-size: var(--type-meta-size);
+    font-weight: var(--type-meta-weight);
     letter-spacing: var(--type-label-tracking);
     text-transform: uppercase;
   }
@@ -1096,7 +1084,7 @@ body.travel-page.has-bento-rail > .theme-toggle:not(.bento-rail-theme) {
   .travel-desktop-day-date,
   .travel-desktop-day-count {
     color: var(--text-muted);
-    font-size: var(--type-label-size);
+    font-size: var(--type-meta-size);
   }
 
   .travel-desktop-day-count {
@@ -1143,8 +1131,8 @@ body.travel-page.has-bento-rail > .theme-toggle:not(.bento-rail-theme) {
     border-radius: var(--radius-sm);
     background: var(--tertiary);
     color: var(--on-tertiary);
-    font-size: var(--type-label-size);
-    font-weight: var(--type-label-weight);
+    font-size: var(--type-meta-size);
+    font-weight: var(--type-meta-weight);
   }
 
   .travel-booking-copy {
@@ -1154,7 +1142,7 @@ body.travel-page.has-bento-rail > .theme-toggle:not(.bento-rail-theme) {
   .travel-booking-copy p {
     margin: 0;
     color: var(--text);
-    font-size: var(--type-label-size);
+    font-size: var(--type-meta-size);
     line-height: 1.4;
   }
 
@@ -1208,7 +1196,7 @@ body.travel-page.has-bento-rail > .theme-toggle:not(.bento-rail-theme) {
   .travel-desktop-stop-copy p {
     margin: 0;
     color: var(--text);
-    font-size: var(--type-label-size);
+    font-size: var(--type-meta-size);
     line-height: 1.4;
   }
 
@@ -1227,7 +1215,7 @@ body.travel-page.has-bento-rail > .theme-toggle:not(.bento-rail-theme) {
     margin: 0;
     padding: 0 0.75rem 0.7rem;
     color: var(--text-muted);
-    font-size: var(--type-label-size);
+    font-size: var(--type-meta-size);
   }
 
   .travel-route-hint {
@@ -1244,7 +1232,7 @@ body.travel-page.has-bento-rail > .theme-toggle:not(.bento-rail-theme) {
     top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
     left: auto;
     right: calc(env(safe-area-inset-right, 0px) + 0.75rem);
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 0.75rem);
+    bottom: calc(var(--safe-bottom) + 0.75rem);
     z-index: 5;
     display: flex;
     flex-direction: column;
@@ -1280,7 +1268,7 @@ body.travel-page.has-bento-rail > .theme-toggle:not(.bento-rail-theme) {
     border-radius: var(--radius-pill);
     background: var(--tertiary);
     color: var(--on-tertiary);
-    font-size: var(--type-label-size);
+    font-size: var(--type-meta-size);
   }
 
   .travel-search {
@@ -1318,14 +1306,14 @@ body.travel-page.has-bento-rail > .theme-toggle:not(.bento-rail-theme) {
       env(safe-area-inset-left, 0px) + 0.75rem + 4.75rem + var(--space-md) +
         clamp(18rem, 23vw, 22rem) + var(--space-md)
     );
-    bottom: calc(env(safe-area-inset-bottom, 0px) + var(--space-md));
+    bottom: calc(var(--safe-bottom) + var(--space-md));
   }
 
   .travel-map .leaflet-bottom.leaflet-right {
     right: calc(
       env(safe-area-inset-right, 0px) + 0.75rem + clamp(18rem, 22vw, 21rem) + var(--space-sm)
     );
-    bottom: calc(env(safe-area-inset-bottom, 0px) + var(--space-sm));
+    bottom: calc(var(--safe-bottom) + var(--space-sm));
   }
 }
 
@@ -1352,6 +1340,6 @@ body.travel-page.has-bento-rail > .theme-toggle:not(.bento-rail-theme) {
 
   .travel-map .leaflet-bottom.leaflet-left {
     left: calc(env(safe-area-inset-left, 0px) + 0.75rem);
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 5.25rem);
+    bottom: calc(var(--safe-bottom) + 5.25rem);
   }
 }

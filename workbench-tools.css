@@ -1,7 +1,7 @@
 /* Discovery lives on its own page. Templates stay next to task creation. */
 .has-workbench-tools :is(.focus-workbench-bar,.notes-launch,[data-history-open])[hidden] { display: none !important; }
 [data-task-templates] { display: flex; gap: var(--space-sm); margin: 0; }
-[data-task-templates] button { min-width: 44px; min-height: 44px; padding: var(--space-sm); border: 1px solid var(--quiet-line); border-radius: var(--radius-sm); color: var(--text-muted); background: transparent; font: var(--phone-action-weight) var(--phone-action-size)/var(--phone-action-lh) var(--font-ui); }
+[data-task-templates] button { min-width: var(--touch-target); min-height: var(--touch-target); padding: var(--space-sm); border: 1px solid var(--quiet-line); border-radius: var(--radius-sm); color: var(--text-muted); background: transparent; font: var(--type-action-weight) var(--type-action-size)/var(--type-action-lh) var(--font-ui); }
 .m-task-body [data-task-templates] { margin-top: var(--space-md); }
 @media (min-width: 820px) {
   body.has-workbench-tools:not(.todo-mobile) .task-planning { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 0 var(--space-md); margin-bottom: var(--space-sm); }

@@ -21,9 +21,8 @@
     taskCard.append(taskTitle,taskCount,taskCaption,taskMeta,progress);
     const agendaCard = node('section', 'overview-agenda-card'), agendaTitle = node('h2'), agendaTime = node('time', 'overview-agenda-time'), agendaLink = node('a','overview-agenda-link'), agendaNote = node('p','overview-agenda-note');
     agendaCard.append(agendaTitle,agendaTime,agendaLink,agendaNote);
-    const focusCard = node('section','overview-focus-card'), focusKicker = node('p','overview-focus-kicker'), ghost = node('img','overview-focus-ghost'), focusTitle = node('h2','overview-focus-title'), focusMeta = node('p','overview-focus-meta'), focusOpen = node('button','overview-focus-open');
-    ghost.src = 'welcome-sticker.png'; ghost.alt = ''; ghost.setAttribute('aria-hidden','true'); ghost.width = 56; ghost.height = 56;
-    focusOpen.type = 'button'; focusCard.append(focusKicker,ghost,focusTitle,focusMeta,focusOpen);
+    const focusCard = node('section','overview-focus-card'), focusKicker = node('p','overview-focus-kicker'), focusTitle = node('h2','overview-focus-title'), focusMeta = node('p','overview-focus-meta'), focusOpen = node('button','overview-focus-open');
+    focusOpen.type = 'button'; focusCard.append(focusKicker,focusTitle,focusMeta,focusOpen);
     const band = node('section','overview-detail-band'), spendLink = node('a','overview-spend-link'), spendLabel = node('span'), spendAmount = node('strong'), quickLinks = node('div','overview-quick-links');
     spendLink.href = 'tally.html'; spendLink.append(spendLabel,spendAmount); band.append(spendLink,quickLinks);
     grid.append(taskCard,agendaCard,focusCard,band);
@@ -74,11 +73,11 @@
         (a.todayPinDate === stats.today && b.todayPinDate === stats.today ? (a.todayPinOrder || 0) - (b.todayPinOrder || 0) : 0) ||
         (priority[a.priority] ?? 1) - (priority[b.priority] ?? 1) || (a.dueDate || stats.today).localeCompare(b.dueDate || stats.today) || (a.dueTime || '99:99').localeCompare(b.dueTime || '99:99'))[0];
       focusId = candidate?.id || null;
-      focusCard.dataset.candidate = focusId || ''; focusKicker.hidden = true;
-      if (focusOpen.parentElement !== focusTitle) focusTitle.replaceChildren(focusOpen);
+      focusCard.dataset.candidate = focusId || ''; focusKicker.textContent = t('Focus','专注');
+      focusTitle.textContent = candidate?.text || t('No task selected','暂无待专注任务');
       focusMeta.textContent = candidate ? [candidate.dueDate && candidate.dueDate < stats.today ? t('Overdue','逾期') : '',candidate.dueTime].filter(Boolean).join(' · ') : '';
       focusMeta.hidden = !focusMeta.textContent;
-      focusOpen.textContent = candidate?.text || t('New task','新建任务');
+      focusOpen.textContent = candidate ? t('Open task','打开任务') : t('New task','新建任务');
       const state = window.DailySpaceTallyCore.readState();
       const amount = state.records.filter(record => record.date === stats.today && record.scope !== 'shared').reduce((sum,record) => sum + window.DailySpaceTallyCore.baseAmount(record),0);
       spendLabel.textContent = t('Today’s spending','今日支出'); spendAmount.textContent = window.DailySpaceTallyCore.formatAmount(state,amount,state.baseCurrency);

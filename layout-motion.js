@@ -1,6 +1,6 @@
 /** Small layout and shared-title transitions, opted into by an explicit action. */
 (function () {
-  // Read the shared CSS motion tokens (styles.css :root) so JS and CSS stay in step.
+  // Read the shared CSS motion tokens (tokens.css) so JS and CSS stay in step.
   const token = (name, fallback) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
   const ms = (name, fallback) => { const value = token(name, ''), time = parseFloat(value); return Number.isFinite(time) ? (value.endsWith('ms') ? time : time * 1000) : fallback; };
   const running = new Map();

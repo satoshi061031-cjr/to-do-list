@@ -88,6 +88,7 @@
   const dayTaskInput = document.getElementById("day-task-input");
   const calendarOpenTodo = document.getElementById("calendar-open-todo");
   const calendarAlertsBtn = document.getElementById("calendar-alerts-btn");
+  const weekAlldayEl = document.getElementById("week-allday");
   const weekHeadEl = document.getElementById("week-head");
   const weekHoursEl = document.getElementById("week-hours");
   const weekColsEl = document.getElementById("week-cols");
@@ -824,6 +825,7 @@
         });
         if (!col || !col.dataset.date) return null;
         const rect = col.getBoundingClientRect();
+        if (y < rect.top || y >= rect.bottom) return null;
         const raw = rangeStart + ((y - rect.top) / rect.height) * rangeSpan - grabOffset;
         const snapped = Math.round(raw / SNAP_MINUTES) * SNAP_MINUTES;
         const start = Math.max(rangeStart, Math.min(rangeEnd - Math.min(duration, rangeSpan), snapped));
@@ -877,10 +879,12 @@
 
   /** Overlapping items in a day share its width side by side instead of covering each other. */
   function layoutColumnLanes(col) {
+    // At 88px per hour, the minimum 44px hit area occupies half an hour.
     const blocks = [...col.querySelectorAll(":scope > .cal-event")]
-      .map((el) => ({ el, start: Number(el.dataset.spanStart), end: Number(el.dataset.spanEnd) }))
+      .map((el) => ({ el, start: Number(el.dataset.spanStart), end: Math.max(Number(el.dataset.spanEnd), Number(el.dataset.spanStart) + 30) }))
       .filter((item) => Number.isFinite(item.start) && Number.isFinite(item.end))
       .sort((a, b) => a.start - b.start || b.end - a.end);
+    let maxLanes = 1;
     let cluster = [], clusterEnd = -1;
     const flush = () => {
       const laneEnds = [];
@@ -891,6 +895,7 @@
         item.lane = lane;
       });
       const lanes = laneEnds.length;
+      maxLanes = Math.max(maxLanes, lanes);
       cluster.forEach((item) => {
         if (lanes === 1) { item.el.style.removeProperty("width"); item.el.style.removeProperty("left"); item.el.style.removeProperty("right"); return; }
         item.el.style.left = `calc(0.25rem + (100% - 0.5rem) * ${item.lane} / ${lanes})`;
@@ -905,10 +910,11 @@
       clusterEnd = Math.max(clusterEnd, item.end);
     });
     if (cluster.length) flush();
+    return maxLanes;
   }
 
   function renderWeekGrid() {
-    if (!weekHeadEl || !weekHoursEl || !weekColsEl) return;
+    if (!weekHeadEl || !weekAlldayEl || !weekHoursEl || !weekColsEl) return;
 
     const days = weekDays();
     const today = todayIso();
@@ -971,7 +977,12 @@
 
     const { start: hourStart, end: hourEnd } = weekHourWindow(startIso, endIso);
     const hourCount = hourEnd - hourStart;
-    weekHeadEl.style.setProperty("--cal-day-count", String(days.length));
+    let weekLanes = 1;
+    weekGrid.style.setProperty("--cal-day-count", String(days.length));
+    const allDayLabel = document.createElement("span");
+    allDayLabel.className = "cal-allday-label";
+    allDayLabel.textContent = t("All-day", "全天");
+    weekAlldayEl.replaceChildren(allDayLabel);
     weekHoursEl.style.setProperty("--cal-hour-count", String(hourCount));
     weekHoursEl.innerHTML = "";
     for (let h = hourStart; h < hourEnd; h += 1) {
@@ -1011,14 +1022,18 @@
       dayTasks.forEach((task) => { if (task.externalEventId) shownTaskEvents.add(task.externalEventId); });
       const timedTasks = dayTasks.filter((task) => task.dueTime);
       const untimedTasks = dayTasks.filter((task) => !task.dueTime);
-      // Untimed tasks sit at the top of the day; drag one into an hour to give it a time.
+      const allDayCell = document.createElement("div");
+      allDayCell.className = "cal-allday-cell";
+      allDayCell.dataset.date = iso;
+      allDayCell.setAttribute("role", "group");
+      allDayCell.setAttribute("aria-label", day.toLocaleDateString(uiLocale(), { weekday: "long", month: "short", day: "numeric" }));
+      weekAlldayEl.appendChild(allDayCell);
       const chipLimit = untimedTasks.length > ALLDAY_CHIP_LIMIT ? ALLDAY_CHIP_LIMIT - 1 : ALLDAY_CHIP_LIMIT;
-      untimedTasks.slice(0, chipLimit).forEach((task, index) => {
+      untimedTasks.slice(0, chipLimit).forEach((task) => {
         const chip = document.createElement("button");
         chip.type = "button";
         chip.className = "cal-allday";
         chip.dataset.taskId = task.id;
-        chip.style.setProperty("--cal-allday-index", String(index));
         chip.textContent = task.text;
         chip.title = t(`${task.text} · drag into an hour to schedule`, `${task.text} · 拖到时间格即可安排`);
         chip.setAttribute("aria-label", t(`${task.text}, unscheduled. Alt+Down to schedule at 9:00`, `${task.text}，未安排时间。Alt+下方向键安排到 9:00`));
@@ -1028,18 +1043,17 @@
           selectDate(iso);
         });
         attachScheduleDrag(chip, { kind: "task", id: task.id, iso, startMin: null, duration: task.estimateMinutes || 60, range: { rangeStart, rangeEnd, rangeSpan } });
-        col.appendChild(chip);
+        allDayCell.appendChild(chip);
       });
       if (untimedTasks.length > chipLimit) {
         const more = document.createElement("button");
         more.type = "button";
         more.className = "cal-allday cal-allday-more";
-        more.style.setProperty("--cal-allday-index", String(chipLimit));
         const rest = untimedTasks.length - chipLimit;
         more.textContent = t(`+${rest} more`, `还有 ${rest} 项`);
         more.title = untimedTasks.slice(chipLimit).map((task) => task.text).join(", ");
         more.addEventListener("click", (e) => { e.stopPropagation(); selectDate(iso); });
-        col.appendChild(more);
+        allDayCell.appendChild(more);
       }
 
       timedTasks.forEach((task) => {
@@ -1084,7 +1098,7 @@
         if (clampedEnd <= rangeStart || clampedStart >= rangeEnd) return;
 
         const top = ((clampedStart - rangeStart) / rangeSpan) * 100;
-        const height = Math.max(((clampedEnd - clampedStart) / rangeSpan) * 100, 4.5);
+        const height = ((clampedEnd - clampedStart) / rangeSpan) * 100;
         const block = document.createElement("button");
         block.type = "button";
         block.className = "cal-event";
@@ -1130,7 +1144,7 @@
           const clampedEnd = Math.min(endMin, rangeEnd);
           if (clampedEnd <= rangeStart || clampedStart >= rangeEnd) return;
           const top = ((clampedStart - rangeStart) / rangeSpan) * 100;
-          const height = Math.max(((clampedEnd - clampedStart) / rangeSpan) * 100, 4.5);
+          const height = ((clampedEnd - clampedStart) / rangeSpan) * 100;
           const block = document.createElement("a");
           block.className = "cal-event cal-event-external";
           block.dataset.tone = eventTone(index + dayIndex + 3);
@@ -1152,9 +1166,10 @@
           col.appendChild(block);
         });
 
-      layoutColumnLanes(col);
+      weekLanes = Math.max(weekLanes, layoutColumnLanes(col));
       weekColsEl.appendChild(col);
     });
+    weekGrid.style.setProperty("--cal-max-lanes", String(weekLanes));
   }
 
   function fillTodoList(listEl, items) {

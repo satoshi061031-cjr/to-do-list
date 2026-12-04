@@ -1,0 +1,209 @@
+/* Generated from DESIGN.md by npm run tokens:sync. */
+:root {
+  --palette-primary: #365cad;
+  --palette-primary-hover: #2c4d96;
+  --palette-on-primary: #ffffff;
+  --palette-secondary: #647189;
+  --palette-tertiary: #e5c235;
+  --palette-on-tertiary: #171717;
+  --palette-tertiary-deep: #c9a91c;
+  --palette-neutral: #f3f5f9;
+  --palette-surface: #eef2f8;
+  --palette-panel: #ffffff;
+  --palette-surface-dark: #111e35;
+  --palette-panel-dark: #172640;
+  --palette-neutral-dark: #070d19;
+  --palette-overlay-ink: #000000;
+  --palette-horizon-dark: #172846;
+  --palette-depth-dark: #03060d;
+  --palette-primary-dark: #8baaff;
+  --palette-primary-hover-dark: #b3c7ff;
+  --palette-danger-dark: #dfa6a1;
+  --palette-success-dark: #a4bca1;
+  --palette-text-dark: #e8eefb;
+  --palette-muted-dark: #a5b4d0;
+  --palette-text: #172640;
+  --palette-accent-soft: #e7edf7;
+  --palette-danger: #a64b45;
+  --palette-success: #5a6b58;
+  --radius-sm: 12px;
+  --radius-md: 18px;
+  --radius-lg: 28px;
+  --radius-pill: 999px;
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 18px;
+  --space-lg: 28px;
+  --space-xl: 40px;
+  --font-ui: "Daily Space Gotham", "Gotham", "Montserrat", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --heading-tracking: -0.02em;
+  --copy-tracking: 0;
+  --type-display-size: 2rem;
+  --type-display-weight: 600;
+  --type-display-lh: 1.2;
+  --type-title-size: 1.5rem;
+  --type-title-weight: 600;
+  --type-title-lh: 1.3;
+  --type-task-size: 1rem;
+  --type-task-weight: 500;
+  --type-task-lh: 1.45;
+  --type-body-size: 1rem;
+  --type-body-weight: 400;
+  --type-body-lh: 1.5;
+  --type-meta-size: 0.875rem;
+  --type-meta-weight: 400;
+  --type-meta-lh: 1.4;
+  --type-action-size: 0.9375rem;
+  --type-action-weight: 600;
+  --type-action-lh: 1.3;
+}
+
+/* Semantic roles */
+:root {
+  color-scheme: light;
+  font-family: var(--font-ui);
+  --touch-target: 44px;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --dock-clearance: calc(var(--safe-bottom) + 7rem);
+  --sheet-rounding: var(--radius-lg) var(--radius-lg) 0 0;
+  --motion-instant: 120ms;
+  --motion-fast: 150ms;
+  --motion-exit: 160ms;
+  --motion-base: 180ms;
+  --motion-slow: 220ms;
+  --ease-standard: ease;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in: ease-in;
+  --ease-continuity: cubic-bezier(0.32, 0.72, 0, 1);
+
+  --bg: var(--palette-neutral);
+  --neutral: var(--bg);
+  --surface: var(--palette-surface);
+  --surface-muted: var(--palette-accent-soft);
+  --surface-hover: var(--surface-muted);
+  --text: var(--palette-text);
+  --secondary: var(--palette-secondary);
+  --text-muted: color-mix(in srgb, var(--secondary) 88%, var(--text));
+  --primary: var(--palette-primary);
+  --on-primary: var(--palette-on-primary);
+  --primary-hover: var(--palette-primary-hover);
+  --accent: var(--primary);
+  --accent-hover: var(--primary-hover);
+  --accent-soft: var(--surface-muted);
+  --content-surface: var(--surface);
+  --panel-surface: var(--palette-panel);
+  --light-backdrop: linear-gradient(165deg, var(--bg) 0%, var(--panel-surface) 100%);
+  --content-fill: var(--content-surface);
+  --panel-fill: var(--panel-surface);
+  --quiet-line: color-mix(in srgb, var(--text) 8%, transparent);
+  --border: var(--quiet-line);
+  --border-soft: var(--quiet-line);
+  --glass-border: var(--quiet-line);
+  --glass: var(--surface);
+  --glass-strong: var(--surface-muted);
+  --inner-light: 0 0 0 transparent;
+  --shadow: none;
+  --shadow-soft: none;
+  --shadow-pop: 0 12px 36px color-mix(in srgb, var(--text) 12%, transparent);
+  --overlay-ink: var(--palette-overlay-ink); /* colors.overlay-ink, stable across themes */
+  --modal-scrim: color-mix(in srgb, var(--overlay-ink) 42%, transparent);
+  --glow: none;
+  --radius: var(--radius-md);
+  --type-display-tracking: 0;
+  --type-title-tracking: 0;
+  --type-body-tracking: var(--copy-tracking);
+  --type-label-tracking: var(--copy-tracking);
+  --tertiary: var(--palette-tertiary);
+  --tertiary-deep: var(--palette-tertiary-deep);
+  --tertiary-hover: var(--tertiary-deep);
+  --on-tertiary: var(--palette-on-tertiary);
+  --highlight: var(--tertiary);
+  --danger: var(--palette-danger);
+  --success: var(--palette-success);
+  --liquid-sheen: none;
+  --liquid-fill: var(--surface);
+  --liquid-fill-strong: var(--surface-muted);
+  --liquid-edge: var(--quiet-line);
+  --liquid-shadow: none;
+  --liquid-blur: none;
+  --material-fill: var(--panel-surface);
+  --material-control: var(--surface);
+  --material-edge: color-mix(in srgb, var(--text) 12%, transparent);
+  --material-shadow: 0 var(--space-md) var(--space-xl) color-mix(in srgb, var(--overlay-ink) 18%, transparent);
+  --material-blur: none;
+  --workspace-viewport-height: 100dvh;
+  --font-display: var(--font-ui);
+  --font-family: var(--font-ui);
+}
+
+:root[lang^="zh"] { --heading-tracking: 0px; }
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --modal-scrim: color-mix(in srgb, var(--overlay-ink) 64%, transparent);
+  --bg: var(--palette-neutral-dark);
+  --surface: var(--palette-surface-dark);
+  --surface-muted: var(--palette-panel-dark);
+  --text: var(--palette-text-dark);
+  --primary: var(--palette-primary-dark);
+  --primary-hover: var(--palette-primary-hover-dark);
+  --on-primary: var(--bg);
+  --secondary: var(--palette-muted-dark);
+  --accent-hover: var(--text);
+  --panel-surface: var(--palette-panel-dark);
+  --dark-horizon: var(--palette-horizon-dark);
+  --dark-depth: var(--palette-depth-dark);
+  --dark-backdrop: linear-gradient(165deg, var(--dark-horizon) 0%, var(--bg) 58%, var(--dark-depth) 100%);
+  --danger: var(--palette-danger-dark);
+  --success: var(--palette-success-dark);
+  --shadow-pop: 0 12px 36px color-mix(in srgb, var(--neutral) 40%, transparent);
+  --material-edge: color-mix(in srgb, var(--text) 13%, transparent);
+  --material-shadow: 0 var(--space-md) var(--space-xl) color-mix(in srgb, var(--overlay-ink) 40%, transparent);
+  --text-muted: color-mix(in srgb, var(--secondary) 76%, var(--text));
+}
+
+/* Navigation glass and the workspace window respond independently to system preferences. */
+body.has-mobile-dock {
+  --dock-fill: var(--surface);
+  --dock-blur: blur(28px) saturate(1.15);
+  --dock-edge: color-mix(in srgb, var(--text) 14%, transparent);
+  --dock-tint: color-mix(in srgb, var(--text) 6%, transparent);
+  --dock-selection: color-mix(in srgb, var(--neutral) 56%, transparent);
+  --dock-muted: var(--text-muted);
+}
+:root[data-theme="dark"] body.has-mobile-dock {
+  --dock-muted: color-mix(in srgb, var(--text-muted) 70%, var(--text));
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  body.has-mobile-dock {
+    --dock-fill: color-mix(in srgb, var(--surface) 72%, transparent);
+  }
+  :root {
+    --material-fill: color-mix(in srgb, var(--panel-surface) 72%, transparent);
+    --material-control: color-mix(in srgb, var(--surface) 48%, transparent);
+    --material-blur: blur(28px) saturate(1.05);
+  }
+  :root[data-theme="dark"] {
+    --material-fill: color-mix(in srgb, var(--panel-surface) 60%, transparent);
+  }
+  body.has-mobile-dock {
+    --material-fill: color-mix(in srgb, var(--panel-surface) 82%, transparent);
+    --material-blur: blur(20px) saturate(1.05);
+  }
+  :root[data-theme="dark"] body.has-mobile-dock {
+    --material-fill: color-mix(in srgb, var(--bg) 36%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.has-mobile-dock { --dock-blur: blur(16px); }
+  body.has-bento-rail { --material-blur: blur(16px); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  body.has-mobile-dock { --dock-fill: var(--surface); --dock-blur: none; }
+  :root, :root[data-theme="dark"], body.has-bento-rail, body.has-mobile-dock,
+  :root[data-theme="dark"] body.has-mobile-dock {
+    --material-fill: var(--panel-surface);
+    --material-control: var(--surface);
+    --material-blur: none;
+  }
+}

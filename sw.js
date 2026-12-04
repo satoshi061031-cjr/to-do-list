@@ -1,4 +1,4 @@
-const CACHE_NAME = 'todo-v345-center-welcome';
+const CACHE_NAME = 'todo-v346-design-tokens';
 const SCOPE_PATH = new URL(self.registration.scope).pathname.replace(/\/$/, '');
 const withScope = (path) => `${SCOPE_PATH}${path}`;
 const urlsToCache = [
@@ -27,6 +27,8 @@ const urlsToCache = [
   '/teamwork.html',
   '/mail.html',
   '/manifest.json',
+  '/tokens.css',
+  '/components.css',
   '/styles.css',
   '/mobile-typography.css',
   '/visual-refinement.css',
@@ -111,8 +113,6 @@ const urlsToCache = [
   '/vendor/leaflet/images/marker-shadow.png',
   '/vendor/leaflet/images/layers.png',
   '/vendor/leaflet/images/layers-2x.png',
-  '/light-background.png',
-  '/dark-background.png',
   '/welcome-sticker.png',
   '/android-chrome-192x192.png',
   '/android-chrome-512x512.png',

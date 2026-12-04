@@ -26,68 +26,41 @@ colors:
   text-dark: "#e8eefb"
   muted-dark: "#a5b4d0"
   text: "#172640"
-  text-muted: "#647189"
-  accent: "#365cad"
   accent-soft: "#e7edf7"
   danger: "#a64b45"
   success: "#5a6b58"
-  glass-border: "#ffffff14"
-  highlight: "#e5c235"
 typography:
   display:
     fontFamily: '"Daily Space Gotham", "Gotham", "Montserrat", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif'
     fontSize: 2rem
     fontWeight: 600
     lineHeight: 1.2
-    letterSpacing: 0
+    letterSpacing: -0.02em
   title:
     fontFamily: '"Daily Space Gotham", "Gotham", "Montserrat", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif'
     fontSize: 1.5rem
     fontWeight: 600
     lineHeight: 1.3
-    letterSpacing: 0
+    letterSpacing: -0.02em
   body-md:
     fontFamily: '"Daily Space Gotham", "Gotham", "Montserrat", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif'
     fontSize: 1rem
     fontWeight: 400
     lineHeight: 1.5
     letterSpacing: 0
-  label-caps:
-    fontFamily: '"Daily Space Gotham", "Gotham", "Montserrat", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif'
-    fontSize: 0.875rem
-    fontWeight: 600
-    letterSpacing: 0
-  phone-display:
-    fontFamily: '"Daily Space Gotham", "Gotham", "Montserrat", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif'
-    fontSize: 2rem
-    fontWeight: 600
-    lineHeight: 1.2
-    letterSpacing: 0
-  phone-title:
-    fontFamily: '"Daily Space Gotham", "Gotham", "Montserrat", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif'
-    fontSize: 1.5rem
-    fontWeight: 600
-    lineHeight: 1.3
-    letterSpacing: 0
-  phone-task:
+  task:
     fontFamily: '"Daily Space Gotham", "Gotham", "Montserrat", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif'
     fontSize: 1rem
     fontWeight: 500
     lineHeight: 1.45
     letterSpacing: 0
-  phone-body:
-    fontFamily: '"Daily Space Gotham", "Gotham", "Montserrat", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif'
-    fontSize: 1rem
-    fontWeight: 400
-    lineHeight: 1.5
-    letterSpacing: 0
-  phone-meta:
+  meta:
     fontFamily: '"Daily Space Gotham", "Gotham", "Montserrat", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif'
     fontSize: 0.875rem
     fontWeight: 400
     lineHeight: 1.4
     letterSpacing: 0
-  phone-action:
+  action:
     fontFamily: '"Daily Space Gotham", "Gotham", "Montserrat", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif'
     fontSize: 0.9375rem
     fontWeight: 600
@@ -116,7 +89,7 @@ components:
     textColor: "{colors.on-primary}"
   button-secondary:
     backgroundColor: "{colors.accent-soft}"
-    textColor: "{colors.accent}"
+    textColor: "{colors.primary}"
     rounded: "{rounded.md}"
     padding: 12px
   card-glass:
@@ -129,24 +102,20 @@ components:
     textColor: "{colors.text}"
     rounded: "{rounded.lg}"
     padding: 20px
-  glass-edge:
-    backgroundColor: "{colors.glass-border}"
-    textColor: "{colors.text}"
-    rounded: "{rounded.lg}"
   page-shell:
     backgroundColor: "{colors.neutral}"
     textColor: "{colors.text}"
   caption:
-    textColor: "{colors.text-muted}"
-    typography: "{typography.label-caps}"
+    textColor: "{colors.secondary}"
+    typography: "{typography.meta}"
   input-bubble:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.text}"
     rounded: "{rounded.md}"
     padding: 12px
   kicker:
-    textColor: "{colors.text-muted}"
-    typography: "{typography.label-caps}"
+    textColor: "{colors.secondary}"
+    typography: "{typography.meta}"
   danger-action:
     backgroundColor: "{colors.danger}"
     textColor: "{colors.on-primary}"
@@ -157,7 +126,7 @@ components:
     rounded: "{rounded.sm}"
   border-quiet:
     backgroundColor: "{colors.neutral}"
-    textColor: "{colors.text-muted}"
+    textColor: "{colors.secondary}"
     rounded: "{rounded.sm}"
   editor-panel:
     backgroundColor: "{colors.panel}"
@@ -172,7 +141,7 @@ components:
     textColor: "{colors.text-dark}"
     rounded: "{rounded.lg}"
   brand-mark:
-    backgroundColor: "{colors.highlight}"
+    backgroundColor: "{colors.tertiary}"
     textColor: "{colors.on-tertiary}"
     rounded: "{rounded.pill}"
   brand-mark-pressed:
@@ -183,7 +152,7 @@ components:
     textColor: "{colors.text-dark}"
   dark-caption:
     textColor: "{colors.muted-dark}"
-    typography: "{typography.phone-meta}"
+    typography: "{typography.meta}"
   dark-gradient-top:
     backgroundColor: "{colors.horizon-dark}"
   dark-gradient-bottom:
@@ -194,7 +163,7 @@ components:
     backgroundColor: "{colors.primary-dark}"
     textColor: "{colors.neutral-dark}"
     rounded: "{rounded.pill}"
-    typography: "{typography.phone-action}"
+    typography: "{typography.action}"
   button-primary-hover-dark:
     backgroundColor: "{colors.primary-hover-dark}"
     textColor: "{colors.neutral-dark}"
@@ -206,7 +175,13 @@ components:
 
 ## Brand
 
-The product name is **dayfly**, always lowercase in both languages. Use it in welcome, browser/install titles, assistant labels, notifications and exported filenames. Use the original ghost on the welcome screen and in the assistant. The installed app and PWA icons use the waving ghost in `colors.text` on a `colors.highlight` background. Existing storage/event keys, database paths, native application identifiers and backup format markers remain compatible; the internal font-family alias `Daily Space Gotham` remains a technical name.
+The product name is **dayfly**, always lowercase in both languages. Use it in welcome, browser/install titles, assistant labels, notifications and exported filenames. Use the original ghost on the welcome screen and in the assistant. The installed app and PWA icons use the waving ghost in `colors.text` on a `colors.tertiary` background. Existing storage/event keys, database paths, native application identifiers and backup format markers remain compatible; the internal font-family alias `Daily Space Gotham` remains a technical name.
+
+## CSS ownership
+
+The front matter specifies the palette and type scale. Run `npm run tokens:sync` after editing these primitives. The unit suite checks that the generated block matches this document. The semantic roles below that block are maintained once in CSS. All 13 entry points load `tokens.css` first. It maps those values to the light and dark runtime roles, including stroke, scrim, blur, safe-area insets, motion and easing. Add global roles there. A feature stylesheet may derive a local value from a role for its own state. All type roles share one family. Display and title share heading tracking; all other roles share body tracking. The generator checks these agreements. Use `--type-{display,title,task,body,meta,action}-*` at every breakpoint. Display and title elements that opt into tight tracking use `--heading-tracking` (−0.02em for Latin, zero for Chinese). Light muted ink mixes 88% secondary with text; dark uses 76%.
+
+Shared buttons, fields, selected controls, scrims and editor panels live in `components.css`. The minimum touch target is 44px. Page CSS owns layout and local states. `m-dock.css` owns phone scrolling clearance and bottom fades. Respect the opaque fallback and reduced-transparency preference when applying glass; reduced motion keeps keyboard focus and navigation intact. Keep local CSS URLs unversioned so the web shell, service worker and native bundle resolve the same files.
 
 ## Visual direction
 
@@ -238,6 +213,12 @@ On phone widths at most 360px in windows at most 640px high, reduce only seconda
 
 Phone Calendar keeps its compact week strip. The existing month label toggles a six-week month picker with real dated activity dots, previous/next month, keyboard navigation and a minimum 44px target for every date. Seven columns still fit 320px by extending the grid within the page’s safe margins; selected dates keep on-primary text even when browsing an adjacent month. While expanded, keep month dates above the dock using scroll margins and hide the day-capture action and duplicate week strip. Use a short month label on the narrowest English screens to prevent arrow overlap. Choosing a date updates the original week and agenda and closes the picker; Escape returns focus to the month label. Reuse the existing search input and All/Tasks/Reminders controls in a visible phone search/filter group and move the same nodes back into the desktop disclosure on wide layouts. Keep task/reminder capture, drafts, account isolation and Back-to-close intact. Use grouped cards for the agenda and personal project rows. Preserve the original ghost header position, frosted sliding dock, thumb capture actions and all safe areas.
 
+Desktop Calendar places untimed due tasks in a dedicated All-day row aligned with the weekday columns. Timed blocks use a 3px leading stripe, left-aligned titles and tabular times. The tint mixes 11% of the stripe color into the panel. The event tones use primary, muted text and success; a high-priority task uses danger. The time grid scrolls independently. Keep drag scheduling, keyboard moves, and the selected-day agenda available.
+
+Tally uses the same pill track, 44px controls and selected surface for month navigation, ledger scope and transaction layout. On phones, center month navigation and reserve readable space above the fixed capture button and Dock.
+
+On phone Workbench, give the remaining-task count, completion line and next appointment one visible place in the daily summary. Show schedule and spending on a quiet divided row. The expanded task shortcut opens today without repeating the hero count. Reserve the yellow brand accent for the existing mark and keep navigation actions blue.
+
 ## Colors and depth
 
 Map the existing light and dark tokens through the same CSS roles. Keep solid panel and surface colors as the fallbacks. On desktop, the workspace paint layer uses panel at 72% opacity in light mode and panel-dark at 60% in dark mode, with 28px backdrop blur and 1.05 saturation. The light phone shell uses 82% panel opacity and 20px blur for readability. The dark phone shell uses neutral-dark at 36% opacity with the same blur, allowing the navy-to-near-black background to remain visible; its editors stay opaque panel-dark. Its paint layer stays fixed to the viewport so a long list does not create a full-document blur surface. Put blur on a separate noninteractive pseudo-element, never on a container of fixed dialogs or navigation; do not isolate the workspace into a stacking context that traps its drawer beneath the shared backdrop. Light mode uses a fixed 165-degree tonal gradient from neutral at 0% to panel at 100%, keeping colored imagery out of the reading surface. Use text for navy reading content, primary for main actions and accent links, surface for quiet secondary controls and accent-soft for selection backgrounds. The light metadata role mixes text-muted 88% with text 12% to maintain readable contrast on tinted controls and the frosted dock. Primary buttons use on-primary text and primary-hover on hover. Dark mode replaces the image with a fixed 165-degree gradient from horizon-dark at 0%, through neutral-dark at 58%, to depth-dark at 100%. Use neutral-dark for the solid fallback, surface-dark for quiet controls and panel-dark for opaque editors. Dark primary actions use primary-dark with neutral-dark text, and primary-hover-dark on hover. Keep main reading text text-dark, metadata a muted-dark/text-dark mix, and reserve blue for primary actions and the existing accent roles. Dark danger and success use danger-dark and success-dark. Keep one background paint layer with no animated gradients or additional per-row blur. Thin window borders derive from text at 12% in light mode and 13% in dark mode. Compact secondary controls use surface at 48% opacity. Dark metadata mixes muted-dark 76% with text-dark 24% to stay readable on the material. Content rows remain open, without individual backdrop blur or shadows. Editors stay opaque panel or panel-dark; modal backdrops remain overlay-ink and unblurred.
@@ -246,7 +227,7 @@ The phone dock retains its Luma-inspired frosted surface: 72% surface opacity, 2
 
 ## Typography
 
-Use Gotham for Latin text on both phone and desktop when available under a suitable license. This repository includes local-only Gotham Book/Medium/Bold faces and the self-hosted Montserrat upright Latin variable font as a clearly named geometric fallback; it does not distribute Gotham. Preload the single 38 KB WOFF2 before blocking page scripts, keep font-display swap, and precache it for offline use. Genuine Gotham on all devices requires licensed webfont files. Chinese and other missing glyphs fall back to the native system stack. Display is 32px/600, section and sheet title 24px/600, task title 16px/500, body and input 16px/400, metadata 14px/400, actions 15px/600. Zero extra tracking. Use sentence case, readable CJK fallbacks, and tabular time and amount numerals. Phone inputs remain at least 16px to avoid focus zoom. The Tally amount field uses the 32px display role and tabular numerals, while category, date and secondary fields keep the body role. For CJK on Apple devices, retain PingFang through the native fallback stack; Android follows its installed Noto fonts. Keep task titles at medium weight, metadata at regular weight, and reserve semibold for headings and actions. Do not download platform fonts.
+Use Gotham for Latin text on both phone and desktop when available under a suitable license. This repository includes local-only Gotham Book/Medium/Bold faces and the self-hosted Montserrat upright Latin variable font as a clearly named geometric fallback; it does not distribute Gotham. Preload the single 38 KB WOFF2 before blocking page scripts, keep font-display swap, and precache it for offline use. Genuine Gotham on all devices requires licensed webfont files. Chinese and other missing glyphs fall back to the native system stack. Display is 32px/600, section and sheet title 24px/600, task title 16px/500, body and input 16px/400, metadata 14px/400, actions 15px/600. Use -0.02em tracking for Latin display and title roles. Chinese interfaces and all other roles use zero tracking. Use sentence case, readable CJK fallbacks, and tabular time and amount numerals. Phone inputs remain at least 16px to avoid focus zoom. The Tally amount field uses the 32px display role and tabular numerals, while category, date and secondary fields keep the body role. For CJK on Apple devices, retain PingFang through the native fallback stack; Android follows its installed Noto fonts. Keep task titles at medium weight, metadata at regular weight, and reserve semibold for headings and actions. Do not download platform fonts.
 
 ## Layout and shapes
 
@@ -312,7 +293,7 @@ Use brief opacity or small translation transitions for incidental updates. For e
 
 ## Native iOS widget
 
-The installed Capacitor app may expose a read-only WidgetKit Today widget in small and medium Home Screen families. Keep the original ghost, native system typography and monochrome progress. Small emphasizes remaining count and completed/total; medium adds up to three one-line task titles and quiet times. Native color assets map panel/panel-dark, text/text-dark and text-muted/muted-dark from this file. Font sizes use display 32/600, task 16/500 and metadata 14/400; gaps use spacing.xs/sm, the ghost uses spacing.lg, and pre-iOS-17 container padding uses spacing.md. Let the OS own the widget shape and modern background treatment.
+The installed Capacitor app may expose a read-only WidgetKit Today widget in small and medium Home Screen families. Keep the original ghost, native system typography and monochrome progress. Small emphasizes remaining count and completed/total; medium adds up to three one-line task titles and quiet times. Native color assets map panel/panel-dark, text/text-dark and secondary/muted-dark from this file. Font sizes use display 32/600, task 16/500 and metadata 14/400; gaps use spacing.xs/sm, the ghost uses spacing.lg, and pre-iOS-17 container padding uses spacing.md. Let the OS own the widget shape and modern background treatment.
 
 Show an open-app prompt for missing/unverified data, retain the last app update time, and avoid promising instant or background cloud refresh. Account changes clear the shared preview until the new account is ready; only task title/time previews and day counts enter the App Group. Tapping opens Today in the app; no inline completion control is presented. Website/PWA users do not gain a native widget simply by adding a home-screen shortcut.
 

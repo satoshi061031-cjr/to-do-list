@@ -1,4 +1,4 @@
-/* Shared phone dock. Surface roles and frosted navigation live in visual-refinement.css. */
+/* Shared phone navigation, scroll clearance and capture-button safe zones. */
 @media (prefers-reduced-motion: no-preference) {
   :root {
     --section-travel: clamp(72px, 20vh, 176px);
@@ -20,7 +20,6 @@
   to { transform: translateY(0); opacity: 1; }
 }
 
-
 .sidebar-chrome {
   display: none;
 }
@@ -29,7 +28,7 @@
   body.has-bento-rail .bento-rail {
     position: fixed;
     left: 50%;
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 1.25rem);
+    bottom: calc(var(--safe-bottom) + 1.25rem);
     z-index: 230;
     flex-direction: row;
     flex-wrap: nowrap;
@@ -40,10 +39,8 @@
     max-width: none;
     transform: translate3d(-50%, 0, 0);
     padding: 0;
-    border: 0;
     border-radius: 0;
     background: transparent;
-    box-shadow: none;
     color: var(--text-muted);
     pointer-events: none;
   }
@@ -119,21 +116,7 @@
     position: relative;
     z-index: 1;
     border-radius: var(--radius-pill);
-    color: var(--text-muted);
     background: transparent;
-  }
-
-  body.has-bento-rail .bento-rail-link:hover,
-  body.has-bento-rail .bento-rail-link:focus-visible {
-    color: var(--text);
-    background: color-mix(in srgb, var(--tertiary) 14%, transparent);
-  }
-
-  body.has-bento-rail .bento-rail-link.is-current,
-  body.has-bento-rail .bento-rail-link[aria-current="page"],
-  body.has-bento-rail .bento-rail-link[aria-expanded="true"] {
-    background: color-mix(in srgb, var(--tertiary) 26%, transparent);
-    color: var(--on-tertiary);
   }
 
   body.has-bento-rail .bento-rail-sr {
@@ -146,14 +129,11 @@
     white-space: nowrap;
     text-overflow: ellipsis;
     max-width: 100%;
-    font-size: var(--type-label-size);
     letter-spacing: var(--type-label-tracking);
     font-family: var(--font-ui);
   }
 
   body.has-bento-rail .bento-rail-link svg {
-    width: 17px;
-    height: 17px;
     flex-shrink: 0;
   }
 
@@ -219,9 +199,8 @@
 
   body.has-bento-rail .layout {
     flex-direction: column;
-    padding: var(--space-sm);
     max-width: none;
-    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 7rem);
+    padding-bottom: var(--dock-clearance);
   }
 
   body.has-bento-rail .sidebar {
@@ -229,12 +208,12 @@
     right: 0.75rem;
     width: auto;
     top: calc(env(safe-area-inset-top, 0px) + 3.5rem);
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 5.75rem);
+    bottom: calc(var(--safe-bottom) + 5.75rem);
   }
 
   body.has-bento-rail .todo-agent.todo-agent-rail-docked,
   body.has-bento-rail .todo-agent {
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 6.1rem);
+    bottom: calc(var(--safe-bottom) + 6.1rem);
     right: max(0.85rem, env(safe-area-inset-right, 0px));
     left: auto;
     top: auto;
@@ -242,7 +221,7 @@
 
   /* Keep evening close chips clear of the fixed dock. */
   body.has-bento-rail .evening-review:not([hidden]) {
-    margin-bottom: calc(env(safe-area-inset-bottom, 0px) + 1.25rem);
+    margin-bottom: calc(var(--safe-bottom) + 1.25rem);
   }
 
   body.has-bento-rail .evening-review-stats {
@@ -255,20 +234,42 @@
   background: var(--liquid-fill-strong);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  body.todo-mobile,
-  body.calendar-page,
-  body.has-bento-rail {
-    --liquid-blur: blur(14px) saturate(1.2);
-  }
-
-  body.has-bento-rail .bento-rail-lens {
-    display: none;
-  }
-}
-
 @media (min-width: 820px) {
   /* Every desktop rail destination carries a short visible label, not only Toolbox. */
   body.has-bento-rail:not(.has-mobile-dock) .bento-rail-link { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 4.25rem; height: auto; min-height: 52px; }
   body.has-bento-rail:not(.has-mobile-dock) .bento-rail-link .bento-rail-sr { position: static; width: auto; height: auto; clip: auto; clip-path: none; overflow: visible; white-space: nowrap; font: 500 0.66rem/1.2 var(--font-ui); letter-spacing: 0; }
+}
+
+/* Every phone route reserves room for navigation. Only routes with a capture
+   bar or travel itinerary paint a fade. Dialogs and maps own their viewport. */
+@media (max-width: 819px) {
+  html:has(body.todo-mobile), html:has(body.travel-page.has-mobile-dock) {
+    scroll-padding-bottom: calc(6rem + var(--safe-bottom));
+  }
+  html:has(body.todo-mobile:not(.daily-add-visible)) { scroll-padding-bottom: calc(9.5rem + var(--safe-bottom)); }
+  html:has(body.tally-page.has-mobile-dock) { scroll-padding-bottom: calc(11.5rem + var(--safe-bottom)); }
+
+  body:is(.todo-mobile, .travel-page).has-mobile-dock {
+    --dock-fade-height: 5.25rem;
+    --dock-fade-fill: linear-gradient(to top, var(--bg), transparent);
+  }
+  body.todo-mobile:not(.daily-add-visible, .task-selecting, .m-task-editor-open, .todo-source-assigned) {
+    --dock-fade-height: 10.5rem;
+    --dock-fade-fill: linear-gradient(to top, var(--bg) 0 82%, transparent);
+  }
+  body.tally-page.has-mobile-dock {
+    --dock-fade-height: 11rem;
+    --dock-fade-fill: linear-gradient(to top, var(--bg) 0 82%, transparent);
+  }
+  body.has-mobile-dock:is(.todo-mobile, .travel-page, .calendar-page, .tally-page):not(:where(
+    .travel-map-view, .travel-sheet-open, .calendar-editor-open, .tally-sheet-open
+  ))::after {
+    content: "";
+    position: fixed;
+    inset: auto 0 0;
+    height: calc(var(--safe-bottom) + var(--dock-fade-height, 6.5rem + 48px + var(--space-lg)));
+    z-index: 40;
+    background: var(--dock-fade-fill, linear-gradient(to top, var(--bg) 0%, var(--bg) 62%, color-mix(in srgb, var(--bg) 0%, transparent) 100%));
+    pointer-events: none;
+  }
 }

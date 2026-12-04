@@ -43,12 +43,25 @@ test('calendar week grid: drag tasks and reminders into time slots, with keyboar
   const column = page.locator(`.cal-col[data-date="${today}"]`);
   const chip = page.locator('.cal-allday[data-task-id="u1"]');
   await chip.waitFor();
+  const allDay = page.locator('#week-allday');
+  assert.equal(await allDay.locator('[data-task-id="u1"]').count(), 1);
+  assert.equal(await column.locator('.cal-allday').count(), 0);
+  const timeGrid = await page.locator('.cal-week-body').boundingBox();
+  const chipBounds = await chip.boundingBox();
+  assert.ok(chipBounds.height >= 44 && chipBounds.y + chipBounds.height <= timeGrid.y + 1,
+    'The untimed task is a full-sized target above the time grid');
   assert.equal(await page.locator('.cal-event-task[data-task-id="t1"]').count(), 1, 'a timed task is a block on the grid');
 
   const col = await column.boundingBox();
   const hours = Number(await page.locator('#week-cols').evaluate(el => getComputedStyle(el).getPropertyValue('--cal-hour-count')));
   const firstHour = 8; const hourPx = col.height / hours;
   const box = await chip.boundingBox();
+  await page.mouse.move(box.x + 10, box.y + 5);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 25, box.y + 5, { steps: 3 });
+  assert.equal(await page.locator('.cal-drop-preview').count(), 0, 'The all-day lane is outside the time grid');
+  await page.mouse.up();
+  assert.equal((await stored('u1')).plannedTime ?? null, null);
   await page.mouse.move(box.x + 10, box.y + 5); await page.mouse.down();
   await page.mouse.move(box.x + 20, box.y + 40, { steps: 4 });
   await page.mouse.move(col.x + col.width / 2, col.y + (14 - firstHour) * hourPx + 2, { steps: 6 });
@@ -87,6 +100,10 @@ test('calendar week grid: drag tasks and reminders into time slots, with keyboar
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('calendar-app-v1')).reminders.length), 0, 'a plain click still deletes a reminder');
   await page.evaluate(()=>window.DailySpaceTaskDetails.open('t1'));
   const editor = page.locator('.task-desktop-editor');
+  const deleteButton = editor.locator('.task-desktop-delete');
+  await deleteButton.waitFor();
+  const touchSize = await deleteButton.boundingBox();
+  assert.ok(touchSize.width >= 44 && touchSize.height >= 44, 'Calendar task deletion keeps a 44px touch target');
   await editor.locator('[data-plan-field=estimateMinutes]').fill('30');
   await editor.locator('[data-plan-field=plannedTime]').fill('14:30');
   await editor.locator('.task-desktop-save').click();

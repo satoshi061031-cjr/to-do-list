@@ -28,10 +28,12 @@
     <script src="theme.js"></script>
     <script src="i18n.js"></script>
     <script src="bento-rail.js"></script>
+    <link rel="stylesheet" href="tokens.css" />
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="m-dock.css" />
-    <link rel="stylesheet" href="calendar.css?v=295" />
+    <link rel="stylesheet" href="calendar.css" />
     <link rel="stylesheet" href="mobile-typography.css" />
+    <link rel="stylesheet" href="components.css" />
     <link rel="stylesheet" href="visual-refinement.css" />
     <link rel="stylesheet" href="phone-layout.css" />
     <link rel="stylesheet" href="notes-workbench.css" />
@@ -98,7 +100,6 @@
                   <button type="button" class="cal-view-btn" id="calendar-today">
                     Today
                   </button>
-              </div>
               <details class="cal-search-disclosure" id="calendar-search-options" data-page-menu>
                 <summary>Filter schedule</summary>
               <form class="cal-search" id="cal-search-form" role="search" autocomplete="off">
@@ -118,10 +119,12 @@
               </form>
 
               </details>
+              </div>
             </header>
 
             <div class="cal-week" id="week-grid">
               <div class="cal-week-head" id="week-head"></div>
+              <div class="cal-week-allday" id="week-allday"></div>
               <div class="cal-week-body">
                 <div class="cal-hours" id="week-hours" aria-hidden="true"></div>
                 <div class="cal-cols" id="week-cols"></div>
