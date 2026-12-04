@@ -138,6 +138,9 @@ test('continuity preserves editing, focus and usable opaque surfaces', { timeout
     await row.locator('.todo-main').click(); await page.waitForFunction(() => !document.querySelector('.continuity-surface'));
     await page.locator('#m-task-close').click();
     await page.setViewportSize({ width: 390, height: 680 });
+    // The viewport command can finish before Chromium dispatches resize. Sample
+    // the still-active return after the browser has processed the new dimensions.
+    await page.evaluate(() => new Promise(requestAnimationFrame));
     const frames = await frameEndpoints(page, '#m-task-editor > .continuity-surface');
     sameBox(frames.last, await row.boundingBox());
     await page.locator('#m-task-editor').waitFor({ state: 'hidden' });
