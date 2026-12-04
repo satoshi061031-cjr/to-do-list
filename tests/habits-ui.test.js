@@ -42,10 +42,8 @@ test('habits: daily check-ins, streaks, details, editing and account isolation',
   const row = (page, name) => page.locator('.habit-row', { has: page.locator('.habit-name', { hasText: name }) });
 
   const phone = await pageFor();
-  await t.test('the Toolbox card opens Habits; a new habit can be checked in today and yesterday, and it persists', async () => {
-    await phone.goto(`${base}/tools.html`, { waitUntil: 'load' });
-    await phone.locator('[data-tool=habits]').click();
-    await phone.waitForURL('**/habits.html');
+  await t.test('the standalone Habits URL opens; a new habit can be checked in today and yesterday, and it persists', async () => {
+    await phone.goto(`${base}/habits.html`, { waitUntil: 'load' });
     await phone.locator('[data-habits-empty]').waitFor();
     assert.equal(await phone.locator('.bento-rail [data-rail-page=tools]').getAttribute('aria-current'), 'page', 'More stays the current dock group');
     await phone.locator('[data-habits-new]').click();

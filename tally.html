@@ -89,12 +89,11 @@
               </button>
               <button type="button" class="tally-nav-btn" id="tally-next" aria-label="Next month">›</button>
             </div>
+            <div class="tally-view-switch" id="tally-view-switch" aria-label="Ledger view">
+              <button type="button" class="is-active" data-tally-view="personal" aria-pressed="true">Personal</button>
+              <button type="button" data-tally-view="shared" aria-pressed="false">Shared expenses</button>
+            </div>
           </header>
-
-          <div class="tally-view-switch" id="tally-view-switch" aria-label="Ledger view">
-            <button type="button" class="is-active" data-tally-view="personal" aria-pressed="true">Personal</button>
-            <button type="button" data-tally-view="shared" aria-pressed="false">Shared expenses</button>
-          </div>
 
           <section class="tally-settings" id="tally-settings" hidden>
             <label class="tally-budget-row" for="tally-budget">
@@ -118,7 +117,7 @@
             </datalist>
             <div class="tally-progress"><span id="tally-progress-bar"></span></div>
             <p class="tally-card-note" id="tally-budget-note"></p>
-            <details id="watch-pairing">
+            <details class="tally-disclosure" id="watch-pairing">
               <summary>Apple Watch</summary>
               <p class="tally-card-note">Pair your watch to see today's personal spending on its face.</p>
               <button type="button" class="btn" id="watch-pair">Generate pairing code</button>
@@ -186,7 +185,7 @@
             </div>
           </section>
 
-          <details class="tally-quick-options" id="tally-quick-options"><summary>Quick entry</summary>
+          <details class="tally-quick-options tally-disclosure" id="tally-quick-options"><summary>Quick entry</summary>
           <form class="tally-quick" id="tally-quick-form" autocomplete="off">
             <input
               type="number"
@@ -213,7 +212,7 @@
           <p class="tally-form-error" id="tally-quick-error" role="alert" data-i18n-ignore hidden></p>
 
           </details>
-          <details class="tally-insights" id="tally-insights"><summary>This week</summary>
+          <details class="tally-insights tally-disclosure" id="tally-insights"><summary>This week</summary>
           <section class="tally-overview-card" aria-label="Expense summary">
             <p class="tally-overview-label">Spent this week</p>
             <strong class="tally-week-total" id="tally-week-total">¥0.00</strong>
@@ -268,7 +267,7 @@
                   <div class="tally-category-suggestions" id="tally-category-suggestions" hidden></div>
                 </label>
                 <label>Date<input type="date" id="tally-date" required /></label>
-                <details class="tally-extra-options" id="tally-extra-options">
+                <details class="tally-extra-options tally-disclosure" id="tally-extra-options">
                   <summary>More options</summary>
                   <div class="tally-extra-fields">
                     <label>Note<input type="text" id="tally-note" placeholder="Optional note" maxlength="120" /></label>

@@ -240,16 +240,16 @@
   body.has-bento-rail:not(.has-mobile-dock) .bento-rail-link .bento-rail-sr { position: static; width: auto; height: auto; clip: auto; clip-path: none; overflow: visible; white-space: nowrap; font: 500 0.66rem/1.2 var(--font-ui); letter-spacing: 0; }
 }
 
-/* Every phone route reserves room for navigation. Only routes with a capture
-   bar or travel itinerary paint a fade. Dialogs and maps own their viewport. */
+/* Every phone route reserves room for navigation. Capture bars and scrolling lists
+   can opt into a fade. Dialogs and maps own their viewport. */
 @media (max-width: 819px) {
-  html:has(body.todo-mobile), html:has(body.travel-page.has-mobile-dock) {
+  html:has(body.todo-mobile), html:has(body:is(.travel-page, .toolbox-page).has-mobile-dock) {
     scroll-padding-bottom: calc(6rem + var(--safe-bottom));
   }
   html:has(body.todo-mobile:not(.daily-add-visible)) { scroll-padding-bottom: calc(9.5rem + var(--safe-bottom)); }
   html:has(body.tally-page.has-mobile-dock) { scroll-padding-bottom: calc(11.5rem + var(--safe-bottom)); }
 
-  body:is(.todo-mobile, .travel-page).has-mobile-dock {
+  body.todo-mobile.has-mobile-dock {
     --dock-fade-height: 5.25rem;
     --dock-fade-fill: linear-gradient(to top, var(--bg), transparent);
   }
@@ -257,11 +257,15 @@
     --dock-fade-height: 10.5rem;
     --dock-fade-fill: linear-gradient(to top, var(--bg) 0 82%, transparent);
   }
+  body:is(.travel-page, .toolbox-page).has-mobile-dock {
+    --dock-fade-height: 7.75rem;
+    --dock-fade-fill: linear-gradient(to top, var(--bg) 0 calc(var(--safe-bottom) + 5rem), transparent);
+  }
   body.tally-page.has-mobile-dock {
     --dock-fade-height: 11rem;
     --dock-fade-fill: linear-gradient(to top, var(--bg) 0 82%, transparent);
   }
-  body.has-mobile-dock:is(.todo-mobile, .travel-page, .calendar-page, .tally-page):not(:where(
+  body.has-mobile-dock:is(.todo-mobile, .travel-page, .toolbox-page, .calendar-page, .tally-page):not(:where(
     .travel-map-view, .travel-sheet-open, .calendar-editor-open, .tally-sheet-open
   ))::after {
     content: "";

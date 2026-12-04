@@ -64,6 +64,23 @@ async function guestPage(browser, t, options, book = ledger()) {
 
 const stored = page => page.evaluate(() => JSON.parse(localStorage.getItem('tally-book-v1')));
 
+test('headline totals use the same currency display as records in English and Chinese', async t => {
+  const base = await startServer(t), browser = await launch(t);
+  const book = { baseCurrency: 'CNY', records: [{ id: 'lunch', date: today, amount: 35.59, currency: 'CNY', category: 'Lunch' }] };
+  const { page } = await guestPage(browser, t, { viewport: { width: 390, height: 844 } }, book);
+  await page.goto(base + '/tally.html');
+  for (const language of ['en', 'zh']) {
+    if (language === 'zh') {
+      await page.evaluate(() => localStorage.setItem('daily-space-language-v1', 'zh'));
+      await page.reload();
+    }
+    await page.locator('html[lang^=' + language + '] .tally-record-amount').first().waitFor();
+    for (const selector of ['#tally-today-total', '#tally-week-total', '#tally-month-total', '.tally-record-amount']) {
+      assert.equal((await page.locator(selector).first().textContent()).trim(), 'CN¥35.59');
+    }
+  }
+});
+
 test('watch pairing opens in ledger settings on desktop and mobile and clears the code on disconnect', async t => {
   const base = await startServer(t), browser = await launch(t);
   for (const width of [1280, 390]) {

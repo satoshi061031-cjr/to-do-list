@@ -333,9 +333,9 @@
         : overBudget
           ? `${monthRecords.length} records · ${baseMoney(Math.abs(remaining))} over budget`
           : `${monthRecords.length} records · ${percent.toFixed(0)}% of budget used`;
-    monthTotalEl.textContent = baseMoney(monthTotal) + " " + state.baseCurrency;
-    weekTotalEl.textContent = baseMoney(spentThisWeek) + " " + state.baseCurrency;
-    todayTotalEl.textContent = baseMoney(spentToday) + " " + state.baseCurrency;
+    monthTotalEl.textContent = baseMoney(monthTotal);
+    weekTotalEl.textContent = baseMoney(spentThisWeek);
+    todayTotalEl.textContent = baseMoney(spentToday);
     budgetInput.value = String(state.budget);
     currencyInput.value = state.baseCurrency;
     const currencyLocked = Boolean(state.records.length || state.settlements.length || Object.keys(state.tripBudgets).length || state.categoryBudgets.length || state.recurringBills.length);
@@ -591,7 +591,7 @@
     const node = (tag, text = "", className = "") => { const el = document.createElement(tag); el.textContent = text; if (className) el.className = className; return el; };
     const copy = (tag, en, zh, cls) => { const el = node(tag, tr(en, zh), cls); el.dataset.quickEn = en; el.dataset.quickZh = zh; return el; };
     const action = (en, zh, run) => { const el = copy("button", en, zh); el.type = "button"; el.addEventListener("click", run); return el; };
-    const root = node("details", "", "tally-planning tally-quick-add"); root.id = "tally-quick-add"; root.dataset.i18nIgnore = "";
+    const root = node("details", "", "tally-disclosure tally-planning tally-quick-add"); root.id = "tally-quick-add"; root.dataset.i18nIgnore = "";
     const summary = copy("summary", "Shortcut quick add", "快捷指令记账");
     const body = node("div", "", "tally-planning-body");
     const help = copy("p", "Record an expense without opening dayfly — for example from an iOS Shortcut, by sending the amount to your personal address with a key.", "不打开 dayfly 也能记一笔：例如在 iOS 快捷指令里，用密钥把金额发到你的专属地址。", "tally-plan-help");
@@ -669,7 +669,7 @@
     const action = (en, zh, run) => { const el = copy("button", en, zh); el.type = "button"; el.addEventListener("click", run); return el; };
     const field = (en, zh, input) => { const label = node("label"); label.append(copy("span", en, zh), input); return label; };
     const input = (name, type = "text", maxLength) => { const el = node("input"); el.name = name; el.type = type; if (maxLength) el.maxLength = maxLength; return el; };
-    const root = node("details", "", "tally-planning"); root.id = "tally-planning"; root.dataset.i18nIgnore = "";
+    const root = node("details", "", "tally-disclosure tally-planning"); root.id = "tally-planning"; root.dataset.i18nIgnore = "";
     const summary = copy("summary", "Budgets & bills", "分类预算与周期账单");
     const body = node("div", "", "tally-planning-body"), status = node("p", "", "tally-planning-status"); status.setAttribute("role", "status");
     const budgetHeading = node("h2"), budgetHelp = copy("p", "Category limits use your personal expenses and saved exchange rates for the selected month.", "分类额度按所选月份的个人支出和已保存汇率计算。", "tally-card-note");
@@ -680,7 +680,7 @@
     const budgetSave = copy("button", "Save category limit", "保存分类额度"); budgetSave.type = "submit";
     budgetForm.append(field("Category", "分类", budgetCategory), field("Limit in base currency", "基础币种额度", budgetAmount), budgetSave);
     const billHeading = copy("h2", "Recurring bills", "周期账单"), billHelp = copy("p", "Bills stay pending until you confirm an expense. Skipping advances only that occurrence.", "到期后需手动确认才会记账；跳过仅略过本次。", "tally-card-note");
-    const billList = node("div", "", "tally-plan-list"), billEditor = node("details", "", "tally-bill-editor");
+    const billList = node("div", "", "tally-plan-list"), billEditor = node("details", "", "tally-disclosure tally-bill-editor");
     const billEditorSummary = copy("summary", "Add or edit a bill", "添加或编辑账单");
     const billForm = node("form", "", "tally-plan-form"); billForm.id = "tally-recurring-form";
     const billName = input("name", "text", 60); billName.required = true;
@@ -818,7 +818,7 @@
     const node = (tag, text = "", className = "") => { const el = document.createElement(tag); el.textContent = text; if (className) el.className = className; return el; };
     const copy = (tag, en, zh, cls) => { const el = node(tag, tr(en, zh), cls); el.dataset.insightEn = en; el.dataset.insightZh = zh; return el; };
     const section = (id, heading) => { const el = node("section", "", "tally-insight"); heading.id = id; heading.tabIndex = -1; el.setAttribute("aria-labelledby", id); el.append(heading); return el; };
-    const root = node("details", "", "tally-planning tally-spending"); root.id = "tally-spending-insights"; root.dataset.i18nIgnore = "";
+    const root = node("details", "", "tally-disclosure tally-planning tally-spending"); root.id = "tally-spending-insights"; root.dataset.i18nIgnore = "";
     const summary = node("summary"), body = node("div", "", "tally-planning-body"), scope = node("p", "", "tally-insight-note");
     const subscriptionList = node("div", "", "tally-subscription-list");
     const subscriptions = section("tally-subscriptions-heading", copy("h2", "Possible subscriptions", "可能的订阅"));
@@ -1791,7 +1791,7 @@
     const filter = document.createElement("button"); filter.type = "button"; filter.className = "tally-trip-filter";
     filter.textContent = `${isZh() ? "旅行费用" : "Trip expenses"} · ${window.DailySpaceTripExpenses.trips().find(trip => trip.ref === tripFilter)?.name || ""} ×`;
     filter.addEventListener("click", () => { tripFilter = ""; filter.remove(); const params = new URLSearchParams(location.search); params.delete("tripFilter"); history.replaceState(history.state, "", `${location.pathname}?${params}${location.hash}`); render(); });
-    document.querySelector(".tally-view-switch").after(filter);
+    document.querySelector(".tally-topbar").after(filter);
   }
   saveState();
   render();

@@ -643,12 +643,16 @@ body.tally-sheet-open .bento-rail { visibility: hidden; pointer-events: none; }
 body.tally-page .tally-intro { margin: 0; padding: 0; }
 body.tally-page .tally-app { gap: var(--space-md); }
 body.tally-page .tally-heading { margin: 0; }
-body.tally-page .tally-topbar { margin: 0; justify-content: flex-start; }
 body.tally-page .tally-today-strip { display: grid; gap: var(--space-xs);  padding: 0; }
 body.tally-page .tally-today-total { font-size: var(--type-display-size); font-weight: var(--type-display-weight); line-height: var(--type-display-lh); color: var(--text); font-variant-numeric: tabular-nums; }
 body.tally-page .tally-overview-label { margin: 0; font-size: var(--type-meta-size); color: var(--text-muted); }
-body.tally-page .tally-insights > summary,
-body.tally-page .tally-quick-options > summary { display: flex; align-items: center; min-height: var(--touch-target); color: var(--text-muted); font-size: var(--type-meta-size); cursor: pointer; }
+body.tally-page .tally-disclosure > summary {
+  display: flex;
+  align-items: center;
+  color: var(--text-muted);
+  font: var(--type-meta-weight) var(--type-meta-size)/var(--type-meta-lh) var(--font-ui);
+}
+.tally-disclosure > summary::marker { content: ""; }
 body.tally-page .tally-overview-card { padding: var(--space-sm) 0; background: transparent; }
 body.tally-page .tally-records-head h2 { font-size: var(--type-body-size); font-weight: var(--type-task-weight); }
 body.tally-page .tally-records-head { align-items: center; gap: var(--space-sm); padding: 0; }
@@ -980,11 +984,11 @@ body.tally-page .tally-form input, body.tally-page .tally-form select { font-wei
 .tally-extra-fields { display: grid; gap: var(--space-md); padding-top: var(--space-sm); }
 .tally-extra-fields .tally-shared-fields { padding: 0; background: transparent; border: 0; }
 
-:is(.workspace-tool-body, .task-detail-fields, .task-batch-options, .trip-expenses, .trip-expense-history, .tally-extra-options) > summary { display: flex; align-items: center; gap: var(--space-sm); min-height: var(--touch-target); list-style: none; cursor: pointer; color: var(--text-muted); font: var(--type-action-weight) var(--type-action-size)/var(--type-action-lh) var(--font-ui); }
+:is(.workspace-tool-body, .task-detail-fields, .task-batch-options, .trip-expenses, .trip-expense-history) > summary { display: flex; align-items: center; gap: var(--space-sm); min-height: var(--touch-target); list-style: none; cursor: pointer; color: var(--text-muted); font: var(--type-action-weight) var(--type-action-size)/var(--type-action-lh) var(--font-ui); }
 .workspace-tool-body details > summary { display: flex; list-style: none; }
-:is(.workspace-tool-body details, .task-detail-fields, .task-batch-options, .trip-expenses, .trip-expense-history, .tally-extra-options) > summary::-webkit-details-marker { display: none; }
-:is(.workspace-tool-body details, .task-detail-fields, .task-batch-options, .trip-expenses, .trip-expense-history, .tally-extra-options) > summary::after { content: '›'; margin-left: auto; color: var(--text-muted); transform: rotate(0deg); }
-:is(.workspace-tool-body details, .task-detail-fields, .task-batch-options, .trip-expenses, .trip-expense-history, .tally-extra-options)[open] > summary::after { transform: rotate(90deg); }
+:is(.workspace-tool-body details, .task-detail-fields, .task-batch-options, .trip-expenses, .trip-expense-history) > summary::-webkit-details-marker { display: none; }
+:is(.workspace-tool-body details, .task-detail-fields, .task-batch-options, .trip-expenses, .trip-expense-history) > summary::after { content: '›'; margin-left: auto; color: var(--text-muted); transform: rotate(0deg); }
+:is(.workspace-tool-body details, .task-detail-fields, .task-batch-options, .trip-expenses, .trip-expense-history)[open] > summary::after { transform: rotate(90deg); }
 
 .workspace-sheet-motion.is-closing { pointer-events: none; }
 @keyframes workspace-sheet-enter { from { transform: translate(var(--sheet-enter-x, 0px), var(--sheet-enter-y, var(--space-md))); } to { transform: translate(0, 0); } }
@@ -1007,7 +1011,7 @@ body.tally-page .tally-form input, body.tally-page .tally-form select { font-wei
   .workspace-sheet-motion.is-closing [data-sheet-panel] { animation: workspace-sheet-exit var(--sheet-exit-duration, var(--motion-exit)) ease-in both; }
   .workspace-sheet-motion.is-closing [data-sheet-panel] > :not([data-sheet-drag-handle]) { animation: workspace-content-exit 80ms ease-in both; }
   .workspace-sheet-motion.is-closing [data-sheet-backdrop] { animation: workspace-scrim-exit var(--sheet-exit-duration, var(--motion-exit)) ease-in both; }
-  :is(.workspace-tool-body details, .task-detail-fields, .task-batch-options, .trip-expenses, .trip-expense-history, .tally-extra-options) > summary::after { transition: transform var(--motion-exit) ease-out; }
+  :is(.workspace-tool-body details, .task-detail-fields, .task-batch-options, .trip-expenses, .trip-expense-history) > summary::after { transition: transform var(--motion-exit) ease-out; }
 }
 
 /* Shared roles take precedence over the older individual page treatments. */
@@ -1123,10 +1127,10 @@ body.travel-page :is(.travel-trip-title, .travel-stop-name) { font: var(--type-t
 body.travel-page :is(.travel-trip-meta, .travel-side-subtitle, .travel-stops-empty, .travel-share-hint) { font: var(--type-meta-weight) var(--type-meta-size)/var(--type-meta-lh) var(--font-ui); letter-spacing: 0; }
 
 /* Every disclosure keeps its direction visible, including the secondary tools. */
-:is(.tally-quick-options, .tally-insights, .cal-search-disclosure, .travel-info, .travel-day-options, .reminder-settings, .teamwork-personal-draft, .m-task-details, .mail-digest-rest) > summary { min-height: var(--touch-target); list-style: none; cursor: pointer; gap: var(--space-sm); }
-:is(.tally-quick-options, .tally-insights, .cal-search-disclosure, .travel-info, .travel-day-options, .reminder-settings, .teamwork-personal-draft, .m-task-details, .mail-digest-rest) > summary::-webkit-details-marker { display: none; }
-:is(.tally-quick-options, .tally-insights, .cal-search-disclosure, .travel-info, .travel-day-options, .reminder-settings, .teamwork-personal-draft, .m-task-details, .mail-digest-rest) > summary::after { content: '›'; display: inline-block; margin-left: auto; color: var(--text-muted); transform: rotate(0deg); }
-:is(.tally-quick-options, .tally-insights, .cal-search-disclosure, .travel-info, .travel-day-options, .reminder-settings, .teamwork-personal-draft, .m-task-details, .mail-digest-rest)[open] > summary::after { transform: rotate(90deg); }
+:is(.tally-disclosure, .cal-search-disclosure, .travel-info, .travel-day-options, .reminder-settings, .teamwork-personal-draft, .m-task-details, .mail-digest-rest) > summary { min-height: var(--touch-target); list-style: none; cursor: pointer; gap: var(--space-sm); }
+:is(.tally-disclosure, .cal-search-disclosure, .travel-info, .travel-day-options, .reminder-settings, .teamwork-personal-draft, .m-task-details, .mail-digest-rest) > summary::-webkit-details-marker { display: none; }
+:is(.tally-disclosure, .cal-search-disclosure, .travel-info, .travel-day-options, .reminder-settings, .teamwork-personal-draft, .m-task-details, .mail-digest-rest) > summary::after { content: '›'; display: inline-block; margin-left: auto; color: var(--text-muted); transform: rotate(0deg); }
+:is(.tally-disclosure, .cal-search-disclosure, .travel-info, .travel-day-options, .reminder-settings, .teamwork-personal-draft, .m-task-details, .mail-digest-rest)[open] > summary::after { transform: rotate(90deg); }
 
 @media (min-width: 820px) {
   body.has-bento-rail .layout,
@@ -1378,11 +1382,10 @@ body .toolbox-shell { padding-inline: 0; }
 /* Travel's empty state sits in the middle of the page, not the left half. */
 body.travel-page .travel-empty { margin-inline: auto; }
 
-/* Desktop Tally: same top inset as the other pages, and a small gap between month and ledger switches. */
+/* Match the desktop top inset used by the other pages. */
 @media (min-width: 820px) {
   body.tally-page .tally-app { padding-top: var(--space-lg); }
 }
-body.tally-page .tally-topbar { margin-bottom: var(--space-sm); }
 
 /* Save status: still reserved so a first save never pushes content down, but only one
    quiet meta line tucked under the title instead of a 44px blank band. Rare states
@@ -1524,6 +1527,6 @@ body :is(.m-greet, .travel-companion h2, .workspace-tool-panel h2, .task-desktop
 }
 
 @media (max-width: 819px) {
-  body.tally-page .tally-topbar { justify-content: center; }
+  body.tally-page .tally-topbar { flex-direction: column; align-items: flex-start; }
   body.tally-page .tally-record-list:not([hidden]):not(:empty) { padding-bottom: var(--space-md); }
 }

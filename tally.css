@@ -7,15 +7,6 @@
   scroll-margin-block-start: var(--space-xl);
 }
 
-.tally-planning > summary,
-.tally-bill-editor > summary {
-  min-height: var(--touch-target);
-  padding-block: var(--space-sm);
-  cursor: pointer;
-  font-size: var(--type-action-size, var(--type-body-size));
-  font-weight: var(--type-action-weight, 600);
-}
-
 .tally-planning-body {
   display: grid;
   gap: var(--space-md);
@@ -145,16 +136,16 @@
 .tally-topbar {
   position: relative;
   z-index: 2;
-  justify-content: space-between;
-  gap: 0.75rem;
-  margin-bottom: 1rem;
+  flex-wrap: wrap;
+  gap: var(--space-sm) var(--space-md);
+  margin-bottom: var(--space-md);
 }
 
 .tally-view-switch {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-xs);
-  margin: 0 0 var(--space-md);
+  margin: 0;
   padding: var(--space-xs);
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-pill);

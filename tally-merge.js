@@ -95,6 +95,7 @@
       for (const kind of Object.keys(kinds)) {
         const rows = preview.rows.filter(row => row.kind === kind);
         const group = node("details"), list = node("ul");
+        group.className = "tally-disclosure";
         group.append(node("summary", tr(...kinds[kind]) + " (" + rows.length + ")"));
         group.open = kind === "changed" && rows.length > 0;
         if (rows.length) { for (const row of rows) list.append(recordRow(row)); group.append(list); }

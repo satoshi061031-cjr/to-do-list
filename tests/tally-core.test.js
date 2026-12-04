@@ -180,6 +180,9 @@ test("foreign amounts never borrow the base currency's symbol", () => {
   const state = Core.normalizeState({ baseCurrency: "CNY", currency: "CN¥" });
   assert.equal(Core.formatAmount(state, 20.85, "MYR"), "RM 20.85");
   assert.equal(Core.formatAmount(state, 33.94, "CNY"), "CN¥33.94");
+  assert.equal(Core.formatAmount(state, 5, "HKD"), "HK$5.00");
+  assert.equal(Core.formatAmount(state, 5, "SGD"), "S$5.00");
+  assert.equal(Core.formatAmount(Core.normalizeState({ baseCurrency: "NZD", currency: "$" }), 5), "NZD 5.00");
   assert.equal(Core.formatAmount(state, 5, "IDR"), "IDR 5.00");
   assert.equal(Core.formatAmount(Core.normalizeState({ baseCurrency: "JPY", currency: "¥" }), 100, "JPY"), "¥100.00");
 });

@@ -50,12 +50,12 @@ test('data integrity and recovery workflows', { timeout: 120000 }, async t => {
   await t.test('ledger preserves currency history, inherits trip scope and supports consecutive capture with one history entry',async()=>{
     const page=await pageFor({isMobile:true,hasTouch:true});
     await page.goto(`${base}/tally.html?tripFilter=trip-a`,{waitUntil:'load'});
-    assert.equal(await page.locator('#tally-month-total').textContent(),'CN¥140.00 CNY');
+    assert.equal(await page.locator('#tally-month-total').textContent(),'CN¥140.00');
     const before=await page.evaluate(()=>JSON.parse(localStorage.getItem('tally-book-v1')).records);
     await page.locator('#tally-tools > summary').click();await page.locator('#tally-settings-toggle').click();
     assert.equal(await page.locator('#tally-currency').isEditable(),false);
     await page.locator('#tally-currency').evaluate(input=>{input.value='USD';input.dispatchEvent(new Event('change',{bubbles:true}));});
-    assert.equal(await page.locator('#tally-month-total').textContent(),'CN¥140.00 CNY');
+    assert.equal(await page.locator('#tally-month-total').textContent(),'CN¥140.00');
     assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('tally-book-v1')).records),before);
     await page.evaluate(()=>window.DailySpaceI18n.setLocale('zh'));
     await page.locator('#tally-add-open').click();
@@ -69,7 +69,7 @@ test('data integrity and recovery workflows', { timeout: 120000 }, async t => {
     assert.equal(await page.locator('#tally-date').inputValue(),date);
     assert.equal(await page.locator('#tally-trip').inputValue(),'trip-a');
     assert.equal(await page.evaluate(()=>history.length),historyLength);
-    assert.equal(await page.locator('#tally-month-total').textContent(),'CN¥165.00 CNY');
+    assert.equal(await page.locator('#tally-month-total').textContent(),'CN¥165.00');
     for(const width of [390,320]){
       await page.setViewportSize({width,height:420});
       await page.evaluate(()=>window.DailySpaceI18n.setLocale('zh'));
@@ -84,7 +84,7 @@ test('data integrity and recovery workflows', { timeout: 120000 }, async t => {
     assert.deepEqual(linked.map(record=>record.amount),[30,25]);assert.ok(linked.every(record=>record.tripId==='trip-a'));
     await page.setViewportSize({width:390,height:844});
     await page.locator('#tally-quick-options > summary').click();await page.locator('#tally-quick-amount').fill('5');await page.locator('#tally-quick-form button').click();
-    assert.equal(await page.locator('#tally-month-total').textContent(),'CN¥200.00 CNY');
+    assert.equal(await page.locator('#tally-month-total').textContent(),'CN¥200.00');
     await page.locator('.tally-record').first().click();assert.equal(await page.locator('#tally-save-another').isVisible(),false);
   });
 
