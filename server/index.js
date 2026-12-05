@@ -94,7 +94,8 @@ const receiptScanner = require("./receipt-scan").createReceiptScanner();
 const attachments = require("./attachments").createAttachments({ getSnapshotStore: getUserSnapshotStore });
 const { createMcp, serverOrigins } = require("./mcp");
 const mcp = createMcp({ getSecret: getSessionSecret, getSnapshotStore: getUserSnapshotStore });
-const mcpOrigins = request => serverOrigins(request, process.env.MAIL_OAUTH_BASE_URL || process.env.RENDER_EXTERNAL_URL || "");
+const mcpPublicUrl = () => process.env.MCP_PUBLIC_URL || process.env.MAIL_OAUTH_BASE_URL || process.env.RENDER_EXTERNAL_URL || "";
+const mcpOrigins = request => serverOrigins(request, mcpPublicUrl());
 // Background reminders also survive a wiped SQLite file through a Supabase copy (when configured).
 let reminderBackup = null;
 const reminderStore = require("./reminder-store").createReminderStore(getDb(), { onChange: owner => reminderBackup?.scheduleSave(owner) });
@@ -254,14 +255,52 @@ async function handleApi(request, response, url) {
   }
 
   // MCP: an assistant (Claude, ChatGPT, …) reads and changes tasks, expenses and reminders with a personal key.
-  if (method === "POST" && url.pathname === "/api/mcp/key") {
+  if (url.pathname === "/api/mcp/key" || url.pathname === "/api/mcp/key/verify") {
     enforceUserSession(session);
     const origins = mcpOrigins(request);
     if ((request.headers.origin && request.headers.origin !== origins.hostOrigin) || request.headers["sec-fetch-site"] === "cross-site") {
       throw Object.assign(new Error("Cross-origin request denied."), { statusCode: 403 });
     }
+    const store = getUserSnapshotStore();
+    if (url.pathname.endsWith("/verify")) {
+      if (method !== "POST") { sendJson(response, { error: "POST required." }, 405); return; }
+      const { token, pathEndpoint } = await readJson(request, 4000);
+      // Browsers cannot probe a connector on another origin without CORS. Probe the exact
+      // advertised path from here, using only a configured origin, never a caller-provided URL.
+      const key = mcp.verify(token);
+      if (!key || key.userId !== session.userId || !mcpPublicUrl()) {
+        sendJson(response, { verified: false }); return;
+      }
+      const target = new URL(mcpPublicUrl());
+      const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(target.hostname);
+      if (target.protocol !== "https:" && !(loopback && target.protocol === "http:")) {
+        sendJson(response, { verified: false }); return;
+      }
+      if (pathEndpoint !== `${target.origin}/api/mcp/k/${token}`) {
+        sendJson(response, { verified: false }); return;
+      }
+      const id = crypto.randomUUID();
+      let verified = false;
+      try {
+        const probe = await fetch(pathEndpoint, { method: "POST", redirect: "error",
+          signal: AbortSignal.timeout(8000), headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id, method: "ping" }) });
+        const reply = probe.ok && await probe.json();
+        verified = Boolean(reply && reply.jsonrpc === "2.0" && reply.id === id && reply.result && !reply.error);
+      } catch (_) { /* An unreachable connector stays unverified. */ }
+      sendJson(response, { verified }); return;
+    }
+    if (method === "GET") {
+      sendJson(response, { keyId: await store.getMcpKey(session.userId), owner: session.userId }); return;
+    }
+    if (method === "DELETE") {
+      await store.setMcpKey(session.userId, null);
+      sendJson(response, { ok: true }); return;
+    }
+    if (method !== "POST") { sendJson(response, { error: "Unsupported method." }, 405); return; }
     const body = await readJson(request, 2_000);
     const issued = mcp.issueKey(session.userId, body?.timeZone);
+    await store.setMcpKey(session.userId, issued.keyId);
     sendJson(response, { ok: true, keyId: issued.keyId, token: issued.token,
       endpoint: `${origins.publicOrigin}/api/mcp`, pathEndpoint: `${origins.publicOrigin}/api/mcp/k/${issued.token}` });
     return;
@@ -745,6 +784,7 @@ async function handleApi(request, response, url) {
   if (method === "DELETE" && url.pathname === "/api/user/account") {
     enforceUserSession(session);
     const userId = session.userId;
+    await getUserSnapshotStore().setMcpKey(userId, null);
     watchSpending.revoke(userId);
     reminderStore.revokeOwner(userId);
     const mail = removeAllMailAccountsForUser(userId);

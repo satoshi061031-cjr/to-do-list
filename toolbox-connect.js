@@ -1,32 +1,16 @@
 /**
  * Toolbox: connect an AI assistant (Claude, ChatGPT, …) to dayfly over MCP.
  * The server issues a personal key that is shown once, with setup snippets.
- * Only its identifier is kept, in the synced dayfly-connections-v1 store, so
- * replacing or turning off the key revokes the old one once this device syncs.
+ * The server owns the active identifier independently of workspace sync.
  * The card is one persistent element, so re-rendering the Toolbox never loses
  * a key that is still on screen.
  */
 (function () {
-  const KEY = 'dayfly-connections-v1';
   const t = (en, zh) => window.DailySpaceI18n?.t(en, zh) || en;
-  const owner = () => window.DailySpaceView?.owner() || 'guest';
+  const owner = () => (window.DailySpaceView?.owner() || 'guest').trim().toLowerCase();
   const ready = () => window.DailySpaceWorkbenchPreferences?.ready() === true;
   const usable = () => ready() && owner() !== 'guest';
   let root = null, render = () => {};
-
-  function read() {
-    try { const value = JSON.parse(localStorage.getItem(KEY) || 'null'); return value && typeof value === 'object' && !Array.isArray(value) ? value : {}; }
-    catch (_) { return {}; }
-  }
-  const activeKeyId = () => { const id = read().mcpKeyId; return typeof id === 'string' && id ? id : null; };
-
-  function save(change) {
-    const raw = JSON.stringify({ ...read(), version: 1, ...change });
-    localStorage.setItem(KEY, raw);
-    if (localStorage.getItem(KEY) !== raw) throw new Error('This device did not keep the change.');
-    // Local changes schedule the account sync that activates or revokes the key.
-    window.dispatchEvent(new CustomEvent('daily-space-agent-data-updated', { detail: { domains: ['connections'], source: 'toolbox-connect' } }));
-  }
 
   function build() {
     const node = (tag, cls = '', text = '') => { const el = document.createElement(tag); if (cls) el.className = cls; if (text) el.textContent = text; return el; };
@@ -50,7 +34,8 @@
     const status = node('p', 'toolbox-connect-status'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
     const create = button('Create key', '生成密钥', createKey); create.dataset.connectPrimary = '';
     const revoke = button('Turn off', '停用', turnOff);
-    const actions = node('div', 'toolbox-connect-actions'); actions.append(create, revoke);
+    const actions = node('div', 'toolbox-connect-actions'); const retry = button('Verify link again', '重新验证链接', check);
+    actions.append(create, revoke, retry);
 
     const fields = [];
     function field(en, zh, copyEn, copyZh, kind = 'input') {
@@ -79,88 +64,127 @@
     reveal.append(endpoint.label, secret.label, claudeCode.label, pathUrl.label, urlWarning, hide);
     body.append(help, scope, status, actions, reveal); root.append(summary, body);
 
-    let busy = false, notice = null, shown = null;
-    function clearReveal() { shown = null; reveal.hidden = true; for (const control of fields) control.value = ''; }
+    let busy = false, notice = '', shown = null, keyId = null, loaded = false;
+    let account = '', generation = 0;
 
-    async function createKey() {
-      // Guests get the existing account dialog instead of a key.
-      if (owner() === 'guest') { document.querySelector('.sidebar-auth-entry')?.click(); return; }
-      if (busy || !usable()) return;
-      const who = owner(), replacing = Boolean(activeKeyId());
-      busy = true; notice = null; clearReveal(); render();
+    function clearReveal() {
+      shown = null; reveal.hidden = true;
+      for (const control of fields) control.value = '';
+    }
+
+    async function request(url, options = {}) {
+      const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', redirect: 'error', ...options });
+      if (!response.ok) throw new Error('Request failed');
+      return response.json();
+    }
+
+    async function load() {
+      if (!root.open || !usable() || busy) return;
+      const seq = ++generation;
       try {
-        const response = await fetch('/api/mcp/key', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || '' }) });
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok || !data.token || !data.keyId || !data.endpoint || !data.pathEndpoint) throw new Error(data.error || 'failed');
-        if (who !== owner() || !usable()) throw new Error('changed');
-        try { save({ mcpKeyId: data.keyId, mcpKeyCreatedAt: Date.now() }); } catch (_) { notice = 'storage'; return; }
-        shown = { owner: who, keyId: data.keyId, token: data.token, replacing, working: false, checks: 0 };
-        endpoint.control.value = data.endpoint; secret.control.value = data.token; pathUrl.control.value = data.pathEndpoint;
-        claudeCode.control.value = `claude mcp add --transport http dayfly ${data.endpoint} --header "Authorization: Bearer ${data.token}"`;
-        reveal.hidden = false;
-        setTimeout(check, 4000);
+        const data = await request('/api/mcp/key');
+        if (seq !== generation || account !== owner()) return;
+        if (data.owner !== account) throw new Error('Account changed');
+        keyId = data.keyId;
+        if (shown && shown.keyId !== keyId) clearReveal();
+        loaded = true; notice = '';
       } catch (_) {
-        notice = 'error';
-      } finally { busy = false; render(); }
+        if (seq !== generation) return;
+        loaded = false; notice = 'error'; clearReveal();
+      }
+      render();
     }
 
-    function turnOff() {
-      if (busy || !usable() || !activeKeyId()) return;
-      try { save({ mcpKeyId: null, mcpKeyCreatedAt: null }); } catch (_) { notice = 'storage'; render(); return; }
-      clearReveal(); notice = 'off'; render(); create.focus({ preventScroll: true });
+    async function change(method) {
+      if (owner() === 'guest') { document.querySelector('.sidebar-auth-entry')?.click(); return; }
+      if (busy || !usable() || !loaded) return;
+      const seq = ++generation;
+      busy = true; notice = ''; clearReveal(); render();
+      try {
+        const options = { method };
+        if (method === 'POST') {
+          options.headers = { 'Content-Type': 'application/json' };
+          options.body = JSON.stringify({ timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || '' });
+        }
+        const data = await request('/api/mcp/key', options);
+        if (seq !== generation || account !== owner() || !usable()) return;
+        keyId = data.keyId || null;
+        if (method === 'POST') {
+          if (!keyId || !data.token || !data.endpoint || !data.pathEndpoint) throw new Error('Incomplete key');
+          shown = { keyId, verification: 'pending' };
+          endpoint.control.value = data.endpoint; secret.control.value = data.token; pathUrl.control.value = data.pathEndpoint;
+          claudeCode.control.value = `claude mcp add --transport http dayfly ${data.endpoint} --header "Authorization: Bearer ${data.token}"`;
+          reveal.hidden = false;
+          await check();
+        }
+      } catch (_) {
+        if (seq === generation) { loaded = false; notice = 'error'; }
+      } finally {
+        if (seq === generation) { busy = false; render(); }
+      }
     }
 
-    /** Once this device has synced the new identifier, the key answers a ping. */
+    function createKey() { return change('POST'); }
+    function turnOff() { return change('DELETE'); }
+
     async function check() {
       const current = shown;
-      if (!current || current.working || current.checking || current.checks >= 8) return;
-      current.checking = true; current.checks += 1;
+      if (!current || current.checking) return;
+      current.checking = true; current.verification = 'pending'; render();
+      const link = pathUrl.control.value;
+      const options = { method: 'POST', signal: AbortSignal.timeout(12000), headers: { 'Content-Type': 'application/json' } };
       try {
-        const response = await fetch('/api/mcp', { method: 'POST', credentials: 'omit', cache: 'no-store',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${current.token}` }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }) });
-        if (response.ok && shown === current) { current.working = true; render(); }
-      } catch (_) { /* The status keeps saying the key starts working after sync. */ }
-      finally { current.checking = false; }
+        let verified;
+        if (new URL(link).origin === location.origin) {
+          const id = crypto.randomUUID();
+          const reply = await request(link, { ...options, credentials: 'omit', referrerPolicy: 'no-referrer',
+            body: JSON.stringify({ jsonrpc: '2.0', method: 'ping', id }) });
+          verified = reply.jsonrpc === '2.0' && reply.id === id && reply.result && !reply.error;
+        } else {
+          const reply = await request('/api/mcp/key/verify', { ...options,
+            body: JSON.stringify({ token: secret.control.value, pathEndpoint: link }) });
+          verified = reply.verified === true;
+        }
+        current.verification = verified ? 'ok' : 'failed';
+      } catch (_) { current.verification = 'failed'; }
+      finally { current.checking = false; render(); }
     }
 
-    function message(active) {
+    function message() {
       if (!ready()) return t('Your workspace is loading…', '工作台正在加载…');
-      if (owner() === 'guest') return t('Sign in with Google to connect an assistant. Guest data stays on this device, so an assistant cannot reach it.', '使用 Google 登录后才能连接助手。访客数据只保存在本机，助手无法访问。');
-      if (notice === 'error') return t('Could not create a key. Check your connection and sign-in, then try again.', '生成密钥失败，请检查网络和登录状态后重试。');
-      if (notice === 'storage') return t('Could not save on this device. Free some space, then try again.', '无法保存到本机，请释放空间后重试。');
-      if (shown) {
-        const replaced = shown.replacing ? ` ${t('The previous key stops working at the same time.', '旧密钥会同时失效。')}` : '';
-        return shown.working ? t('Key created and working. Copy it now: it is shown only once.', '密钥已生成并已生效。请现在复制：它只显示这一次。')
-          : t('Key created. Copy it now: it is shown only once. It starts working a few seconds after this device syncs.', '密钥已生成。请现在复制：它只显示这一次。本机同步后几秒内生效。') + replaced;
-      }
-      if (active) {
-        const created = Number(read().mcpKeyCreatedAt);
-        const since = created > 0 ? new Date(created).toLocaleDateString(window.DailySpaceI18n?.localeTag?.() || undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '';
-        return since ? t(`On since ${since}. One key is active.`, `自 ${since} 起开启，当前有一个生效的密钥。`) : t('On. One key is active.', '已开启，当前有一个生效的密钥。');
-      }
-      if (notice === 'off') return t('Turned off. The key stops working once this device syncs.', '已停用。本机同步后密钥即失效。');
-      return t('Off. No assistant can reach your data.', '未开启，任何助手都无法访问你的数据。');
+      if (owner() === 'guest') return t('Sign in with Google to connect an assistant.', '使用 Google 登录后即可连接助手。');
+      if (notice === 'error') return t('Could not confirm the server state. Reopen this card to retry.', '暂时无法确认服务器状态。请收起后重新打开以重试。');
+      if (!loaded) return t('Checking the server…', '正在查询服务器…');
+      if (shown?.verification === 'ok') return t('Connector link verified. Copy it now.', '密钥已生效。请复制已验证的连接器地址。');
+      if (shown?.verification === 'failed') return t('Key saved. The connector link could not be verified.', '密钥已保存，连接器地址验证失败。');
+      if (shown) return t('Verifying the connector link…', '正在验证连接器地址…');
+      return keyId ? t('A key is registered on the server.', '服务器已登记一把密钥。') : t('No key is registered.', '尚未登记密钥。');
     }
 
     render = function () {
+      const who = usable() ? owner() : '';
+      if (who !== account) {
+        account = who; ++generation; clearReveal(); loaded = false; busy = false; keyId = null; notice = '';
+        if (who && root.open) void load();
+      }
       root.querySelectorAll('[data-connect-en]').forEach(el => { el.textContent = t(el.dataset.connectEn, el.dataset.connectZh); });
       root.querySelectorAll('[data-connect-label-en]').forEach(el => el.setAttribute('aria-label', t(el.dataset.connectLabelEn, el.dataset.connectLabelZh)));
-      const active = activeKeyId(), member = owner() !== 'guest';
-      // Another account, or a key replaced or turned off elsewhere: the key on screen is no longer this workspace's.
-      if (shown && (shown.owner !== owner() || shown.keyId !== active)) clearReveal();
-      state.textContent = !member ? t('Sign in to use', '登录后可用') : active ? t('On', '已开启') : t('Off', '未开启');
-      create.disabled = busy || !ready();
-      create.textContent = !member ? t('Sign in', '登录') : busy ? t('Creating…', '正在生成…') : active ? t('Replace key', '更换密钥') : t('Create key', '生成密钥');
-      revoke.hidden = !active || !member; revoke.disabled = busy || !usable();
-      status.textContent = message(active);
-      status.classList.toggle('is-error', notice === 'error' || notice === 'storage');
+      const member = owner() !== 'guest';
+      state.textContent = !member ? t('Sign in to use', '登录后可用') : shown?.verification === 'ok' ? t('Verified', '已生效')
+        : loaded && keyId ? t('Registered', '已登记') : loaded ? t('Off', '未开启') : '';
+      create.disabled = busy || !ready() || (member && !loaded);
+      create.textContent = !member ? t('Sign in', '登录') : keyId ? t('Replace key', '更换密钥') : t('Create key', '生成密钥');
+      revoke.hidden = !loaded || !keyId; revoke.disabled = busy || !usable();
+      retry.hidden = shown?.verification !== 'failed'; retry.disabled = busy;
+      status.textContent = message();
+      status.classList.toggle('is-error', notice === 'error' || shown?.verification === 'failed');
     };
 
-    for (const event of ['daily-space-auth-updated', 'daily-space-locale-changed']) window.addEventListener(event, () => render());
-    window.addEventListener('daily-space-user-sync-updated', event => { if (event.detail?.status === 'ok') check(); render(); });
-    window.addEventListener('daily-space-agent-data-updated', event => { if (event.detail?.domains?.includes('connections') && event.detail.source !== 'toolbox-connect') render(); });
-    window.addEventListener('storage', event => { if (event.key === KEY || event.key === null) render(); });
+    root.addEventListener('toggle', () => { if (root.open) void load(); });
+    window.addEventListener('focus', load);
+    for (const event of ['daily-space-auth-updated', 'daily-space-user-sync-updated', 'daily-space-locale-changed']) {
+      window.addEventListener(event, render);
+    }
   }
 
   window.DailySpaceAssistantConnect = {

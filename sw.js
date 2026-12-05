@@ -1,4 +1,4 @@
-const CACHE_NAME = 'todo-v346-design-tokens';
+const CACHE_NAME = 'todo-v347-mcp-keys';
 const SCOPE_PATH = new URL(self.registration.scope).pathname.replace(/\/$/, '');
 const withScope = (path) => `${SCOPE_PATH}${path}`;
 const urlsToCache = [

@@ -3,12 +3,13 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
+const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 const { chromium } = require('playwright-core');
 
 test('toolbox routes expose real tools and preserve the original records', { timeout: 120000 }, async t => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'dayfly-tools-')), port = 55000 + Math.floor(Math.random() * 1000), base = `http://127.0.0.1:${port}`;
-  const server = spawn(process.execPath, ['--experimental-sqlite', '--disable-warning=ExperimentalWarning', 'server/index.js'], { cwd: path.resolve(__dirname, '..'), env: { ...process.env, PORT: String(port), DAILY_SPACE_DB_PATH: path.join(directory, 'test.sqlite'), GROQ_API_KEY: '', OPENAI_API_KEY: '', SUPABASE_URL: '', SUPABASE_SERVICE_ROLE_KEY: '' }, stdio: 'ignore' });
+  const server = spawn(process.execPath, ['--experimental-sqlite', '--disable-warning=ExperimentalWarning', 'server/index.js'], { cwd: path.resolve(__dirname, '..'), env: { ...process.env, PORT: String(port), APP_SESSION_SECRET: 'tools-ui-fixture', MCP_PUBLIC_URL: base, DAILY_SPACE_DB_PATH: path.join(directory, 'test.sqlite'), GROQ_API_KEY: '', OPENAI_API_KEY: '', SUPABASE_URL: '', SUPABASE_SERVICE_ROLE_KEY: '' }, stdio: 'ignore' });
   t.after(async () => { if (server.exitCode === null) await new Promise(resolve => { server.once('exit', resolve); server.kill('SIGTERM'); }); fs.rmSync(directory, { recursive: true, force: true }); });
   for (let i = 0; i < 60; i++) { try { if ((await fetch(`${base}/api/health`)).ok) break; } catch (_) {} await new Promise(resolve => setTimeout(resolve, 100)); }
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', args: process.env.CHROMIUM_NO_SANDBOX === '1' ? ['--no-sandbox'] : [] }); t.after(() => browser.close());
@@ -57,6 +58,82 @@ test('toolbox routes expose real tools and preserve the original records', { tim
     assert.equal(await page.locator('.bento-rail [data-rail-page=tools]').getAttribute('aria-current'), 'page');
     for (const el of await page.locator('.toolbox-card').all()) { const box = await el.boundingBox(); assert.ok(box.width >= 44 && box.height >= 44); }
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  });
+  await t.test('MCP card verifies exactly the copyable link before indicating success', async () => {
+    const page = await pageFor();
+    const user = { provider: 'Google', label: 'Tester', email: 'connector@example.test' };
+    await page.evaluate(user => {
+      localStorage.setItem('daily-space-auth-v1', JSON.stringify(user));
+      localStorage.setItem('daily-space-workspace-owner-v1', JSON.stringify({ owner: user.email }));
+    }, user);
+    await page.route('**/api/auth/me', route => route.fulfill({ json: { user } }));
+    await page.route('**/api/user/snapshot', route => route.fulfill({ json: { revision: 1, payload: {} } }));
+    const pathEndpoint = base + '/api/mcp/k/ui-test-key';
+    let keyId = null, attempts = 0;
+    await page.route('**/api/mcp/key', route => {
+      if (route.request().method() === 'POST') {
+        keyId = 'id';
+        return route.fulfill({ json: { keyId, token: 'ui-test-key', endpoint: base + '/api/mcp', pathEndpoint } });
+      }
+      if (route.request().method() === 'DELETE') keyId = null;
+      return route.fulfill({ json: { owner: user.email, keyId } });
+    });
+    await page.route(pathEndpoint, route => {
+      attempts++;
+      const { id, method } = route.request().postDataJSON();
+      assert.equal(method, 'ping');
+      return route.fulfill({ json: attempts === 1
+        ? { jsonrpc: '2.0', id, error: { code: -32001, message: 'Inactive' } }
+        : { jsonrpc: '2.0', id, result: {} } });
+    });
+    await page.reload();
+    const card = page.locator('[data-connect]');
+    await card.locator('summary').click();
+    await card.getByRole('button', { name: 'Create key', exact: true }).click();
+    await card.getByText('Key saved. The connector link could not be verified.').waitFor();
+    assert.equal(await card.locator('input').last().inputValue(), pathEndpoint);
+    assert.equal(await card.getByText('Verified', { exact: true }).count(), 0);
+    await card.getByRole('button', { name: 'Verify link again' }).click();
+    await card.getByText('Verified', { exact: true }).waitFor();
+    assert.equal(attempts, 2);
+    await card.getByRole('button', { name: 'Turn off', exact: true }).click();
+    await card.getByText('No key is registered.').waitFor();
+    assert.equal(await card.locator('input').last().inputValue(), '');
+  });
+  await t.test('a phone with an unresolved sync conflict can connect Codex to cloud tasks', async () => {
+    const page = await pageFor();
+    const user = { userId: 'conflict@example.test', email: 'conflict@example.test', provider: 'Google', label: 'Test' };
+    const secret = crypto.createHash('sha256').update('tools-ui-fixture').digest('hex');
+    const json = JSON.stringify(user);
+    const cookie = Buffer.from(json).toString('base64url') + '.' + crypto.createHmac('sha256', secret).update(json).digest('base64url');
+    await page.context().addCookies([{ name: 'daily_space_session', value: cookie, url: base }]);
+    const date = await page.evaluate(() => new Intl.DateTimeFormat('sv-SE').format(new Date()));
+    const cloud = { 'todo-app-v2': JSON.stringify({ todos: [{ id: 'cloud', text: 'Cloud task', dueDate: date, completed: false }] }) };
+    const device = { todos: [{ id: 'phone', text: 'Phone draft', dueDate: date, completed: false }] };
+    const snapshot = base + '/api/user/snapshot';
+    const api = page.context().request;
+    assert.equal((await api.put(snapshot, { data: { baseRevision: 0, payload: cloud } })).status(), 200);
+    await page.evaluate(({ user, device }) => {
+      localStorage.setItem('daily-space-auth-v1', JSON.stringify(user));
+      localStorage.setItem('daily-space-workspace-owner-v1', JSON.stringify({ owner: user.email }));
+      localStorage.setItem('daily-space-user-baseline-v1:' + user.email, 'previous shared revision');
+      localStorage.setItem('todo-app-v2', JSON.stringify(device));
+    }, { user, device });
+    await page.reload();
+    await page.waitForFunction(() => window.DailySpaceLedgerSync?.available());
+    const card = page.locator('[data-connect]');
+    await card.locator('summary').click();
+    await card.getByRole('button', { name: 'Create key', exact: true }).click();
+    await card.getByText('Verified', { exact: true }).waitFor();
+    const link = await card.locator('input').last().inputValue();
+    const response = await fetch(link, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_tasks', arguments: { view: 'today' } } }) });
+    assert.equal(response.status, 200);
+    assert.deepEqual((await response.json()).result.structuredContent.tasks.map(task => task.text), ['Cloud task']);
+    assert.ok(await page.evaluate(() => window.DailySpaceLedgerSync.available()));
+    assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('todo-app-v2'))), device);
+    const saved = await (await api.get(snapshot)).json();
+    assert.deepEqual(saved.payload, cloud); assert.equal(saved.revision, 1);
   });
   await t.test('notebook is a normal page with save, drafts, Back and one linked task', async () => {
     const page = await pageFor(); await page.locator('[data-tool=notes]').click(); await page.waitForURL('**/notes.html');

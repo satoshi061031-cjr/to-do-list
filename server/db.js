@@ -247,6 +247,18 @@ function migrate(database) {
     database.exec("ALTER TABLE user_snapshots ADD COLUMN revision INTEGER NOT NULL DEFAULT 1");
   }
 
+  // Freeze legacy registrations once. Subsequent workspace restores cannot restore keys.
+  if (!database.prepare("SELECT 1 FROM sqlite_master WHERE name = 'mcp_keys'").get()) {
+    database.exec(`
+      BEGIN IMMEDIATE;
+      CREATE TABLE mcp_keys (user_id TEXT PRIMARY KEY, key_id TEXT, legacy_connection TEXT);
+      INSERT INTO mcp_keys (user_id, legacy_connection)
+        SELECT user_id, json_extract(payload_json, '$."dayfly-connections-v1"')
+        FROM user_snapshots WHERE json_type(payload_json, '$."dayfly-connections-v1"') = 'text';
+      COMMIT;
+    `);
+  }
+
   const oauthStateColumns = database.prepare("PRAGMA table_info(oauth_states)").all();
   if (!oauthStateColumns.some((column) => column.name === "user_id")) {
     database.exec(`ALTER TABLE oauth_states ADD COLUMN user_id TEXT`);

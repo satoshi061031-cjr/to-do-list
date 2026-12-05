@@ -236,14 +236,14 @@ Pending reminders/device subscriptions use SQLite (mirrored to Supabase when con
 
 ## Connect an AI assistant (MCP)
 
-Claude, ChatGPT and other assistants that speak the [Model Context Protocol](https://modelcontextprotocol.io) can read and change your tasks, Tally expenses and calendar reminders. Sign in, open **Toolbox → Data management → Connect an AI assistant (MCP)** and choose **Create key**. The key is shown once; it starts working a few seconds after the device syncs.
+Claude, ChatGPT and other assistants that speak the [Model Context Protocol](https://modelcontextprotocol.io) can read and change your tasks, Tally expenses and calendar reminders. Sign in, open **Toolbox → Data management → Connect an AI assistant (MCP)** and choose **Create key**. The key is shown once. Copy the connector link after its MCP check succeeds.
 
 - **Claude Code:** `claude mcp add --transport http dayfly https://<your-host>/api/mcp --header "Authorization: Bearer <key>"`
 - **Apps that take only a URL** (Claude or ChatGPT custom connectors): `https://<your-host>/api/mcp/k/<key>`. That address contains the key, so treat it like a password.
 
 Tools: `list_tasks`, `add_task`, `complete_task`, `update_task`, `list_expenses`, `add_expense`, `list_events` and `add_reminder`. "Today" uses the time zone recorded when the key was created. The endpoint is stateless Streamable HTTP (POST, JSON answers, protocol versions 2025-06-18, 2025-03-26 and 2024-11-05) and needs `APP_SESSION_SECRET`.
 
-Only the key's identifier is kept, in the synced `dayfly-connections-v1` store. **Replace key** or **Turn off** revokes the old key once the device syncs; backups never restore a key. Browser requests from other origins are refused, and failed or excessive requests are rate limited. Changes are written into the account snapshot, so a device with unsynced edits may ask which version to keep, exactly as with Tally quick add.
+The server stores the active key identifier separately from the workspace. **Replace key** and **Turn off** take effect when the server saves the change. Reading cloud tasks works during a device sync conflict. Supabase deployments must apply `supabase/migrations/008_mcp_keys.sql` before upgrading. SQLite upgrades automatically. The migration preserves previously synced keys. Set `MCP_PUBLIC_URL` to override the advertised origin. Browser requests from other origins are refused, and failed or excessive requests are rate limited. Changes are written into the account snapshot, so a device with unsynced edits may ask which version to keep, exactly as with Tally quick add.
 
 ## Deploy (Render)
 

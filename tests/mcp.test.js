@@ -12,10 +12,11 @@ const USER = "a@example.test";
 const NOW = Date.UTC(2026, 0, 31, 23, 30);
 
 function memoryStore() {
-  const rows = new Map();
+  const rows = new Map(), keys = new Map();
   let conflictsLeft = 0, onConflict = null;
   return {
-    rows, failNext(count, change = null) { conflictsLeft = count; onConflict = change; },
+    rows, keys, getMcpKey: userId => keys.get(userId),
+    failNext(count, change = null) { conflictsLeft = count; onConflict = change; },
     async getSnapshot(userId) { const row = rows.get(userId); return row ? { payload: { ...row.payload }, revision: row.revision } : null; },
     async upsertSnapshot(userId, payload, baseRevision) {
       const row = rows.get(userId);
@@ -42,6 +43,7 @@ function fixture({ keyId, extra = {}, secret = "fixture-secret", fetchRate = asy
   const store = memoryStore(), logs = [];
   const mcp = createMcp({ getSecret: () => secret, getSnapshotStore: () => store, fetchRate, now: () => NOW, log: (...args) => logs.push(args) });
   const issued = mcp.issueKey("A@example.test", "Asia/Shanghai");
+  store.keys.set(USER, keyId === undefined ? issued.keyId : keyId);
   store.rows.set(USER, { revision: 3, payload: {
     "dayfly-connections-v1": JSON.stringify({ version: 1, mcpKeyId: keyId === undefined ? issued.keyId : keyId }),
     "todo-app-v2": JSON.stringify(tasksFixture()),
@@ -147,15 +149,18 @@ test("keys: missing, forged, foreign, inactive and revoked keys are refused; the
     const refused = await stale.send(ping);
     assert.equal(refused.status, 401); assert.match(refused.json.error.message, /not active/);
   }
-  const noStore = fixture({ extra: { "dayfly-connections-v1": undefined } });
-  delete noStore.store.rows.get(USER).payload["dayfly-connections-v1"];
-  assert.equal((await noStore.send(ping)).status, 401);
+  const noStore = fixture();
+  noStore.store.rows.delete(USER);
+  const empty = await noStore.call("list_tasks", { view: "today" });
+  assert.equal(empty.structuredContent.total, 0, "a newly connected account can have an empty workspace");
   const stranger = mcp.issueKey("b@example.test", "UTC");
   assert.equal((await send(ping, { headers: { authorization: `Bearer ${stranger.token}` } })).status, 401, "an account without a snapshot has no active key");
 
-  // Turning the key off in the synced store revokes it immediately.
+  // Workspace changes cannot revoke a server-managed key.
   const row = store.rows.get(USER);
   row.payload["dayfly-connections-v1"] = JSON.stringify({ version: 1, mcpKeyId: null });
+  assert.equal((await send(ping)).status, 200);
+  store.keys.delete(USER);
   assert.equal((await send(ping)).status, 401);
 
   const unconfigured = createMcp({ getSecret: () => null, getSnapshotStore: () => store });
@@ -182,7 +187,7 @@ test("Origin must be the server's own; failures and heavy use are rate limited",
 
   // Store failures are logged without the key and answered without internals.
   const broken = fixture();
-  broken.store.getSnapshot = async () => { throw Object.assign(new Error("Supabase read failed: boom"), { statusCode: 502 }); };
+  broken.store.getMcpKey = async () => { throw Object.assign(new Error("Supabase read failed: boom"), { statusCode: 502 }); };
   const failed = await broken.send(ping);
   assert.equal(failed.status, 502); assert.doesNotMatch(failed.body, /Supabase|boom/);
   const toolFailure = fixture();
@@ -437,7 +442,7 @@ test("a concurrent sync is retried on top of the newer data; a revoked key stops
   assert.ok(!stored("todo-app-v2").todos.some(task => task.text === "Never saved"));
 
   const revoked = fixture();
-  revoked.store.failNext(1, row => { row.payload = { ...row.payload, "dayfly-connections-v1": JSON.stringify({ version: 1, mcpKeyId: null }) }; });
+  revoked.store.failNext(1, () => revoked.store.keys.delete(USER));
   const stopped = await revoked.call("add_expense", { amount: 5 });
   assert.equal(stopped.isError, true); assert.match(stopped.content[0].text, /not active/);
   assert.equal(revoked.stored("tally-book-v1").records.length, 4);
@@ -455,12 +460,22 @@ test("serverOrigins accepts the configured origin and, without one or on loopbac
 
 test("HTTP: key creation needs a same-origin session; the endpoint speaks MCP with the key", { timeout: 30000 }, async t => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "dayfly-mcp-")); const port = 56000 + Math.floor(Math.random() * 3000); const base = `http://127.0.0.1:${port}`;
+  const secret = crypto.createHash("sha256").update("mcp-fixture-secret").digest("hex");
+  const legacy = createMcp({ getSecret: () => secret }).issueKey("legacy@example.test", "UTC");
+  const { DatabaseSync } = require("node:sqlite");
+  const legacyDb = new DatabaseSync(path.join(directory, "db.sqlite"));
+  legacyDb.exec("CREATE TABLE user_snapshots (user_id TEXT PRIMARY KEY, payload_json TEXT NOT NULL, updated_at TEXT NOT NULL)");
+  const legacyConnection = encodeValue(JSON.stringify({ mcpKeyId: legacy.keyId, pad: "x".repeat(2200) }));
+  assert.ok(legacyConnection.startsWith(PREFIX));
+  legacyDb.prepare("INSERT INTO user_snapshots VALUES (?, ?, ?)").run("legacy@example.test", JSON.stringify({
+    "dayfly-connections-v1": legacyConnection,
+  }), new Date().toISOString());
+  legacyDb.close();
   const server = spawn(process.execPath, ["--experimental-sqlite", "--disable-warning=ExperimentalWarning", "server/index.js"], { cwd: path.resolve(__dirname, ".."),
-    env: { ...process.env, PORT: String(port), DAILY_SPACE_DB_PATH: path.join(directory, "db.sqlite"), APP_SESSION_SECRET: "mcp-fixture-secret", SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "", MAIL_OAUTH_BASE_URL: "", RENDER_EXTERNAL_URL: "" }, stdio: "ignore" });
+    env: { ...process.env, PORT: String(port), DAILY_SPACE_DB_PATH: path.join(directory, "db.sqlite"), APP_SESSION_SECRET: "mcp-fixture-secret", SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "", MAIL_OAUTH_BASE_URL: "", RENDER_EXTERNAL_URL: "", MCP_PUBLIC_URL: base }, stdio: "ignore" });
   t.after(async () => { if (server.exitCode === null) await new Promise(resolve => { server.once("exit", resolve); server.kill(); }); fs.rmSync(directory, { recursive: true, force: true }); });
   let ready = false; for (let i = 0; i < 80; i += 1) { try { if ((await fetch(`${base}/api/health`)).ok) { ready = true; break; } } catch (_) {} await new Promise(resolve => setTimeout(resolve, 100)); } assert.equal(ready, true);
   const json = JSON.stringify({ userId: USER, email: USER, provider: "Google", label: "a" });
-  const secret = crypto.createHash("sha256").update("mcp-fixture-secret").digest("hex");
   const cookie = `daily_space_session=${Buffer.from(json).toString("base64url")}.${crypto.createHmac("sha256", secret).update(json).digest("base64url")}`;
   const post = (route, body, headers = {}) => fetch(`${base}${route}`, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) });
 
@@ -471,12 +486,13 @@ test("HTTP: key creation needs a same-origin session; the endpoint speaks MCP wi
   const auth = { authorization: `Bearer ${issued.token}`, accept: "application/json, text/event-stream" };
   const rpc = (body, headers = auth, route = "/api/mcp") => post(route, body, headers);
 
+  assert.equal((await rpc({ jsonrpc: "2.0", id: 1, method: "ping" }, {}, `/api/mcp/k/${legacy.token}`)).status, 200);
   const get = await fetch(`${base}/api/mcp`, { headers: auth });
   assert.equal(get.status, 405); assert.equal(get.headers.get("allow"), "POST");
   assert.equal((await rpc({ jsonrpc: "2.0", id: 1, method: "ping" }, {})).status, 401);
-  // The session cookie is not a key, and the key is inactive until the synced store carries its identifier.
+  // The saved connector works immediately, before the first workspace sync.
   assert.equal((await rpc({ jsonrpc: "2.0", id: 1, method: "ping" }, { cookie })).status, 401);
-  assert.equal((await rpc({ jsonrpc: "2.0", id: 1, method: "ping" })).status, 401);
+  assert.equal((await rpc({ jsonrpc: "2.0", id: 1, method: "ping" })).status, 200);
 
   const snapshot = payload => fetch(`${base}/api/user/snapshot`, { method: "PUT", headers: { "Content-Type": "application/json", cookie }, body: JSON.stringify(payload) });
   assert.equal((await snapshot({ baseRevision: 0, payload: { "dayfly-connections-v1": JSON.stringify({ version: 1, mcpKeyId: issued.keyId }), "todo-app-v2": JSON.stringify({ todos: [], categories: [{ id: "c", name: "Errands" }] }) } })).status, 200);
@@ -500,7 +516,41 @@ test("HTTP: key creation needs a same-origin session; the endpoint speaks MCP wi
 
   const current = await (await fetch(`${base}/api/user/snapshot`, { headers: { cookie } })).json();
   assert.equal(current.revision, 2); assert.equal(readStore(current.payload, "todo-app-v2").todos[0].text, "Buy stamps");
-  // Turning the connection off on any device revokes the key on its next sync.
-  assert.equal((await snapshot({ baseRevision: 2, payload: { ...current.payload, "dayfly-connections-v1": JSON.stringify({ version: 1, mcpKeyId: null }) } })).status, 200);
-  assert.equal((await rpc({ jsonrpc: "2.0", id: 8, method: "ping" })).status, 401);
+  const keyRoute = base + "/api/mcp/key";
+  const ping = { jsonrpc: "2.0", method: "ping", id: 9 };
+  const viaLink = (link, message) => fetch(link, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(message) });
+  const date = new Date().toISOString().slice(0, 10);
+  const cloud = { ...current.payload, "todo-app-v2": JSON.stringify({ todos: [{ id: "cloud", text: "Cloud task", completed: false, dueDate: date }] }) };
+  assert.equal((await snapshot({ baseRevision: 2, payload: cloud })).status, 200);
+  const device = { ...cloud, "todo-app-v2": JSON.stringify({ todos: [{ id: "device", text: "Unsynced task", completed: false, dueDate: date }] }) };
+  assert.equal((await snapshot({ baseRevision: 2, payload: device })).status, 409);
+
+  // Create during the conflict, query via the literal copyable URL, then replace and revoke.
+  const replacement = await (await post("/api/mcp/key", { timeZone: "UTC" }, { cookie })).json();
+  assert.equal((await viaLink(issued.pathEndpoint, ping)).status, 401);
+  const state = await (await fetch(keyRoute, { headers: { cookie } })).json();
+  assert.equal(state.keyId, replacement.keyId);
+  const verify = (pathEndpoint) => post("/api/mcp/key/verify", { token: replacement.token, pathEndpoint }, { cookie });
+  assert.deepEqual(await (await verify(replacement.pathEndpoint)).json(), { verified: true });
+  assert.deepEqual(await (await verify(base + "/unrelated")).json(), { verified: false });
+  const listed = await (await viaLink(replacement.pathEndpoint, { jsonrpc: "2.0", id: 10, method: "tools/call",
+    params: { name: "list_tasks", arguments: { view: "today" } } })).json();
+  assert.deepEqual(listed.result.structuredContent.tasks.map(task => task.text), ["Cloud task"]);
+  const preserved = await (await fetch(base + "/api/user/snapshot", { headers: { cookie } })).json();
+  assert.equal(preserved.revision, 3);
+  assert.deepEqual(preserved.payload, cloud);
+  assert.equal((await snapshot({ baseRevision: 2, payload: device })).status, 409);
+
+  assert.equal((await fetch(keyRoute, { method: "DELETE" })).status, 401);
+  assert.equal((await fetch(keyRoute, { method: "DELETE", headers: { cookie, origin: "https://other.example" } })).status, 403);
+  assert.equal((await fetch(keyRoute, { method: "DELETE", headers: { cookie } })).status, 200);
+  assert.equal((await viaLink(replacement.pathEndpoint, ping)).status, 401);
+  // Even an explicit later restore of a snapshot containing this identifier cannot reactivate it.
+  assert.equal((await snapshot({ baseRevision: 3, payload: { ...cloud, "dayfly-connections-v1": JSON.stringify({ version: 1, mcpKeyId: replacement.keyId }) } })).status, 200);
+  assert.equal((await viaLink(replacement.pathEndpoint, ping)).status, 401);
+  const last = await (await post("/api/mcp/key", {}, { cookie })).json();
+  assert.equal((await fetch(base + "/api/user/account", { method: "DELETE", headers: { cookie } })).status, 200);
+  assert.equal((await viaLink(last.pathEndpoint, ping)).status, 401);
+  assert.equal((await viaLink(base + "/api/mcp/k/" + legacy.token, ping)).status, 200);
+
 });

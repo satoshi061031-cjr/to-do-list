@@ -3,9 +3,7 @@
  * tasks, Tally expenses and calendar reminders over the Model Context Protocol
  * (Streamable HTTP, stateless: every POST gets one application/json answer).
  *
- * The key is a signed, stateless token like the Tally quick-add key. Its
- * identifier lives in the owner's synced `dayfly-connections-v1` store, so
- * replacing or clearing it there revokes the key without a server-side table.
+ * Each account has one server-managed active key independent of workspace revisions.
  * Changes are written into the same account snapshot every device syncs, with
  * the quick-add compare-and-swap retry when another device syncs in between.
  */
@@ -386,10 +384,9 @@ function createMcp({ getSecret, getSnapshotStore, fetchRate = Expenses.defaultFe
     return { userId: parsed.u, keyId: parsed.k, timeZone: Expenses.validTimeZone(parsed.z) };
   }
 
-  /** Only the identifier saved in the owner's synced connections store is active; anything else reads as revoked. */
-  function isActive(snapshot, keyId) {
-    const connections = readStore(snapshot?.payload, CONNECTIONS_KEY);
-    return typeof connections?.mcpKeyId === "string" && safeEqual(connections.mcpKeyId, keyId);
+  async function isActive(key) {
+    const id = await getSnapshotStore().getMcpKey(key.userId);
+    return typeof id === "string" && safeEqual(id, key.keyId);
   }
 
   async function authenticate(token, ip) {
@@ -397,15 +394,14 @@ function createMcp({ getSecret, getSnapshotStore, fetchRate = Expenses.defaultFe
     const key = verify(token);
     if (!key) { limitFailures(`ip:${ip || "unknown"}`); throw unauthorized("Invalid or missing dayfly key."); }
     limitUser(`user:${key.userId}`);
-    const snapshot = await getSnapshotStore().getSnapshot(key.userId);
-    if (!isActive(snapshot, key.keyId)) { limitFailures(`ip:${ip || "unknown"}`); throw unauthorized(INACTIVE); }
-    return { key, snapshot };
+    if (!await isActive(key)) { limitFailures(`ip:${ip || "unknown"}`); throw unauthorized(INACTIVE); }
+    return { key };
   }
 
   /** Per-request access to the owner's snapshot: one read for reads, a compare-and-swap loop for writes. */
-  function context({ key, snapshot }) {
+  function context({ key }) {
     const store = getSnapshotStore();
-    let current = snapshot;
+    let current;
     const ctx = {
       timeZone: key.timeZone || "UTC",
       today: Expenses.dateInZone(now(), key.timeZone),
@@ -413,8 +409,8 @@ function createMcp({ getSecret, getSnapshotStore, fetchRate = Expenses.defaultFe
         if (!current) {
           const fresh = await store.getSnapshot(key.userId);
           // The key can be turned off while a request runs.
-          if (!isActive(fresh, key.keyId)) throw new ToolError(INACTIVE);
-          current = fresh;
+          if (!await isActive(key)) throw new ToolError(INACTIVE);
+          current = fresh || {};
         }
         return { payload: current.payload || {}, revision: current.revision || 0 };
       },

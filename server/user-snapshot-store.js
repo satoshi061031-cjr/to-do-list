@@ -1,6 +1,8 @@
+const { readStore } = require("./snapshot-values");
 const { createClient } = require("@supabase/supabase-js");
 const { EventEmitter } = require("node:events");
 const {
+  getDb,
   getUserSnapshot: getSqliteSnapshot,
   upsertUserSnapshot: upsertSqliteSnapshot,
   deleteUserSnapshot: deleteSqliteSnapshot,
@@ -165,6 +167,34 @@ function createSnapshotStore(options = {}) {
 
   return {
     configured: Boolean(supabase),
+    async getMcpKey(userId) {
+      const id = normalizeUserId(userId);
+      let row;
+      if (supabase) {
+        const { data, error } = await supabase.from("mcp_keys").select("key_id, legacy_connection").eq("user_id", id).maybeSingle();
+        if (error) throw snapshotError("Could not read the MCP registration.", 503);
+        row = data;
+      } else {
+        row = getDb().prepare("SELECT key_id, legacy_connection FROM mcp_keys WHERE user_id = ?").get(id);
+      }
+      if (!row?.legacy_connection) return row?.key_id || null;
+      return readStore({ legacy: row.legacy_connection }, "legacy")?.mcpKeyId || null;
+    },
+    async setMcpKey(userId, keyId) {
+      const id = normalizeUserId(userId);
+      if (supabase) {
+        const table = supabase.from("mcp_keys");
+        const { error } = keyId
+          ? await table.upsert({ user_id: id, key_id: keyId, legacy_connection: null }, { onConflict: "user_id" })
+          : await table.delete().eq("user_id", id);
+        if (error) throw snapshotError("Could not save the MCP registration.", 503);
+      } else if (keyId) {
+        getDb().prepare(`INSERT INTO mcp_keys (user_id, key_id) VALUES (?, ?)
+          ON CONFLICT(user_id) DO UPDATE SET key_id = excluded.key_id, legacy_connection = NULL`).run(id, keyId);
+      } else {
+        getDb().prepare("DELETE FROM mcp_keys WHERE user_id = ?").run(id);
+      }
+    },
     getSnapshot,
     async upsertSnapshot(userId, payload, revision) {
       const saved = await saveSnapshot(userId, payload, revision);
