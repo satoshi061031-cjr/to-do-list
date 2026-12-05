@@ -116,4 +116,5 @@ module.exports = [
   "android-chrome-512x512.png",
   "maskable-512x512.png",
   "apple-touch-icon.png",
+  "favicon-32x32.png",
 ];

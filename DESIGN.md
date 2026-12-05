@@ -1,7 +1,7 @@
 ---
 version: alpha
 name: dayfly
-description: Restrained productivity workspace combining Luma open lists with translucent surfaces, geometric Latin typography, coordinated cool-white and navy palettes, and a small yellow identity accent.
+description: Restrained productivity workspace combining Luma open lists with translucent surfaces, geometric Latin typography, coordinated cool-white and navy palettes, and the A3 violet ghost on a royal-blue tile.
 colors:
   primary: "#365cad"
   primary-hover: "#2c4d96"
@@ -141,10 +141,13 @@ components:
     textColor: "{colors.text-dark}"
     rounded: "{rounded.lg}"
   brand-mark:
-    backgroundColor: "{colors.tertiary}"
-    textColor: "{colors.on-tertiary}"
-    rounded: "{rounded.pill}"
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.on-primary}"
+    rounded: "{rounded.sm}"
   brand-mark-pressed:
+    backgroundColor: "{colors.primary-hover}"
+    textColor: "{colors.on-primary}"
+  tertiary-action-hover:
     backgroundColor: "{colors.tertiary-deep}"
     textColor: "{colors.on-tertiary}"
   dark-page:
@@ -175,7 +178,7 @@ components:
 
 ## Brand
 
-The product name is **dayfly**, always lowercase in both languages. Use it in welcome, browser/install titles, assistant labels, notifications and exported filenames. Use the original ghost on the welcome screen and in the assistant. The installed app and PWA icons use the waving ghost in `colors.text` on a `colors.tertiary` background. Existing storage/event keys, database paths, native application identifiers and backup format markers remain compatible; the internal font-family alias `Daily Space Gotham` remains a technical name.
+The product name is **dayfly**, always lowercase in both languages. Use it in welcome, browser/install titles, assistant labels, notifications and exported filenames. Use the original waving ghost sticker on the welcome screen, in the assistant and in the iOS Today widget. The A3 app mark is a deep-violet ghost on a royal-blue gradient tile. Use its supplied exports for favicons, PWA icons, iOS and watchOS, and its density-specific variants for Android launchers. The guest desktop rail uses this mark in a 44px rounded-square home link. Signed-in users see their initial in white on the blue tile, with the account name as its accessible label. Existing storage/event keys, database paths, native application identifiers and backup format markers remain compatible; the internal font-family alias `Daily Space Gotham` remains a technical name.
 
 ## CSS ownership
 
@@ -185,7 +188,7 @@ Shared buttons, fields, selected controls, scrims and editor panels live in `com
 
 ## Visual direction
 
-The user approved the Apple-inspired Obsidian material preview while retaining the current dayfly framework and workflows. Keep the Luma-derived open lists, generous spacing and original ghost identity. Light mode pairs a cool-white background with navy text and restrained blue primary actions; dark primary actions use a lighter cool blue. Workspace pages use one continuous translucent surface, subtle borders and one quiet window shadow. The welcome page pairs its login controls with nine copies of the original waving ghost on a cool-white and blue stage that turns deep navy in dark mode. The ghosts blink at different times and look toward the pointer or a fingertip. Reduced motion shows the original still artwork. On phones, place the wordmark and ghosts on a translucent frosted panel with softly blurred edges. Keep the artwork sharp and show an opaque surface when reduced transparency is requested. Center the heading and sign-in description below the panel on phones. Center the panel and sign-in controls together within the visible safe area when they fit, and allow vertical scrolling on shorter screens. The sign-in area starts with the heading at every screen size. Yellow remains a small identity accent. Primary actions use the same blue role on desktop and phone. Task completion uses a quiet circular checkbox inside a separate 44px target, and expense categories use monochrome line icons rather than emoji. In dark mode, use the user-approved deep navy and cool blue direction inspired by the Odyssey reference without changing the framework or layout.
+The user approved the Apple-inspired Obsidian material preview while retaining the current dayfly framework and workflows. Keep the Luma-derived open lists, generous spacing and original ghost identity. Light mode pairs a cool-white background with navy text and restrained blue primary actions; dark primary actions use a lighter cool blue. Workspace pages use one continuous translucent surface, subtle borders and one quiet window shadow. The welcome page pairs its login controls with nine copies of the original waving ghost on a cool-white and blue stage that turns deep navy in dark mode. The ghosts blink at different times and look toward the pointer or a fingertip. Reduced motion shows the original still artwork. On phones, place the wordmark and ghosts on a translucent frosted panel with softly blurred edges. Keep the artwork sharp and show an opaque surface when reduced transparency is requested. Center the heading and sign-in description below the panel on phones. Center the panel and sign-in controls together within the visible safe area when they fit, and allow vertical scrolling on shorter screens. The sign-in area starts with the heading at every screen size. Keep the A3 artwork consistent in light and dark themes. Primary actions use the same blue role on desktop and phone. Task completion uses a quiet circular checkbox inside a separate 44px target, and expense categories use monochrome line icons rather than emoji. In dark mode, use the user-approved deep navy and cool blue direction inspired by the Odyssey reference without changing the framework or layout.
 
 ## Personal workbench
 
@@ -217,7 +220,7 @@ Desktop Calendar places untimed due tasks in a dedicated All-day row aligned wit
 
 Tally uses the same pill track, 44px controls and selected surface for month navigation, ledger scope and transaction layout. On phones, center month navigation and reserve readable space above the fixed capture button and Dock.
 
-On phone Workbench, give the remaining-task count, completion line and next appointment one visible place in the daily summary. Show schedule and spending on a quiet divided row. The expanded task shortcut opens today without repeating the hero count. Reserve the yellow brand accent for the existing mark and keep navigation actions blue.
+On phone Workbench, give the remaining-task count, completion line and next appointment one visible place in the daily summary. Show schedule and spending on a quiet divided row. The expanded task shortcut opens today without repeating the hero count. Use blue for navigation actions.
 
 ## Colors and depth
 

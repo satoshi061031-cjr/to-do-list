@@ -222,6 +222,9 @@ test('personal workbench settings and existing daily workflows', { timeout: 90_0
     });
     await page.goto(`${base}/todo.html`, { waitUntil: 'load' });
     await page.waitForFunction(() => document.querySelector('[data-page-header] h1')?.textContent === 'Alice workspace');
+    const brand = page.locator('.bento-rail-brand');
+    assert.equal(await brand.getAttribute('aria-label'), 'Alice');
+    assert.equal(await brand.locator('[data-rail-brand-letter]').textContent(), 'A');
     const settings = await openSettings(page);
     await settings.locator('[name=name]').fill('Alice unsaved draft');
     user = { provider: 'Google', email: 'bob@example.com', label: 'Bob', userId: 'bob@example.com' };
@@ -236,6 +239,8 @@ test('personal workbench settings and existing daily workflows', { timeout: 90_0
     await settings.locator('[name=name]').fill('Bob updated workspace');
     await saveSettings(settings);
     await page.waitForFunction(() => document.querySelector('.workspace-save-status')?.textContent.includes('Synced to cloud'));
+    assert.equal(await brand.getAttribute('title'), 'Bob');
+    assert.equal(await brand.locator('[data-rail-brand-letter]').textContent(), 'B');
     assert.equal(JSON.parse(clouds.get('bob@example.com').payload[PREFERENCES_KEY]).name, 'Bob updated workspace');
     assert.equal(JSON.parse(clouds.get('alice@example.com').payload[PREFERENCES_KEY]).name, 'Alice workspace');
     user = null;
@@ -244,6 +249,8 @@ test('personal workbench settings and existing daily workflows', { timeout: 90_0
       window.dispatchEvent(new CustomEvent('daily-space-auth-updated'));
     });
     await page.waitForFunction(() => document.querySelector('[data-page-header] h1')?.textContent === 'My workbench');
+    assert.equal(await brand.getAttribute('aria-label'), 'dayfly');
+    assert.equal(await brand.locator('[data-rail-brand-letter]').textContent(), '');
     await openSettings(page);
     assert.equal(await settings.locator('[name=name]').inputValue(), '');
   });
@@ -294,6 +301,23 @@ test('personal workbench settings and existing daily workflows', { timeout: 90_0
     await page.locator('.workbench-desktop-overview').waitFor({ state: 'visible' });
     return page;
   }
+
+  await t.test('guest rail shows the A3 home link in both desktop themes', async () => {
+    const page = await desktopOverviewPage();
+    const home = page.locator('.bento-rail-brand');
+    const mark = home.locator('[data-rail-brand-letter]');
+    assert.equal(await home.getAttribute('aria-label'), 'dayfly');
+    assert.equal(await mark.getAttribute('aria-hidden'), 'true');
+    assert.equal(await mark.textContent(), '');
+    assert.match(await mark.evaluate(el => getComputedStyle(el).backgroundImage), /android-chrome-192x192\.png/);
+    const box = await home.boundingBox();
+    assert.ok(box.width >= 44 && box.height >= 44);
+    for (const theme of ['light', 'dark']) {
+      if (await page.locator('html').getAttribute('data-theme') !== theme) await page.locator('#theme-toggle').click();
+      await page.waitForFunction(theme => document.documentElement.dataset.theme === theme, theme);
+      await capture(page, 'a3-workbench-' + theme + '.png');
+    }
+  });
 
   await t.test('desktop overview uses current personal task counts and converted private spending without duplicating task rows', async () => {
     const page = await desktopOverviewPage();

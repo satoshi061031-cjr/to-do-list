@@ -1,4 +1,4 @@
-const CACHE_NAME = 'todo-v347-mcp-keys';
+const CACHE_NAME = 'todo-v349-a3-brand';
 const SCOPE_PATH = new URL(self.registration.scope).pathname.replace(/\/$/, '');
 const withScope = (path) => `${SCOPE_PATH}${path}`;
 const urlsToCache = [
@@ -118,6 +118,7 @@ const urlsToCache = [
   '/android-chrome-512x512.png',
   '/maskable-512x512.png',
   '/apple-touch-icon.png',
+  '/favicon-32x32.png',
 ].map(withScope);
 
 self.addEventListener('install', (event) => {
