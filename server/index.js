@@ -3,6 +3,7 @@ const http = require("node:http");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const tls = require("node:tls");
+const DayPlan = require("./day-plan");
 const PUBLIC_ASSETS = new Set(require("./public-assets"));
 const { createAgentLimiter } = require("./agent-limiter");
 const agentLimiter = createAgentLimiter();
@@ -725,13 +726,41 @@ async function handleApi(request, response, url) {
     return;
   }
 
+  if (url.pathname === "/api/user/day-plan") {
+    enforceUserSession(session);
+    const store = getUserSnapshotStore();
+    response.setHeader("Cache-Control", "no-store");
+    if (method === "GET") {
+      const row = await store.getSnapshot(session.userId);
+      sendJson(response, { owner: session.userId, plans: DayPlan.visible(row?.payload || {}, Date.now()) });
+      return;
+    }
+    if (method !== "POST") { sendJson(response, { error: "POST required." }, 405); return; }
+    if (request.headers.origin !== mcpOrigins(request).hostOrigin || request.headers["sec-fetch-site"] === "cross-site") {
+      sendJson(response, { error: "Same-origin request required." }, 403); return;
+    }
+    const input = await readJson(request, 4000);
+    if (!input || input.owner !== session.userId || !Number.isSafeInteger(input.revision)) {
+      sendJson(response, { error: "Refresh your workspace." }, 409); return;
+    }
+    const row = await store.getSnapshot(session.userId);
+    const outcome = DayPlan.change(row?.payload || {}, input);
+    if (outcome.payload) {
+      if (row.revision !== input.revision) { sendJson(response, { error: "Workspace changed. Review again." }, 409); return; }
+      const next = input.action === "revise" ? DayPlan.markDraftOnly(outcome.payload, row.payload, row.revision) : outcome.payload;
+      await store.upsertSnapshot(session.userId, next, row.revision);
+    }
+    sendJson(response, { owner: session.userId, plan: outcome.plan });
+    return;
+  }
+
   if (method === "GET" && url.pathname === "/api/user/snapshot") {
     enforceUserSession(session);
     const snapshot = await getUserSnapshotStore().getSnapshot(session.userId);
     sendJson(response, {
       ok: true,
       userId: session.userId,
-      payload: snapshot?.payload || {},
+      payload: Object.fromEntries(Object.entries(snapshot?.payload || {}).filter(([key]) => key !== DayPlan.KEY)),
       updatedAt: snapshot?.updatedAt || null,
       revision: snapshot?.revision || 0,
     });
@@ -748,7 +777,18 @@ async function handleApi(request, response, url) {
     if (!Object.hasOwn(body, "baseRevision")) {
       throw Object.assign(new Error("baseRevision is required. Refresh the app before syncing."), { statusCode: 428 });
     }
-    const saved = await getUserSnapshotStore().upsertSnapshot(session.userId, payload, body.baseRevision);
+    // Only the proposal API may replace proposal history. Older clients submit whole workspaces.
+    delete payload[DayPlan.KEY];
+    const store = getUserSnapshotStore();
+    const existing = await store.getSnapshot(session.userId);
+    const revision = existing?.revision || 0;
+    const base = DayPlan.canRebase(existing?.payload || {}, body.baseRevision, revision) ? revision : body.baseRevision;
+    if (Number.isSafeInteger(base) && base >= 0 && base !== revision) {
+      throw Object.assign(new Error("Your cloud data changed. Choose which version to keep."), {
+        code: "SNAPSHOT_CONFLICT", statusCode: 409, currentRevision: existing?.revision || 0 });
+    }
+    if (existing?.payload?.[DayPlan.KEY]) payload[DayPlan.KEY] = existing.payload[DayPlan.KEY];
+    const saved = await store.upsertSnapshot(session.userId, payload, base);
     // Files no task, note or history entry mentions any more are deleted a few days later.
     attachments.scheduleSweep(session.userId);
     sendJson(response, {

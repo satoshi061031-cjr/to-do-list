@@ -10,6 +10,7 @@ const {
 
 const MAX_SNAPSHOT_BYTES = 1024 * 1024;
 const ALLOWED_SNAPSHOT_KEYS = new Set([
+  require("./day-plan").KEY,
   "todo-app-v2",
   "task-templates-v1",
   "daily-space-workbench-v1",

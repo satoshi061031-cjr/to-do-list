@@ -7,6 +7,7 @@
  * Changes are written into the same account snapshot every device syncs, with
  * the quick-add compare-and-swap retry when another device syncs in between.
  */
+const DayPlan = require("./day-plan");
 const crypto = require("node:crypto");
 const TaskFields = require("../task-fields.js");
 const TallyCore = require("../tally-core.js");
@@ -144,6 +145,7 @@ function taskOut(task, categories) {
     priority: fields.priority, category: categories.find(item => item.id === task.categoryId)?.name || null,
     repeat: typeof task.repeat === "string" && task.repeat ? task.repeat : null, inbox: fields.inbox,
   };
+  if (fields.plannedDate) Object.assign(out, { planned_date: fields.plannedDate, planned_time: fields.plannedTime, estimate_minutes: fields.estimateMinutes });
   if (fields.notes.trim()) out.notes = clip(fields.notes.trim(), 500);
   if (task.completed && fields.completedAt) out.completed_at = new Date(fields.completedAt).toISOString();
   return out;
@@ -350,6 +352,17 @@ const TOOL_DEFINITIONS = [
     }, required: ["text", "date"], additionalProperties: false },
     annotations: ADDS,
   },
+  {
+    name: "propose_day_plan", title: "Plan today on the phone",
+    description: "For requests to arrange today, send a draft to the phone workbench. Only the owner confirms there. Omit task_ids to use today’s unscheduled open tasks or choose up to eight existing IDs. Check Dayfly timed tasks and reminders. Reuse request_id when retrying the same request.",
+    inputSchema: { type: "object", properties: {
+      request_id: { type: "string", pattern: "^[A-Za-z0-9_-]{1,80}$" },
+      task_ids: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 8, uniqueItems: true },
+      earliest: { type: "string", pattern: TIME_PATTERN }, latest: { type: "string", pattern: TIME_PATTERN },
+      duration_minutes: { type: "integer", minimum: 5, maximum: 480 }
+    }, required: ["request_id"], additionalProperties: false },
+    annotations: { ...ADDS, idempotentHint: true }
+  },
 ];
 
 function createMcp({ getSecret, getSnapshotStore, fetchRate = Expenses.defaultFetchRate, now = Date.now, log = console.error } = {}) {
@@ -418,7 +431,7 @@ function createMcp({ getSecret, getSnapshotStore, fetchRate = Expenses.defaultFe
       async write(change) {
         for (let attempt = 0; attempt < MAX_WRITE_ATTEMPTS; attempt += 1) {
           const { payload, revision } = await ctx.read();
-          const outcome = await change(payload);
+          const outcome = await change(payload, revision);
           if (!outcome.payload) return outcome.result;
           current = null;
           try {
@@ -465,6 +478,18 @@ function createMcp({ getSecret, getSnapshotStore, fetchRate = Expenses.defaultFe
   }
 
   const runners = {
+    async propose_day_plan(raw, ctx) {
+      const args = readArgs(raw, ["request_id", "task_ids", "earliest", "latest", "duration_minutes"]);
+      const input = { requestId: args.text("request_id", { required: true, max: 80 }), ids: raw.task_ids,
+        start: args.time("earliest"), end: args.time("latest"), duration: args.integer("duration_minutes", 5, 480) };
+      return ctx.write((payload, revision) => {
+        try {
+          const outcome = DayPlan.propose(payload, input, ctx.timeZone, now());
+          return { payload: outcome.payload && DayPlan.markDraftOnly(outcome.payload, payload, revision), result: { text: `Phone workbench proposal (${outcome.plan.status}): ` +
+            outcome.plan.items.map(item => `${item.start}–${item.end} ${item.title}`).join(", "), data: outcome.plan } };
+        } catch (error) { if (error.expose) throw new ToolError(error.message); throw error; }
+      });
+    },
     async list_tasks(raw, ctx) {
       const args = readArgs(raw, ["view", "include_completed", "limit"]);
       const view = args.choice("view", VIEWS) || "today";
@@ -659,9 +684,16 @@ function createMcp({ getSecret, getSnapshotStore, fetchRate = Expenses.defaultFe
             text: clip(item.text.trim(), 200), priority: ["high", "low"].includes(item.priority) ? item.priority : "medium",
             ...(task ? { task_id: task.id, completed: task.completed } : {}) };
         }),
-        ...todos.filter(task => validTime(task.dueTime) && TaskFields.validDate(task.dueDate) && task.dueDate >= from && task.dueDate <= to &&
-          !reminderIds.has(task.sourceReminderId) && !reminders.some(item => item.linkedTodoId === task.id))
-          .map(task => ({ type: "task", id: task.id, date: task.dueDate, start_time: task.dueTime, end_time: null, text: clip(task.text, 500), completed: task.completed })),
+        ...todos.flatMap(task => {
+          const fields = TaskFields.fields(task);
+          const timedPlan = fields.plannedDate && fields.plannedTime;
+          const day = timedPlan ? fields.plannedDate : task.dueDate, start = timedPlan ? fields.plannedTime : validTime(task.dueTime);
+          if (!start || !TaskFields.validDate(day) || day < from || day > to ||
+              (!fields.plannedDate && (reminderIds.has(task.sourceReminderId) || reminders.some(item => item.linkedTodoId === task.id)))) return [];
+          return [{ type: "task", id: task.id, date: day, start_time: start,
+            end_time: fields.plannedDate && fields.estimateMinutes ? clock(Math.min(1440, minutes(start) + fields.estimateMinutes)) : null,
+            text: clip(task.text, 500), completed: task.completed }];
+        }),
       ].sort((a, b) => a.date.localeCompare(b.date) || (a.start_time || "").localeCompare(b.start_time || "") || a.type.localeCompare(b.type));
       const shown = events.slice(0, MAX_EVENTS);
       const head = events.length ? `Calendar ${from} to ${to}: ${plural(events.length, "event")}${shown.length < events.length ? `, showing the first ${shown.length}` : ""}.` : `Calendar ${from} to ${to}: nothing scheduled.`;
@@ -710,7 +742,7 @@ function createMcp({ getSecret, getSnapshotStore, fetchRate = Expenses.defaultFe
   function instructions(ctx) {
     return `dayfly is the owner's personal workbench. These tools read and change their tasks, Tally expenses and calendar reminders. ` +
       `Dates are YYYY-MM-DD and times HH:MM (24-hour) in the owner's time zone, ${ctx.timeZone}; today is ${ctx.today}. ` +
-      `Use list_tasks to find a task's id. Changes reach the owner's devices when they next sync.`;
+      `For arranging today's work use propose_day_plan, then let the owner confirm on their phone. Use list_tasks to find a task's id. Changes reach the owner's devices when they next sync.`;
   }
 
   const success = (id, result) => ({ jsonrpc: "2.0", id, result });

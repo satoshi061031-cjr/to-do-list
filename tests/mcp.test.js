@@ -85,7 +85,7 @@ test("initialize negotiates the protocol version and describes the tools", async
   assert.deepEqual((await rpc("ping")).result, {});
 
   const { tools } = (await rpc("tools/list", {})).result;
-  assert.deepEqual(tools.map(tool => tool.name), ["list_tasks", "add_task", "complete_task", "update_task", "list_expenses", "add_expense", "list_events", "add_reminder"]);
+  assert.deepEqual(tools.map(tool => tool.name), ["list_tasks", "add_task", "complete_task", "update_task", "list_expenses", "add_expense", "list_events", "add_reminder", "propose_day_plan"]);
   for (const tool of tools) {
     assert.equal(tool.inputSchema.type, "object"); assert.equal(tool.inputSchema.additionalProperties, false);
     assert.ok(tool.description.length > 40 && tool.title, tool.name);
@@ -503,7 +503,7 @@ test("HTTP: key creation needs a same-origin session; the endpoint speaks MCP wi
   const versioned = { ...auth, "mcp-protocol-version": "2025-06-18" };
   const initialized = await rpc({ jsonrpc: "2.0", method: "notifications/initialized" }, versioned);
   assert.equal(initialized.status, 202); assert.equal(await initialized.text(), "");
-  assert.equal((await (await rpc({ jsonrpc: "2.0", id: 2, method: "tools/list" }, versioned)).json()).result.tools.length, 8);
+  assert.equal((await (await rpc({ jsonrpc: "2.0", id: 2, method: "tools/list" }, versioned)).json()).result.tools.length, 9);
   const added = await (await rpc({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "add_task", arguments: { text: "Buy stamps", category: "errands" } } }, versioned)).json();
   assert.match(added.result.content[0].text, /Added task “Buy stamps”/);
   const viaPath = await (await rpc({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "list_tasks", arguments: { view: "all" } } }, {}, `/api/mcp/k/${issued.token}`)).json();
@@ -553,4 +553,18 @@ test("HTTP: key creation needs a same-origin session; the endpoint speaks MCP wi
   assert.equal((await viaLink(last.pathEndpoint, ping)).status, 401);
   assert.equal((await viaLink(base + "/api/mcp/k/" + legacy.token, ping)).status, 200);
 
+});
+
+test("Codex proposes time blocks without changing tasks and retries return the same receipt", async () => {
+  const { call, revision, stored } = fixture();
+  const input = { request_id: "plan-today", earliest: "09:30", duration_minutes: 45 };
+  const first = await call("propose_day_plan", input);
+  assert.equal(first.isError, undefined, first.content[0].text);
+  assert.equal(first.structuredContent.items[0].id, "today-2");
+  assert.equal(first.structuredContent.items[0].start, "10:30");
+  assert.equal(stored("todo-app-v2").todos[1].plannedDate, undefined);
+  const rev = revision();
+  assert.deepEqual((await call("propose_day_plan", input)).structuredContent, first.structuredContent);
+  assert.equal(revision(), rev);
+  assert.equal((await call("propose_day_plan", { ...input, duration_minutes: 30 })).isError, true);
 });

@@ -195,3 +195,27 @@ body.todo-mobile .phone-daily-details [hidden] { display:none !important; }
 body.todo-mobile .phone-daily-brand #m-add-task { display:grid; place-content:center; background:none; border:0; box-shadow:none; color:var(--primary); padding:0; min-width:var(--touch-target); width:44px; height:44px; }
 .phone-daily-brand #m-add-task span:first-child { font-size:28px; }
 .phone-daily-brand #m-add-task span + span { display:none; }
+
+.phone-day-plan {
+  margin-block: var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--quiet-line);
+  border-radius: var(--radius-md);
+  background: var(--panel-fill);
+  color: var(--text);
+}
+.phone-day-plan summary { min-height: var(--touch-target); cursor: pointer; }
+.phone-day-plan summary strong { color: var(--primary); }
+.phone-day-plan summary span { display: block; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.phone-day-plan ol { list-style: none; padding: 0; }
+.phone-day-plan li { display: flex; gap: var(--space-sm); overflow-wrap: anywhere; padding-block: var(--space-xs); }
+.phone-day-plan time { flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.phone-day-plan form { display: grid; gap: var(--space-sm); }
+.phone-day-plan :is(button, input, select) { min-height: var(--touch-target); min-width: 0; max-width: 100%; font: inherit; }
+body.todo-mobile .phone-day-plan button { align-items: center; padding-inline: var(--space-md); border-radius: var(--radius-pill); background: var(--surface); color: var(--text); border: 1px solid var(--quiet-line); }
+body.todo-mobile .phone-day-plan > div > button { width: 100%; margin-top: var(--space-sm); background: var(--primary); color: var(--on-primary); }
+.day-plan-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-sm); }
+.phone-day-plan [hidden], .phone-day-plan[hidden] { display: none; }
+.phone-day-plan :is(input, select) { box-sizing: border-box; padding: var(--space-sm); border: 1px solid var(--quiet-line); border-radius: var(--radius-sm); background: var(--panel-fill); color: var(--text); }
+.phone-day-plan > div > p { color: var(--text-muted); font-size: var(--type-meta-size); }
+.phone-day-plan [role="status"]:empty { display: none; }

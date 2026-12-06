@@ -1379,6 +1379,19 @@
     notifySnapshotApplied(payload, collectUserSnapshotPayload(), beforeOwner !== userId);
   }
 
+  window.DailySpaceDayPlanSync = {
+    async prepare(owner) {
+      await userSnapshotTick(true);
+      if (!owner || currentUserId() !== owner || readWorkspaceOwner() !== owner || userSnapshotStatus !== "ok" ||
+          userSnapshotInFlight || userSnapshotWriteInFlight || snapshotStorageFault || readSnapshotRecovery() ||
+          userSnapshotSignature(collectUserSnapshotPayload()) !== userSnapshotBaseline) {
+        throw new Error(t("Finish syncing your phone edits, then retry.", "请先同步手机上的更改，再重试。"));
+      }
+      return userSnapshotRevision;
+    },
+    refresh: () => userSnapshotTick(true),
+  };
+
   const LEDGER_KEY = "tally-book-v1";
   const staleLedger = () => new Error(t("Data changed. Open a fresh preview.", "数据已变化，请重新预览。"));
 
@@ -1471,7 +1484,7 @@
   function snapshotEditorActive() {
     const focused = document.activeElement;
     return Boolean(document.querySelector('[data-dialog-root]:not([hidden]), .todo-item.is-editing') ||
-      (focused?.matches?.('input, textarea, [contenteditable="true"]') && String(focused.value || focused.textContent || '').trim()));
+      (focused?.matches?.('input, textarea, [contenteditable="true"]') && !focused.closest?.('.phone-day-plan') && String(focused.value || focused.textContent || '').trim()));
   }
 
   function notifySnapshotApplied(before, after, materialized = false) {
