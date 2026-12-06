@@ -1,4 +1,4 @@
-const CACHE_NAME = 'todo-v349-a3-brand';
+const CACHE_NAME = 'todo-v350-3b-brand';
 const SCOPE_PATH = new URL(self.registration.scope).pathname.replace(/\/$/, '');
 const withScope = (path) => `${SCOPE_PATH}${path}`;
 const urlsToCache = [

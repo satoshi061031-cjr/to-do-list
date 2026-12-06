@@ -302,7 +302,7 @@ test('personal workbench settings and existing daily workflows', { timeout: 90_0
     return page;
   }
 
-  await t.test('guest rail shows the A3 home link in both desktop themes', async () => {
+  await t.test('guest rail shows the branded home link in both desktop themes', async () => {
     const page = await desktopOverviewPage();
     const home = page.locator('.bento-rail-brand');
     const mark = home.locator('[data-rail-brand-letter]');
@@ -315,7 +315,7 @@ test('personal workbench settings and existing daily workflows', { timeout: 90_0
     for (const theme of ['light', 'dark']) {
       if (await page.locator('html').getAttribute('data-theme') !== theme) await page.locator('#theme-toggle').click();
       await page.waitForFunction(theme => document.documentElement.dataset.theme === theme, theme);
-      await capture(page, 'a3-workbench-' + theme + '.png');
+      await capture(page, 'brand-workbench-' + theme + '.png');
     }
   });
 
