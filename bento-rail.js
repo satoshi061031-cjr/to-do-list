@@ -302,11 +302,13 @@
   }
 
   function buildNavHtml() {
+    const mobile = isNarrow();
     const links = navLinks()
       .map((item) => {
         const href = item.id === "todo" ? todoHref() : item.href;
+        const separator = !mobile && item.id === "tools" ? '<span class="bento-rail-divider" aria-hidden="true"></span>' : "";
         return (
-          `<a href="${href}" class="bento-rail-link" data-rail-page="${item.id}" title="${item.title}">` +
+          separator + `<a href="${href}" class="bento-rail-link" data-rail-page="${item.id}" ${mobile ? "title" : "aria-label"}="${item.title}">` +
           item.icon +
           `<span class="bento-rail-sr">${item.title}</span></a>`
         );
@@ -314,7 +316,7 @@
       .join("");
     const title = menuTitle();
     const menuBtn = isNarrow() ? `<a href="tools.html" class="bento-rail-link" id="bento-menu-toggle" data-rail-page="tools" title="More">${ICON.more}<span class="bento-rail-sr">More</span></a>` :
-      `<button type="button" class="bento-rail-link" id="bento-menu-toggle" aria-controls="sidebar" aria-expanded="false" title="${title}">` +
+      `<button type="button" class="bento-rail-link" id="bento-menu-toggle" aria-controls="sidebar" aria-expanded="false" aria-label="${title}">` +
       ICON.menu +
       `<span class="bento-rail-sr">${title}</span></button>`;
     return `<span class="bento-rail-lens" aria-hidden="true"></span>` + links + menuBtn;
@@ -657,8 +659,37 @@
       });
     }
 
+    const nav = rail.querySelector(".bento-rail-nav");
+    function positionTip(link) {
+      const box = link.getBoundingClientRect();
+      const y = box.top + box.height / 2;
+      const bounds = nav.getBoundingClientRect();
+      link.style.setProperty("--rail-tip-y", `${y}px`);
+      link.toggleAttribute("data-tip-outside", y < bounds.top || y > bounds.bottom);
+    }
+    const refreshTips = () => {
+      if (isNarrow()) return;
+      nav.querySelectorAll(".bento-rail-link:is(:hover, :focus-visible)").forEach(positionTip);
+    };
+    const resumeTip = (event) => {
+      if (isNarrow()) return;
+      const link = event.target.closest(".bento-rail-link");
+      if (!link || link.contains(event.relatedTarget)) return;
+      positionTip(link);
+      delete link.dataset.tipDismissed;
+      link.parentElement.toggleAttribute("data-keyboard-tip", event.type === "focusin" && link.matches(":focus-visible"));
+    };
+    rail.addEventListener("pointerover", resumeTip);
+    rail.addEventListener("focusin", resumeTip);
+    nav.addEventListener("scroll", refreshTips, { passive: true });
+    window.addEventListener("resize", refreshTips);
     document.addEventListener("keydown", (event) => {
       if (event.key !== "Escape") return;
+      if (!isNarrow()) {
+        for (const link of rail.querySelectorAll(".bento-rail-link:is(:hover, :focus-visible)")) {
+          link.dataset.tipDismissed = "";
+        }
+      }
       const sidebar = document.getElementById("sidebar");
       if (sidebar && sidebar.classList.contains("is-open")) setSidebarOpen(false);
     });
