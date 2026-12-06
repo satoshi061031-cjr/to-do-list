@@ -74,12 +74,19 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
     const surfaceY = Math.round(progress.y + progress.height / 2);
     assert.ok(await page.locator('.phone-daily-progress').evaluate((el, y) =>
       el.contains(document.elementFromPoint(255, y)), surfaceY));
-    // Loading the real page must not wait for a long outgoing animation.
-    await page.evaluate(() => document.documentElement.style.setProperty('--motion-base', '12s'));
+    // The destination may only load after the last compositor transition, even on a fast local server.
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty('--motion-base', '420ms');
+      document.querySelector('main').addEventListener('transitionend', e => {
+        if (e.target === document.querySelector('main') && e.propertyName === 'translate')
+          sessionStorage.setItem('finished-content-slide', String(e.elapsedTime));
+      });
+    });
     await touch('touchStart', 255, surfaceY);
     await touch('touchMove', 75, surfaceY);
     await touch('touchEnd');
     await page.waitForURL('**/calendar.html', {timeout: 6000});
+    assert.ok(Number(await page.evaluate(() => sessionStorage.getItem('finished-content-slide'))) >= 0.4);
     await page.locator('[data-rail-page="calendar"][data-dock-active]').waitFor();
 
     await page.locator('#calendar-title').scrollIntoViewIfNeeded();
@@ -191,6 +198,10 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
       const fab = index === 2 ? await add.boundingBox() : null;
       await client.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[{x,y}]});
       await client.send('Input.dispatchTouchEvent', {type:'touchMove', touchPoints:[{x:x - 160 * delta,y}]});
+      if (!routes[target]) {
+        await page.waitForFunction(delta => parseFloat(document.querySelector('main').style.translate) === -24 * delta, delta);
+        assert.equal(await page.locator('.phone-swipe-preview').count(), 0);
+      }
       if (routes[target]) {
         await page.locator('html[data-page-swiping=drag]').waitFor();
         assert.deepEqual(await dock.boundingBox(), initial);
@@ -209,6 +220,7 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
         await page.locator('.phone-swipe-window').waitFor({state:'detached'});
         assert.equal(await page.locator('html[data-swipe-arrival]').count(), 1);
       } else {
+        await page.waitForFunction(() => !document.documentElement.hasAttribute('data-page-swiping'));
         assert.equal(new URL(page.url()).pathname, '/' + routes[index]);
         assert.equal(await page.locator('.phone-swipe-window').count(), 0);
       }
@@ -230,6 +242,44 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
     await swipe(3, -1);
     await swipe(2, -1);
     await swipe(1, -1);
+  });
+
+  await t.test('tool links accept horizontal drags, suppress compatibility clicks, track the lens and retain taps', async () => {
+    const page = await pageFor(); await page.goto(base + '/tools.html');
+    const card = page.locator('a.toolbox-card[data-tool=notes]');
+    await card.scrollIntoViewIfNeeded();
+    const box = await card.boundingBox(), x = Math.round(box.x + 70), y = Math.round(box.y + box.height / 2);
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type, at) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: at == null ? [] : [{ x: at, y }] });
+    const lens = () => page.locator('.bento-rail-lens').evaluate(el => el.getBoundingClientRect().x);
+    await page.locator('.dock-ready').waitFor();
+    const source = await lens();
+    // Last page: outward drag damps at 24px and returns without a destination pane.
+    await touch('touchStart', 265); await touch('touchMove', 85);
+    await page.waitForFunction(() => document.querySelector('main').style.translate === '-24px');
+    assert.equal(await page.locator('.phone-swipe-preview').count(), 0);
+    await touch('touchEnd'); await page.waitForFunction(() => !document.documentElement.hasAttribute('data-page-swiping'));
+    assert.ok(page.url().endsWith('/tools.html'));
+    await touch('touchStart', x); await touch('touchMove', x + 75);
+    await page.waitForFunction(() => document.querySelector('main').style.translate === '75px');
+    const step = await page.locator('[data-rail-page=tools]').evaluate(el => el.getBoundingClientRect().x - document.querySelector('[data-rail-page=tally]').getBoundingClientRect().x);
+    assert.ok(Math.abs((source - await lens()) - 75 / 390 * step) < 2);
+    await touch('touchMove', x + 27); await touch('touchEnd');
+    assert.equal(await card.evaluate(el => el.dispatchEvent(new MouseEvent('click', { bubbles:true, cancelable:true, detail:1 }))), false);
+    await page.waitForFunction(() => !document.documentElement.hasAttribute('data-page-swiping'));
+    assert.ok(Math.abs(await lens() - source) < 1);
+    await page.evaluate(() => {
+      sessionStorage.setItem('daily-space-dock-transition-v1', JSON.stringify({ from:0, to:'/tally.html', at:Date.now() }));
+      document.addEventListener('transitionend', event => {
+        if (event.propertyName === 'translate') event.stopImmediatePropagation();
+      }, true);
+      window.addEventListener('pagehide', () => sessionStorage.setItem('dock-stale-on-exit', String(sessionStorage.getItem('daily-space-dock-transition-v1'))), { once:true });
+    });
+    await touch('touchStart', x); await touch('touchMove', x + 165);
+    assert.equal(await page.locator('.phone-swipe-record').count(), 3);
+    await touch('touchEnd'); await page.waitForURL('**/tally.html');
+    assert.equal(await page.evaluate(() => sessionStorage.getItem('dock-stale-on-exit')), 'null');
+    await page.goto(base + '/tools.html'); await card.tap(); await page.waitForURL('**/notes.html');
   });
 
   await t.test('phone swipe drops private previews on account changes and rejects a foreign handoff', async () => {

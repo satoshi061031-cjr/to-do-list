@@ -423,6 +423,35 @@
       nav.style.setProperty("--dock-active-visible", "1");
       highlight(control);
     }
+    // Content paging owns the lens only between lock and release. Geometry is
+    // measured once so finger tracking performs no layout reads on move.
+    let pageTracking = false;
+    nav.startPageSwipe = targetIndex => {
+      if (gesture || pageTracking || !isNarrow() || motion.matches) return null;
+      const source = selected(), target = controls()[targetIndex];
+      if (!source || !target) return null;
+      if (!nav.classList.contains("dock-ready")) sync();
+      const from = geometry(source), to = geometry(target);
+      pageTracking = true;
+      return {
+        move(progress) {
+          if (!pageTracking) return;
+          const width = from.width + (to.width - from.width) * progress;
+          center = from.center + (to.center - from.center) * progress;
+          nav.style.setProperty("--dock-active-width", width + "px");
+          nav.style.setProperty("--dock-active-x", (center - width / 2) + "px");
+          highlight(progress < 0.5 ? source : target);
+        },
+        release(commit) {
+          // Hold the destination against observers until pagehide restores the old page for Back.
+          pageTracking = commit;
+          if (commit) {
+            // The lens already arrived. The destination initializes at its own tab.
+            try { sessionStorage.removeItem(transitionKey); } catch (_) {}
+          } else place(selected());
+        }
+      };
+    };
     function fraction() {
       const items = controls();
       const first = geometry(items[0]).center;
@@ -438,7 +467,7 @@
       } catch (_) { return null; }
     }
     function sync() {
-      if (gesture?.dragging) return;
+      if (pageTracking || gesture?.dragging) return;
       if (!isNarrow()) {
         nav.classList.remove("dock-ready");
         nav.style.setProperty("--dock-active-visible", "0");
@@ -461,7 +490,7 @@
         nav.getBoundingClientRect();
         requestAnimationFrame(() => {
           nav.classList.remove("dock-instant");
-          if (!gesture?.dragging) place(selected());
+          if (!pageTracking && !gesture?.dragging) place(selected());
         });
       } else place(target);
     }
@@ -491,6 +520,7 @@
     }
 
     function begin(id, x, y, input) {
+      if (pageTracking) return;
       suppressClick = false;
       gesture = { id, x, y, input, dragging: false, target: null };
     }

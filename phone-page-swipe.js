@@ -34,7 +34,7 @@
     }
   } catch { /* Navigation still works without session storage. */ }
 
-  const reserved = 'a,button,form,label,input,textarea,select,details,[contenteditable]:not([contenteditable="false"]),[draggable="true"],[role="button"],[role="slider"],[role="tab"],[role="tablist"],[role="switch"],[role="checkbox"],[role="menuitem"],.todo-item,.bento-rail,#week-grid,.phone-calendar-month,.task-planning-tabs,.calendar-list-item,.cal-event,.tally-record,.tally-period-switcher,.tally-view-switch,.tally-layout-switch,.tally-month-grid';
+  const reserved = 'form,label,input,textarea,select,details[open],[contenteditable]:not([contenteditable="false"]),[draggable="true"],[role="slider"],[role="tab"],[role="tablist"],[role="switch"],[role="checkbox"],[role="menuitem"],.todo-item,.bento-rail,#week-grid,.phone-calendar-month,.task-planning-tabs,.calendar-list-item,.cal-event,.tally-record,.tally-period-switcher,.tally-view-switch,.tally-layout-switch,.tally-month-grid';
   const editing = 'input:not([type="button"]):not([type="checkbox"]), textarea, select';
   function blocked() {
     const focus = document.activeElement;
@@ -61,6 +61,8 @@
     pane.className = 'phone-swipe-preview';
     const showCalendar = route === 'calendar.html';
     if (route === 'todo-m.html') pane.classList.add('phone-swipe-home');
+    pane.dataset.previewPage = route.split('.')[0];
+    if (initialX) pane.dataset.leadingEdge = initialX > 0 ? 'left' : 'right';
     pane.style.translate = initialX + 'px';
     pane.inert = true;
     pane.setAttribute('aria-hidden', 'true');
@@ -74,12 +76,17 @@
     }
     if (route === 'tally.html') {
       line('h1', t('Tally', '记账'));
-      line('p', t('Transactions', '交易记录'));
+      line('div', '').className = 'phone-swipe-period';
+      line('div', '').className = 'phone-swipe-ledger-switch';
+      line('div', '').className = 'phone-swipe-ledger-total';
+      line('h2', t('Transactions', '交易记录'));
+      for (let i = 0; i < 3; i++) line('div', '').className = 'phone-swipe-record';
     } else if (route === 'tools.html') {
       line('h1', t('Toolbox', '工具箱'));
       line('h2', t('Tools', '工具'));
-      line('p', t('Notes', '笔记'));
-      line('p', t('Weekly review', '每周复盘'));
+      for (const label of [t('Notes', '笔记'), t('Weekly review', '每周复盘'), t('Focus', '专注'), t('Task templates', '任务模板')]) {
+        line('div', label).className = 'phone-swipe-tool';
+      }
     } else {
       const stats = window.DailySpaceLoop.getTodayStats();
       if (showCalendar) line('h1', t('Calendar', '日历'));
@@ -108,7 +115,7 @@
         }
         line('h2', t('Today', '今天'));
         line('p', t('Tasks', '待办') + ' · ' + stats.dueTodayTotal);
-        for (const reminder of stats.remindersToday.slice(0, 3)) line('p', [reminder.startTime, reminder.text].filter(Boolean).join('  '));
+        for (let i = 0; i < 2; i++) line('div', '').className = 'phone-swipe-record';
       } else {
         const total = line('div', '');
         total.className = 'phone-swipe-total';
@@ -155,7 +162,10 @@
   let gesture = null;
   function reset() {
     if (gesture) {
+      if (gesture.locked) suppressUntil = performance.now() + 650;
       clearTimeout(gesture.timer);
+      if (gesture.onEnd) main.removeEventListener('transitionend', gesture.onEnd);
+      gesture.lens?.release(false);
       cancelAnimationFrame(gesture.frame);
     }
     gesture?.pane?.parentElement?.remove();
@@ -165,19 +175,34 @@
   }
   function position(dx) {
     main.style.translate = dx + 'px';
-    if (gesture.pane) gesture.pane.style.translate = (dx - gesture.direction * gesture.width) + 'px';
+    if (gesture.pane) {
+      gesture.pane.style.translate = (dx - gesture.direction * gesture.width) + 'px';
+      gesture.lens?.move(Math.min(1, Math.abs(dx) / gesture.width));
+    }
   }
+  let suppressTouchClick = false, suppressUntil = 0;
+  document.addEventListener('click', event => {
+    if (!suppressTouchClick || event.detail === 0 || performance.now() > suppressUntil) return;
+    suppressTouchClick = false;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, true);
+  document.addEventListener('pointerdown', event => {
+    if (event.pointerType !== 'touch') suppressTouchClick = false;
+  }, true);
   document.addEventListener('touchstart', event => {
     if (!main) return;
     clearCover();
     if (event.touches.length !== 1) return reset();
-    if (gesture?.settling) return;
+    suppressTouchClick = false;
+    const target = event.target instanceof Element ? event.target : event.target?.parentElement;
+    if (gesture?.settling && !target?.closest('.bento-rail')) return;
     reset();
     if (blocked() || !availableSurface(event.target)) return;
     const touch = event.touches[0];
-    if (touch.clientX < 28 || touch.clientX > innerWidth - 28) return;
+    if (touch.clientX <= 28 || touch.clientX >= innerWidth - 28) return;
     gesture = { x: touch.clientX, y: touch.clientY, lastX: touch.clientX, lastAt: event.timeStamp, speed: 0, width: innerWidth, frame: 0, owner: view.owner() };
-  }, { passive: true });
+  }, { passive: true, capture: true });
   document.addEventListener('touchmove', event => {
     if (!gesture || gesture.settling) return;
     if (event.touches.length !== 1 || !event.cancelable || gesture.owner !== view.owner() || !prefs.ready()) return reset();
@@ -187,12 +212,17 @@
       if (Math.max(Math.abs(dx), Math.abs(dy)) < 12) return;
       gesture.direction = Math.sign(dx);
       gesture.target = routes[index - gesture.direction];
-      if (!gesture.target || Math.abs(dx) < Math.abs(dy) * 2 || blocked()) return reset();
+      if (Math.abs(dx) < 12 || Math.abs(dx) < Math.abs(dy) * 2 || blocked()) return reset();
       if (!reduced.matches) {
-        try { gesture.pane = previewPane(gesture.target, -gesture.direction * gesture.width); } catch { return reset(); }
+        if (gesture.target) {
+          try { gesture.pane = previewPane(gesture.target, -gesture.direction * gesture.width); } catch { return reset(); }
+          gesture.lens = document.querySelector('.bento-rail-nav')?.startPageSwipe?.(index - gesture.direction);
+        }
         root.dataset.pageSwiping = 'drag';
       }
       gesture.locked = true;
+      suppressTouchClick = true;
+      suppressUntil = Infinity;
     }
     const { direction } = gesture;
     const x = event.touches[0].clientX;
@@ -202,8 +232,9 @@
       gesture.lastAt = event.timeStamp;
     }
     event.preventDefault();
-    if (gesture.pane) {
-      gesture.dx = direction * Math.max(0, Math.min(gesture.width, direction * dx));
+    if (!reduced.matches) {
+      const travel = Math.max(0, direction * dx);
+      gesture.dx = direction * (gesture.target ? Math.min(gesture.width, travel) : Math.min(24, travel * 0.16));
       if (!gesture.frame) gesture.frame = requestAnimationFrame(() => {
         gesture.frame = 0;
         position(gesture.dx);
@@ -212,38 +243,46 @@
   }, { passive: false });
 
   document.addEventListener('touchend', event => {
+    if (suppressTouchClick) suppressUntil = performance.now() + 650;
     if (!gesture || gesture.settling) return;
     if (!gesture.locked || event.touches.length || blocked()) return reset();
     if (event.cancelable) event.preventDefault();
     const { direction, target } = gesture;
     const distance = direction * (event.changedTouches[0].clientX - gesture.x);
     const flick = distance >= 42 && gesture.speed >= 0.5 && event.timeStamp - gesture.lastAt < 100;
-    const commit = distance >= gesture.width / 3 || flick;
+    const commit = Boolean(target) && (distance >= gesture.width / 3 || flick);
     if (gesture.frame) {
       cancelAnimationFrame(gesture.frame);
       position(gesture.dx);
     }
     gesture.settling = true;
+    const ending = gesture;
     function finish() {
-      if (!commit || blocked() || view.owner() !== gesture.owner) return reset();
+      if (gesture !== ending || ending.finished) return;
+      ending.finished = true;
+      clearTimeout(ending.timer);
+      if (ending.onEnd) main.removeEventListener('transitionend', ending.onEnd);
+      if (!commit || blocked() || view.owner() !== ending.owner) return reset();
+      ending.lens?.release(true);
       try {
-        sessionStorage.setItem(key, JSON.stringify({ source, target, owner: gesture.owner, at: Date.now() }));
+        sessionStorage.setItem(key, JSON.stringify({ source, target, owner: ending.owner, at: Date.now() }));
       } catch { /* Continue to the normal route. */ }
       location.assign(target);
     }
-    if (reduced.matches) return finish();
+    const destination = commit ? direction * ending.width : 0;
+    if (reduced.matches || ending.dx === destination) return finish();
+    // Commit the last drag sample even if the flick ended before the first paint.
+    main.getBoundingClientRect();
     root.dataset.pageSwiping = 'settle';
-    position(commit ? direction * gesture.width : 0);
-    // Let the browser load the real page while the outgoing panes settle.
-    // A cancelled drag has no destination and must finish its own transition.
-    if (commit) {
-      gesture.frame = requestAnimationFrame(finish);
-      return;
-    }
-    const duration = getComputedStyle(main).transitionDuration;
-    gesture.timer = setTimeout(finish, parseFloat(duration) * (duration.endsWith('ms') ? 1 : 1000) || 0);
+    ending.onEnd = event => { if (event.target === main && event.propertyName === 'translate') finish(); };
+    main.addEventListener('transitionend', ending.onEnd);
+    position(destination);
+    const duration = getComputedStyle(main).transitionDuration.split(',')[0].trim();
+    const ms = parseFloat(duration) * (duration.endsWith('ms') ? 1 : 1000);
+    if (!ms) return finish();
+    ending.timer = setTimeout(finish, ms + 50);
   }, { passive: false });
-  document.addEventListener('touchcancel', reset, { passive: true });
+  document.addEventListener('touchcancel', () => { suppressUntil = performance.now() + 650; reset(); }, { passive: true });
   for (const media of [phone, reduced]) media.addEventListener('change', () => { clearCover(); reset(); });
   window.addEventListener('resize', () => {
     if (gesture && innerWidth !== gesture.width) reset();

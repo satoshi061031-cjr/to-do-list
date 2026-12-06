@@ -296,12 +296,29 @@
     z-index: 39;
     overflow: hidden;
     pointer-events: none;
-    background: var(--surface);
+    background: var(--bg);
     color: var(--text);
-    padding: calc(env(safe-area-inset-top) + var(--space-lg)) var(--space-md);
+    padding: max(env(safe-area-inset-top, 0px), var(--space-md)) var(--space-md);
     font-family: var(--font-ui);
   }
   .phone-swipe-preview h1 { margin: 0; font-size: var(--type-display-size); }
+  .phone-swipe-preview[data-leading-edge="left"] { box-shadow: inset 1px 0 var(--quiet-line); }
+  .phone-swipe-preview[data-leading-edge="right"] { box-shadow: inset -1px 0 var(--quiet-line); }
+  .phone-swipe-preview h1 { line-height: var(--type-display-lh); letter-spacing: var(--heading-tracking); }
+  .phone-swipe-preview h2 { margin-block: var(--space-lg) var(--space-sm); font-size: var(--type-title-size); }
+  .phone-swipe-tool { display: flex; gap: var(--space-md); align-items: center; margin-block: var(--space-sm); padding: var(--space-md); border: 1px solid var(--quiet-line); border-radius: var(--radius-md); background: var(--panel-fill); }
+  .phone-swipe-tool::before, .phone-swipe-period, .phone-swipe-ledger-switch, .phone-swipe-ledger-total, .phone-swipe-record::before { content: ""; display: block; border-radius: var(--radius-pill); background: var(--surface); }
+  .phone-swipe-tool::before { width: var(--space-lg); height: var(--space-lg); }
+  .phone-swipe-tool::after { content: "›"; margin-inline-start: auto; color: var(--text-muted); }
+  .phone-swipe-period, .phone-swipe-ledger-switch { height: var(--touch-target); width: 56%; border: 1px solid var(--quiet-line); }
+  .phone-swipe-period { margin-block: calc(var(--touch-target) + var(--space-md)) var(--space-sm); }
+  .phone-swipe-ledger-switch { width: 68%; }
+  .phone-swipe-preview[data-preview-page="tally"] h2 { margin-top: var(--touch-target); }
+  .phone-swipe-ledger-total { height: var(--type-title-size); width: 36%; margin-block: var(--space-lg); }
+  .phone-swipe-record { display: grid; align-items: center; min-height: var(--touch-target); border-bottom: 1px solid var(--quiet-line); }
+  .phone-swipe-record::before { height: var(--space-sm); width: 52%; }
+  :root[data-page-swiping="drag"] body.has-mobile-dock.has-bento-rail .bento-rail-lens { transition: none; }
+  :root[data-page-swiping="settle"] body.has-mobile-dock.has-bento-rail .bento-rail-lens { transition: transform var(--motion-base) var(--ease-continuity), width var(--motion-base) var(--ease-continuity); }
   .phone-swipe-home {
     background: var(--bg);
     text-align: start;

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'todo-v355-phone-day-plan';
+const CACHE_NAME = 'todo-v356-phone-swipe-settle';
 const SCOPE_PATH = new URL(self.registration.scope).pathname.replace(/\/$/, '');
 const withScope = (path) => `${SCOPE_PATH}${path}`;
 const urlsToCache = [
