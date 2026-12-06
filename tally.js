@@ -130,7 +130,7 @@
   }
 
   function weekStart(date) {
-    return addDays(date, -date.getDay());
+    return new Date(date.getFullYear(), date.getMonth(), date.getDate() - date.getDay());
   }
 
   function monthKey(year, month) {

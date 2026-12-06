@@ -81,6 +81,22 @@ test('headline totals use the same currency display as records in English and Ch
   }
 });
 
+test('weekly spending includes the opening Sunday and closing Saturday only within the local week', async t => {
+  const base = await startServer(t), browser = await launch(t);
+  const book = { baseCurrency: 'CNY', records: [
+    { id: 'previous-saturday', date: '2026-12-05', amount: 100, currency: 'CNY' },
+    { id: 'opening-sunday', date: '2026-12-06', amount: 35.59, currency: 'CNY' },
+    { id: 'closing-saturday', date: '2026-12-12', amount: 10, currency: 'CNY' },
+    { id: 'next-sunday', date: '2026-12-13', amount: 200, currency: 'CNY' },
+  ] };
+  const { page } = await guestPage(browser, t, { timezoneId: 'Asia/Kuala_Lumpur' }, book);
+  await page.clock.setFixedTime(new Date('2026-12-06T00:45:00+08:00'));
+  await page.goto(base + '/tally.html');
+  await page.locator('.tally-record-amount').first().waitFor();
+  assert.equal(await page.locator('#tally-today-total').textContent(), 'CN¥35.59');
+  assert.equal(await page.locator('#tally-week-total').textContent(), 'CN¥45.59');
+});
+
 test('watch pairing opens in ledger settings on desktop and mobile and clears the code on disconnect', async t => {
   const base = await startServer(t), browser = await launch(t);
   for (const width of [1280, 390]) {
