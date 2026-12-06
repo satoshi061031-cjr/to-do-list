@@ -45,6 +45,7 @@
   </head>
   <body class="tally-page">
     <script>/* Apply the page-shell classes bento-rail.js will add, before first paint, so nothing jumps. */(function(b){b.classList.add("has-bento-rail");b.classList.toggle("has-mobile-dock",b.classList.contains("todo-mobile")||matchMedia("(max-width: 819px)").matches)})(document.body)</script>
+    <script src="phone-page-swipe.js"></script>
     <button type="button" class="sidebar-trigger" id="sidebar-trigger" aria-controls="sidebar" aria-expanded="false">
       Menu
     </button>
@@ -227,7 +228,6 @@
 
           </details>
 
-          <button type="button" class="tally-add-fab" id="tally-add-open" aria-label="Add expense"><span aria-hidden="true">+</span> <span>Add expense</span></button>
 
           <div data-dialog-root class="tally-sheet" id="tally-add-sheet" hidden>
             <button type="button" class="tally-sheet-backdrop" id="tally-add-backdrop" aria-label="Close add expense"></button>
@@ -300,6 +300,7 @@
       </main>
     </div>
 
+    <button type="button" class="tally-add-fab" id="tally-add-open" aria-label="Add expense"><span aria-hidden="true">+</span> <span>Add expense</span></button>
     <button type="button" class="theme-toggle" id="theme-toggle" aria-pressed="false">
       <span class="theme-toggle-icon" aria-hidden="true">D</span>
       <span class="theme-toggle-label">Dark</span>

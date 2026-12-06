@@ -277,3 +277,59 @@
     pointer-events: none;
   }
 }
+
+@media (max-width: 819px) {
+  :root[data-swipe-arrival] .main-area { animation: none; }
+  :root[data-page-swiping] .layout { overflow-x: clip; }
+  .phone-swipe-window { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 39; }
+  :root[data-page-swiping] .main-area,
+  .phone-swipe-preview {
+    translate: 0;
+    will-change: translate;
+  }
+  :root[data-page-swiping="settle"] :is(.main-area, .phone-swipe-preview) {
+    transition: translate var(--motion-base) var(--ease-continuity);
+  }
+  .phone-swipe-preview {
+    position: absolute;
+    inset: 0;
+    z-index: 39;
+    overflow: hidden;
+    pointer-events: none;
+    background: var(--surface);
+    color: var(--text);
+    padding: calc(env(safe-area-inset-top) + var(--space-lg)) var(--space-md);
+    font-family: var(--font-ui);
+  }
+  .phone-swipe-preview h1 { margin: 0; font-size: var(--type-display-size); }
+  .phone-swipe-home {
+    background: var(--bg);
+    text-align: start;
+    padding: calc(env(safe-area-inset-top, 0px) + var(--space-md) + 12px) calc(max(0px, (100% - 28rem) / 2) + var(--space-md) + clamp(8px, 3vw, 18px));
+  }
+  .phone-swipe-home .phone-daily-brand { min-height: var(--touch-target); }
+  .phone-swipe-home time { display: block; padding-top: 12px; }
+  .phone-swipe-total { display: flex; align-items: center; gap: var(--space-sm); line-height: 1.4; margin: 16px 0 6px; font-weight: 650; font-size: 28px; }
+  .phone-swipe-home .phone-swipe-total strong { display: block; font-size: clamp(48px, 16vw, 72px); line-height: 1.05; font-variant-numeric: tabular-nums; }
+  .phone-swipe-reveal { animation: swipe-reveal-workbench var(--motion-instant) ease-out both; }
+  @keyframes swipe-reveal-workbench { to { opacity: 0; } }
+  @media (max-width: 360px) {
+    .phone-swipe-total { font-size: var(--type-title-size); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .phone-swipe-reveal { display: none; }
+  }
+  .phone-swipe-preview p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .phone-swipe-preview time { color: var(--text-muted); }
+  .phone-swipe-week {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    margin-block: var(--space-lg);
+    padding-block: var(--space-md);
+    border-block: 1px solid var(--border);
+    text-align: center;
+    color: var(--text-muted);
+  }
+  .phone-swipe-week b { display: block; margin-top: var(--space-sm); color: var(--text); }
+  .phone-swipe-week .is-today, .phone-swipe-week .is-today b { color: var(--primary); }
+}

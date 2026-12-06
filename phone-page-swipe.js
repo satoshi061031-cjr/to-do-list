@@ -1,0 +1,270 @@
+// Horizontal paging between adjacent phone dock sections. Only the active page runs.
+(() => {
+  const routes = ['todo-m.html', 'calendar.html', 'tally.html', 'tools.html'];
+  const source = location.pathname.split('/').pop();
+  const index = routes.indexOf(source);
+  if (index === -1) return;
+  const phone = matchMedia('(max-width: 819px)');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const root = document.documentElement;
+  const key = 'dayfly-phone-page-swipe';
+  const view = window.DailySpaceView;
+  const prefs = window.DailySpaceWorkbenchPreferences;
+  if (!view || !prefs) return;
+  let main;
+
+  // Each destination already saves and restores its own reading position and filters.
+  // Suppress its normal entry animation only for a fresh, same-tab swipe.
+  let arrivalOwner;
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(key));
+    sessionStorage.removeItem(key);
+    const referrer = document.referrer && new URL(document.referrer);
+    const age = Date.now() - saved?.at;
+    // A navigation timing entry can still be absent before the first paint.
+    const kind = window.navigation?.activation?.navigationType || performance.getEntriesByType('navigation')[0]?.type;
+    const freshNavigation = kind ? ['navigate', 'push', 'replace'].includes(kind) : performance.navigation?.type === 0;
+    const from = routes.indexOf(saved?.source);
+    const adjacent = from >= 0 && Math.abs(from - index) === 1;
+    if (adjacent && phone.matches && saved.target === source && prefs.ready() && saved.owner && saved.owner === view.owner() &&
+        age >= 0 && age < 15000 && (!referrer || (referrer.origin === location.origin &&
+        referrer.pathname === new URL(saved.source, location.href).pathname)) && freshNavigation) {
+      arrivalOwner = saved.owner;
+      root.dataset.swipeArrival = '';
+    }
+  } catch { /* Navigation still works without session storage. */ }
+
+  const reserved = 'a,button,form,label,input,textarea,select,details,[contenteditable]:not([contenteditable="false"]),[draggable="true"],[role="button"],[role="slider"],[role="tab"],[role="tablist"],[role="switch"],[role="checkbox"],[role="menuitem"],.todo-item,.bento-rail,#week-grid,.phone-calendar-month,.task-planning-tabs,.calendar-list-item,.cal-event,.tally-record,.tally-period-switcher,.tally-view-switch,.tally-layout-switch,.tally-month-grid';
+  const editing = 'input:not([type="button"]):not([type="checkbox"]), textarea, select';
+  function blocked() {
+    const focus = document.activeElement;
+    if (!phone.matches || !prefs.ready() || focus?.matches(editing) || focus?.isContentEditable ||
+        window.visualViewport?.scale > 1.01 || getSelection()?.isCollapsed === false) return true;
+    if (document.body.matches('.task-selecting,.m-task-editor-open,.calendar-editor-open,.sidebar-drawer-open,.todo-agent-open,.phone-calendar-month-open,.tally-sheet-open,.workspace-tool-open')) return true;
+    return Array.from(document.querySelectorAll('[role="dialog"],[data-dialog-root],dialog[open],[role="menu"],[role="listbox"],[popover],[data-page-menu][open]'))
+      .some(el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
+  }
+
+  function availableSurface(el) {
+    if (!(el instanceof Element)) el = el?.parentElement;
+    if (!el || !main.contains(el) || el.closest(reserved)) return false;
+    for (let node = el; node && node !== main; node = node.parentElement) {
+      if (node.scrollWidth > node.clientWidth + 1 && /^(auto|scroll)$/.test(getComputedStyle(node).overflowX)) return false;
+    }
+    return true;
+  }
+
+  // A read-only destination preview uses the same local data as the phone overview.
+  // It never starts another page's sync, dispatches actions or retains task text.
+  function previewPane(route, initialX = 0) {
+    const pane = document.createElement('div');
+    pane.className = 'phone-swipe-preview';
+    const showCalendar = route === 'calendar.html';
+    if (route === 'todo-m.html') pane.classList.add('phone-swipe-home');
+    pane.style.translate = initialX + 'px';
+    pane.inert = true;
+    pane.setAttribute('aria-hidden', 'true');
+    const t = (en, zh) => window.DailySpaceI18n.t(en, zh);
+    const locale = window.DailySpaceI18n.localeTag();
+    function line(tag, value) {
+      const el = document.createElement(tag);
+      el.textContent = value;
+      pane.append(el);
+      return el;
+    }
+    if (route === 'tally.html') {
+      line('h1', t('Tally', '记账'));
+      line('p', t('Transactions', '交易记录'));
+    } else if (route === 'tools.html') {
+      line('h1', t('Toolbox', '工具箱'));
+      line('h2', t('Tools', '工具'));
+      line('p', t('Notes', '笔记'));
+      line('p', t('Weekly review', '每周复盘'));
+    } else {
+      const stats = window.DailySpaceLoop.getTodayStats();
+      if (showCalendar) line('h1', t('Calendar', '日历'));
+      else {
+        const brand = line('header', '');
+        brand.className = 'phone-daily-brand';
+        const wordmark = document.createElement('strong');
+        wordmark.textContent = 'dayfly';
+        brand.append(wordmark);
+      }
+      line('time', new Intl.DateTimeFormat(locale, { weekday: showCalendar ? 'long' : 'short', month: 'long', day: 'numeric' }).format(new Date()));
+      if (showCalendar) {
+        const strip = line('div', '');
+        strip.className = 'phone-swipe-week';
+        const now = new Date();
+        const monday = now.getDate() - (now.getDay() + 6) % 7;
+        const format = new Intl.DateTimeFormat(locale, { weekday: 'narrow' });
+        for (let i = 0; i < 7; i++) {
+          const date = new Date(now.getFullYear(), now.getMonth(), monday + i);
+          const cell = document.createElement('span');
+          const day = document.createElement('b');
+          day.textContent = date.getDate();
+          cell.append(format.format(date), day);
+          if (i === (now.getDay() + 6) % 7) cell.className = 'is-today';
+          strip.append(cell);
+        }
+        line('h2', t('Today', '今天'));
+        line('p', t('Tasks', '待办') + ' · ' + stats.dueTodayTotal);
+        for (const reminder of stats.remindersToday.slice(0, 3)) line('p', [reminder.startTime, reminder.text].filter(Boolean).join('  '));
+      } else {
+        const total = line('div', '');
+        total.className = 'phone-swipe-total';
+        const number = document.createElement('strong');
+        number.textContent = stats.dueTodayOpen;
+        total.append(number, ' ' + t(stats.dueTodayOpen === 1 ? 'task left' : 'tasks left', '件待办'));
+        const completion = line('div', '');
+        completion.className = 'phone-daily-progress';
+        const progress = document.createElement('progress');
+        completion.append(t('Completed', '已完成') + ' ' + stats.dueTodayDone + ' / ' + stats.dueTodayTotal, progress);
+        progress.max = Math.max(1, stats.dueTodayTotal);
+        progress.value = stats.dueTodayDone;
+      }
+    }
+    const frame = document.createElement('div');
+    frame.className = 'phone-swipe-window';
+    frame.append(pane);
+    document.body.append(frame);
+    return pane;
+  }
+
+  // Both documents paint the same read-only return pane. Reveal the live dashboard
+  // after its DOMContentLoaded handlers have restored the overview and scroll position.
+  let cover;
+  function clearCover() {
+    cover?.remove();
+    cover = null;
+  }
+  if (arrivalOwner && !reduced.matches) {
+    try { cover = previewPane(source).parentElement; } catch { clearCover(); }
+  }
+  document.addEventListener('DOMContentLoaded', () => {
+    main = document.querySelector('main.main-area');
+    if (!cover) return;
+    requestAnimationFrame(() => {
+      if (!cover || !prefs.ready() || view.owner() !== arrivalOwner || reduced.matches) return clearCover();
+      cover.classList.add('phone-swipe-reveal');
+      cover.addEventListener('animationend', clearCover, { once: true });
+      // Also retire the inert pane if CSS animations are disabled or interrupted.
+      setTimeout(clearCover, 350);
+    });
+  }, { once: true });
+
+  let gesture = null;
+  function reset() {
+    if (gesture) {
+      clearTimeout(gesture.timer);
+      cancelAnimationFrame(gesture.frame);
+    }
+    gesture?.pane?.parentElement?.remove();
+    gesture = null;
+    delete root.dataset.pageSwiping;
+    main?.style.removeProperty('translate');
+  }
+  function position(dx) {
+    main.style.translate = dx + 'px';
+    if (gesture.pane) gesture.pane.style.translate = (dx - gesture.direction * gesture.width) + 'px';
+  }
+  document.addEventListener('touchstart', event => {
+    if (!main) return;
+    clearCover();
+    if (event.touches.length !== 1) return reset();
+    if (gesture?.settling) return;
+    reset();
+    if (blocked() || !availableSurface(event.target)) return;
+    const touch = event.touches[0];
+    if (touch.clientX < 28 || touch.clientX > innerWidth - 28) return;
+    gesture = { x: touch.clientX, y: touch.clientY, lastX: touch.clientX, lastAt: event.timeStamp, speed: 0, width: innerWidth, frame: 0, owner: view.owner() };
+  }, { passive: true });
+  document.addEventListener('touchmove', event => {
+    if (!gesture || gesture.settling) return;
+    if (event.touches.length !== 1 || !event.cancelable || gesture.owner !== view.owner() || !prefs.ready()) return reset();
+    const dx = event.touches[0].clientX - gesture.x;
+    const dy = event.touches[0].clientY - gesture.y;
+    if (!gesture.locked) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 12) return;
+      gesture.direction = Math.sign(dx);
+      gesture.target = routes[index - gesture.direction];
+      if (!gesture.target || Math.abs(dx) < Math.abs(dy) * 2 || blocked()) return reset();
+      if (!reduced.matches) {
+        try { gesture.pane = previewPane(gesture.target, -gesture.direction * gesture.width); } catch { return reset(); }
+        root.dataset.pageSwiping = 'drag';
+      }
+      gesture.locked = true;
+    }
+    const { direction } = gesture;
+    const x = event.touches[0].clientX;
+    if (x !== gesture.lastX) {
+      gesture.speed = direction * (x - gesture.lastX) / Math.max(1, event.timeStamp - gesture.lastAt);
+      gesture.lastX = x;
+      gesture.lastAt = event.timeStamp;
+    }
+    event.preventDefault();
+    if (gesture.pane) {
+      gesture.dx = direction * Math.max(0, Math.min(gesture.width, direction * dx));
+      if (!gesture.frame) gesture.frame = requestAnimationFrame(() => {
+        gesture.frame = 0;
+        position(gesture.dx);
+      });
+    }
+  }, { passive: false });
+
+  document.addEventListener('touchend', event => {
+    if (!gesture || gesture.settling) return;
+    if (!gesture.locked || event.touches.length || blocked()) return reset();
+    if (event.cancelable) event.preventDefault();
+    const { direction, target } = gesture;
+    const distance = direction * (event.changedTouches[0].clientX - gesture.x);
+    const flick = distance >= 42 && gesture.speed >= 0.5 && event.timeStamp - gesture.lastAt < 100;
+    const commit = distance >= gesture.width / 3 || flick;
+    if (gesture.frame) {
+      cancelAnimationFrame(gesture.frame);
+      position(gesture.dx);
+    }
+    gesture.settling = true;
+    function finish() {
+      if (!commit || blocked() || view.owner() !== gesture.owner) return reset();
+      try {
+        sessionStorage.setItem(key, JSON.stringify({ source, target, owner: gesture.owner, at: Date.now() }));
+      } catch { /* Continue to the normal route. */ }
+      location.assign(target);
+    }
+    if (reduced.matches) return finish();
+    root.dataset.pageSwiping = 'settle';
+    position(commit ? direction * gesture.width : 0);
+    // Let the browser load the real page while the outgoing panes settle.
+    // A cancelled drag has no destination and must finish its own transition.
+    if (commit) {
+      gesture.frame = requestAnimationFrame(finish);
+      return;
+    }
+    const duration = getComputedStyle(main).transitionDuration;
+    gesture.timer = setTimeout(finish, parseFloat(duration) * (duration.endsWith('ms') ? 1 : 1000) || 0);
+  }, { passive: false });
+  document.addEventListener('touchcancel', reset, { passive: true });
+  for (const media of [phone, reduced]) media.addEventListener('change', () => { clearCover(); reset(); });
+  window.addEventListener('resize', () => {
+    if (gesture && innerWidth !== gesture.width) reset();
+  });
+  function surfaceChanged() {
+    if (gesture && blocked()) reset();
+  }
+  document.addEventListener('focusin', surfaceChanged);
+  document.addEventListener('toggle', surfaceChanged, true);
+  window.addEventListener('pagehide', () => { clearCover(); reset(); delete root.dataset.swipeArrival; });
+  window.addEventListener('blur', () => { clearCover(); reset(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { clearCover(); reset(); } });
+  function workspaceChanged() {
+    if (arrivalOwner && (arrivalOwner !== view.owner() || !prefs.ready())) {
+      clearCover();
+      arrivalOwner = null;
+      delete root.dataset.swipeArrival;
+    }
+    if (gesture && (gesture.owner !== view.owner() || !prefs.ready())) reset();
+  }
+  window.addEventListener('daily-space-auth-updated', workspaceChanged);
+  window.addEventListener('daily-space-user-sync-updated', workspaceChanged);
+  window.addEventListener('storage', workspaceChanged);
+})();

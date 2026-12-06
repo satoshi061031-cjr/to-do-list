@@ -1,4 +1,4 @@
-const CACHE_NAME = 'todo-v350-3b-brand';
+const CACHE_NAME = 'todo-v354-phone-dock-swipe';
 const SCOPE_PATH = new URL(self.registration.scope).pathname.replace(/\/$/, '');
 const withScope = (path) => `${SCOPE_PATH}${path}`;
 const urlsToCache = [
@@ -50,6 +50,7 @@ const urlsToCache = [
   '/workbench-desktop.css',
   '/phone-layout.css',
   '/phone-workbench.js',
+  '/phone-page-swipe.js',
   '/calendar-mobile.js',
   '/native-widget.js',
   '/dialog-focus.js',

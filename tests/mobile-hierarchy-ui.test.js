@@ -27,6 +27,255 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
   async function openPhone(page){await page.goto(`${base}/todo-m.html`,{waitUntil:'load'});await page.locator('.phone-workbench-overview').waitFor({state:'visible'});}
   async function settled(page){await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));}
 
+  await t.test('phone content swipe previews, cancels and switches Home and Calendar without moving the dock', async () => {
+    const page = await pageFor();
+    await openPhone(page);
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', {
+      type, touchPoints: type === 'touchEnd' || type === 'touchCancel' ? [] : [{ x, y }],
+    });
+    const heading = page.locator('.phone-daily-brand strong');
+    const start = await heading.boundingBox();
+    const y = Math.round(start.y + start.height / 2);
+    const dock = page.locator('.bento-rail');
+    const before = await dock.boundingBox();
+    const homeURL = page.url();
+    await touch('touchStart', 260, y);
+    await touch('touchMove', 165, y);
+    await page.locator('.phone-swipe-preview').waitFor();
+    assert.equal(page.url(), homeURL);
+    assert.deepEqual(await dock.boundingBox(), before);
+    assert.equal(await page.locator('.phone-swipe-preview h1').textContent(), 'Calendar');
+    await page.evaluate(() => window.dispatchEvent(new Event('resize')));
+    await touch('touchMove', 155, y);
+    await page.waitForFunction(() => parseFloat(document.querySelector('main').style.translate) === -105);
+    assert.equal(await page.locator('.phone-swipe-preview').count(), 1, 'Toolbar resize with unchanged width keeps the drag active');
+    await touch('touchMove', 210, y);
+    await touch('touchEnd');
+    await page.locator('.phone-swipe-preview').waitFor({ state: 'detached' });
+    assert.equal(page.url(), homeURL);
+
+    await touch('touchStart', 375, y);
+    await touch('touchMove', 180, y);
+    await touch('touchEnd');
+    assert.equal(page.url(), homeURL);
+    assert.equal(await page.locator('.phone-swipe-preview').count(), 0);
+
+    // Keep the test independent of the fixture's short task list.
+    await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { document.querySelector('main').style.minHeight = '1900px'; }));
+    await page.locator('main').evaluate(el => { el.style.minHeight = '1900px'; });
+    await page.evaluate(() => window.scrollTo({top: 72, behavior: 'instant'}));
+    const savedY = await page.evaluate(() => scrollY);
+    assert.ok(savedY > 0);
+    // The add button changes parents when the header scrolls out. Use the middle
+    // of the real, noninteractive progress block after that layout has settled.
+    await settled(page);
+    const progress = await page.locator('.phone-daily-progress').boundingBox();
+    const surfaceY = Math.round(progress.y + progress.height / 2);
+    assert.ok(await page.locator('.phone-daily-progress').evaluate((el, y) =>
+      el.contains(document.elementFromPoint(255, y)), surfaceY));
+    // Loading the real page must not wait for a long outgoing animation.
+    await page.evaluate(() => document.documentElement.style.setProperty('--motion-base', '12s'));
+    await touch('touchStart', 255, surfaceY);
+    await touch('touchMove', 75, surfaceY);
+    await touch('touchEnd');
+    await page.waitForURL('**/calendar.html', {timeout: 6000});
+    await page.locator('[data-rail-page="calendar"][data-dock-active]').waitFor();
+
+    await page.locator('#calendar-title').scrollIntoViewIfNeeded();
+    const calendarY = await page.locator('#calendar-title').evaluate(el => el.getBoundingClientRect().y + el.offsetHeight / 2);
+    const add = page.locator('#calendar-capture');
+    const buttonBefore = await add.boundingBox();
+    await touch('touchStart', 90, calendarY);
+    await touch('touchMove', 235, calendarY);
+    await page.locator('.phone-swipe-preview').waitFor();
+    assert.deepEqual(await add.boundingBox(), buttonBefore);
+    assert.ok(await add.evaluate(el => {
+      const box = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+    }), 'Add to this day remains visible above the moving panels');
+    await touch('touchCancel');
+
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const title = await page.locator('#calendar-title').boundingBox();
+    const backY = Math.round(title.y + title.height / 2);
+    await touch('touchStart', 90, backY);
+    await touch('touchMove', 285, backY);
+    assert.equal(await page.locator('.phone-swipe-preview').count(), 0);
+    await touch('touchEnd');
+    await page.waitForURL('**/todo-m.html#today');
+    await page.waitForLoadState('load');
+    await page.waitForFunction(expected => Math.abs(scrollY - expected) <= 1, savedY);
+    await page.locator('[data-rail-page="todo"][data-dock-active]').waitFor();
+  });
+
+  await t.test('a same-frame flick hands the return preview to the ready workbench', async () => {
+    const page = await pageFor();
+    await page.addInitScript(() => {
+      new MutationObserver(() => {
+        const pane = document.querySelector('.phone-swipe-home');
+        if (!location.pathname.endsWith('todo-m.html') || !pane) return;
+        if (!window.returnPane) window.returnPane = {
+          text: pane.textContent, beforeReady: document.readyState === 'loading',
+          inert: pane.inert, ignoresTouches: getComputedStyle(pane).pointerEvents === 'none',
+        };
+        if (pane.parentElement.classList.contains('phone-swipe-reveal')) {
+          const dashboard = document.querySelector('.phone-workbench-overview:not([hidden])');
+          if (dashboard) {
+            const position = el => Math.round(el.getBoundingClientRect().top);
+            window.liveDashboard = ['.phone-daily-brand strong', '.phone-summary-tasks strong'].map((selector, i) =>
+              position(dashboard.querySelector(selector)) - position(pane.querySelector(i ? '.phone-swipe-total strong' : selector)));
+          }
+        }
+      }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+    });
+    await page.goto(base + '/calendar.html');
+    const title = page.locator('#calendar-title');
+    async function flick(distance) {
+      return title.evaluate((el, distance) => {
+        const send = (type, x) => {
+          const event = new Event(type, { bubbles: true, cancelable: true });
+          const point = { clientX: x, clientY: 180 };
+          Object.defineProperties(event, {
+            touches: { value: type === 'touchend' ? [] : [point] }, changedTouches: { value: [point] },
+          });
+          el.dispatchEvent(event);
+        };
+        send('touchstart', 80);
+        send('touchmove', 80 + distance);
+        const pane = document.querySelector('.phone-swipe-home');
+        const result = { x: parseFloat(pane.style.translate), text: pane.textContent };
+        send('touchend', 80 + distance);
+        return result;
+      }, distance);
+    }
+    const short = await flick(20);
+    assert.equal(short.x, -390, 'Before its first animation frame the preview starts outside the viewport');
+    await page.locator('.phone-swipe-window').waitFor({state:'detached'});
+    assert.match(page.url(), /calendar\.html$/);
+    const commit = await flick(175);
+    await page.waitForURL('**/todo-m.html#today');
+    await page.waitForFunction(() => window.liveDashboard);
+    assert.ok((await page.evaluate(() => window.liveDashboard)).every(offset => Math.abs(offset) <= 1), 'Preview title and count line up with the live overview');
+    assert.deepEqual(await page.evaluate(() => window.returnPane), {
+      text: commit.text, beforeReady: true, inert: true, ignoresTouches: true,
+    });
+    await page.locator('.phone-swipe-window').waitFor({state:'detached'});
+    assert.equal(await page.locator('main').evaluate(el => getComputedStyle(el).animationName), 'none');
+    await page.reload();
+    assert.equal(await page.evaluate(() => Boolean(window.returnPane)), false);
+  });
+
+  await t.test('the four dock pages swipe both ways, stop at the ends and preserve ledger controls', async () => {
+    const page = await pageFor();
+    await openPhone(page);
+    const client = await page.context().newCDPSession(page);
+    const routes = ['todo-m.html', 'calendar.html', 'tally.html', 'tools.html'];
+    const dockIds = ['todo', 'calendar', 'tally', 'tools'];
+    const headings = ['.phone-daily-brand strong', '#calendar-title', '.tally-heading', '#toolbox-title'];
+    async function swipe(index, delta) {
+      const target = index + delta;
+      const heading = page.locator(headings[index]);
+      await heading.scrollIntoViewIfNeeded();
+      const x = delta > 0 ? 215 : 95;
+      const y = await heading.evaluate((el, x) => {
+        const top = Math.max(8, Math.round(el.getBoundingClientRect().top));
+        for (let y = top; y < innerHeight - 180; y += 6) {
+          const hit = document.elementFromPoint(x, y);
+          if (hit?.closest('main') && !hit.closest('a,button,form,input,select,details,.page-action-cluster,.phone-calendar-month,.tally-topbar,.tally-month-grid,.tally-record')) return y;
+        }
+        throw new Error('Expected an open swipe surface near the page heading');
+      }, x);
+      const dock = page.locator('.bento-rail'), initial = await dock.boundingBox();
+      const add = page.locator('#tally-add-open');
+      const fab = index === 2 ? await add.boundingBox() : null;
+      await client.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[{x,y}]});
+      await client.send('Input.dispatchTouchEvent', {type:'touchMove', touchPoints:[{x:x - 160 * delta,y}]});
+      if (routes[target]) {
+        await page.locator('html[data-page-swiping=drag]').waitFor();
+        assert.deepEqual(await dock.boundingBox(), initial);
+        if (fab) {
+          assert.deepEqual(await add.boundingBox(), fab);
+          assert.ok(await add.evaluate(el => {
+            const r = el.getBoundingClientRect();
+            return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+          }));
+        }
+      }
+      await client.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]});
+      if (routes[target]) {
+        await page.waitForURL(url => url.pathname.endsWith('/' + routes[target]));
+        await page.locator('[data-rail-page="' + dockIds[target] + '"][data-dock-active]').waitFor();
+        await page.locator('.phone-swipe-window').waitFor({state:'detached'});
+        assert.equal(await page.locator('html[data-swipe-arrival]').count(), 1);
+      } else {
+        assert.equal(new URL(page.url()).pathname, '/' + routes[index]);
+        assert.equal(await page.locator('.phone-swipe-window').count(), 0);
+      }
+    }
+    await swipe(0, -1);
+    await swipe(0, 1);
+    await swipe(1, 1);
+    await page.locator('#tally-add-open').tap();
+    await page.locator('#tally-add-sheet').waitFor();
+    await client.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[{x:240,y:160}]});
+    await client.send('Input.dispatchTouchEvent', {type:'touchMove', touchPoints:[{x:60,y:160}]});
+    await client.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]});
+    assert.equal(new URL(page.url()).pathname, '/tally.html');
+    await page.locator('#tally-add-close').tap();
+    await page.locator('#tally-add-sheet').waitFor({state:'hidden'});
+    await page.waitForFunction(() => !document.body.classList.contains('tally-sheet-open'));
+    await swipe(2, 1);
+    await swipe(3, 1);
+    await swipe(3, -1);
+    await swipe(2, -1);
+    await swipe(1, -1);
+  });
+
+  await t.test('phone swipe drops private previews on account changes and rejects a foreign handoff', async () => {
+    const page = await pageFor();
+    const email = 'swipe@example.test';
+    await page.addInitScript(email => {
+      const user = { email, userId: email, provider: 'Google', label: 'Swipe test' };
+      localStorage.setItem('daily-space-auth-v1', JSON.stringify(user));
+      localStorage.setItem('daily-space-workspace-owner-v1', JSON.stringify({owner: email}));
+    }, email);
+    await page.route('**/api/**', route => {
+      const path = new URL(route.request().url()).pathname;
+      const json = path === '/api/auth/me' ? {user:{email, userId:email, provider:'Google', label:'Swipe test'}}
+        : path === '/api/user/snapshot' ? {ok:true, revision:1, payload:{}, updatedAt:'2026-11-13T09:00:00Z'}
+        : {notifications:[], tasks:[], workspaces:[], accounts:[]};
+      return route.fulfill({json});
+    });
+    await openPhone(page);
+    await page.waitForFunction(email => window.DailySpaceWorkbenchPreferences.ready() && window.DailySpaceView.owner() === email, email);
+    const cdp = await page.context().newCDPSession(page);
+    let y = await page.locator('.phone-daily-brand strong').evaluate(el=>el.getBoundingClientRect().y + el.offsetHeight/2);
+    const touch = (type, x) => cdp.send('Input.dispatchTouchEvent', {type, touchPoints: type === 'touchEnd' ? [] : [{x,y}]});
+    await touch('touchStart', 260);
+    await touch('touchMove', 85);
+    await page.locator('.phone-swipe-preview').waitFor();
+    await touch('touchEnd');
+    await page.waitForURL('**/calendar.html');
+    await page.locator('#calendar-title').scrollIntoViewIfNeeded();
+    y = await page.locator('#calendar-title').evaluate(el=>el.getBoundingClientRect().y + el.offsetHeight/2);
+    await touch('touchStart', 90);
+    await touch('touchMove', 255);
+    await page.locator('.phone-swipe-preview').waitFor();
+    await page.evaluate(() => {
+      localStorage.setItem('daily-space-auth-v1', JSON.stringify({email:'other@example.test'}));
+      window.dispatchEvent(new StorageEvent('storage', {key:'daily-space-auth-v1'}));
+    });
+    await page.locator('.phone-swipe-preview').waitFor({state:'detached'});
+    await touch('touchEnd');
+    assert.match(page.url(), /calendar\.html/);
+    await page.evaluate(() => sessionStorage.setItem('dayfly-phone-page-swipe', JSON.stringify({
+      at: Date.now(), owner:'other@example.test', source:'calendar.html', target:'todo-m.html',
+    })));
+    await page.goto(base + '/todo-m.html');
+    assert.equal(await page.locator('html[data-swipe-arrival]').count(), 0);
+  });
+
   await t.test('daily dashboard shows live totals and the next plan above the dock',async()=>{
     const page=await pageFor();await openPhone(page);
     const glance=page.locator('.phone-overview-summary'),toggle=page.locator('[data-phone-overview-toggle]');

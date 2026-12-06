@@ -48,6 +48,7 @@ module.exports = [
   "workbench-desktop.css",
   "phone-layout.css",
   "phone-workbench.js",
+  "phone-page-swipe.js",
   "calendar-mobile.js",
   "native-widget.js",
   "dialog-focus.js",
