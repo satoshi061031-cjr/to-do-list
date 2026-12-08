@@ -122,7 +122,13 @@ test('Inbox, daily priorities and named views use the existing task records on p
     const page = await pageFor(mobile), other = await page.context().newPage(); other.setDefaultTimeout(6000);
     other.on('pageerror', error => errors.push(error.message)); await other.route('https://**/*', route => route.abort());
     await other.goto(`${base}/${mobile ? 'todo-m.html' : 'todo.html'}`, { waitUntil: 'load' });
-    const openTask = async id => { if (mobile) await page.locator(`#todo-list [data-id=${id}] .todo-main`).click(); else await page.locator(`#todo-list [data-id=${id}] .task-details-open`).click(); };
+    // The second tab simulates background writes. Interact with the visible editing tab.
+    await page.bringToFront();
+    const openTask = async id => {
+      if (mobile) await page.waitForFunction(() => !window.DailySpaceMobileTodo.isChangingHistory() && !history.state?.mobileTaskSheet);
+      const action = mobile ? '.todo-main' : '.task-details-open';
+      await page.locator(`#todo-list [data-id=${id}] ${action}`).click();
+    };
     const editor = page.locator(mobile ? '#m-task-editor' : '.task-desktop-editor');
     const text = editor.locator(mobile ? '#m-task-title' : '[name=text]');
     const submit = editor.locator('button[type=submit]');

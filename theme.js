@@ -343,6 +343,18 @@
   }
 
   function clearAuthState() {
+    const owner = currentUserId();
+    try {
+      if (owner) {
+        for (const key of Object.keys(localStorage)) {
+          if (key === 'dayfly-note-capture:' + owner || key.startsWith('dayfly-note-draft:' + owner + ':')) localStorage.removeItem(key);
+        }
+        for (const key of Object.keys(sessionStorage)) {
+          if (key.startsWith('dayfly-team-board:' + owner + ':') || key === 'dayfly-notes-context:' + owner) sessionStorage.removeItem(key);
+        }
+        localStorage.removeItem('daily-space-selected-workspace-v1');
+      }
+    } catch (_) { /* Continue signout if ephemeral storage is unavailable. */ }
     try {
       localStorage.removeItem(STORAGE_AUTH);
     } catch (_) {
@@ -694,7 +706,9 @@
     window.addEventListener("daily-space-auth-updated", renderAuth);
     window.addEventListener("daily-space-user-sync-updated", renderAuth);
 
+    let authOpener;
     function openModal() {
+      authOpener = document.activeElement;
       renderAuth();
       modal.hidden = false;
       document.body.classList.add("auth-modal-open");
@@ -707,7 +721,7 @@
     function closeModal() {
       modal.hidden = true;
       document.body.classList.remove("auth-modal-open");
-      authButton.focus();
+      (authOpener?.isConnected && authOpener !== document.body ? authOpener : authButton).focus();
     }
 
     async function disconnectLinkedMailbox(authState) {
@@ -734,7 +748,7 @@
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          returnTo: window.location.pathname + window.location.search,
+          returnTo: window.location.pathname + window.location.search + window.location.hash,
         }),
       });
       const payload = await response.json().catch(function () {
@@ -2171,8 +2185,8 @@
     ];
     const secondary = [
       { href: "notes.html", label: "Notebook", match: /^notes\.html$/ },
-      { href: "review.html", label: "Weekly review", match: /^review\.html$/ },      { href: "travel.html", label: "Travel", match: /^travel\.html$/ },
-      { href: "teamwork.html", label: "Teamwork", match: /^teamwork\.html$/ },
+      { href: "calendar.html?view=review", label: "Weekly review", match: /^review\.html$/ },      { href: "travel.html", label: "Travel", match: /^travel\.html$/ },
+      { href: "planner.html?mode=team", label: "Teamwork", match: /^teamwork\.html$/ },
     ];
 
     let cursor = pagesHeading.nextElementSibling;
@@ -2236,7 +2250,7 @@
       m: "mail.html",
       a: "tally.html",
       v: "travel.html",
-      w: "teamwork.html",
+      w: "planner.html?mode=team",
     };
     let pendingGo = false;
     let pendingTimer = 0;

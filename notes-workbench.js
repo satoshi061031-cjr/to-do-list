@@ -14,7 +14,7 @@
     function read() { return ready() ? Core.normalize(parse(Core.KEY)) : { version: 1, notes: [] }; }
     function write(value) {
       if (!ready()) throw new Error(t('Workspace is still loading. Try again shortly.', '工作台正在加载，请稍后重试。'));
-      const before = localStorage.getItem(Core.KEY), after = JSON.stringify(Core.normalize(value)), who = owner();
+      const before = localStorage.getItem(Core.KEY), after = JSON.stringify(Core.portable(Core.normalize(value))), who = owner();
       try {
         localStorage.setItem(Core.KEY, after);
         if (!ready() || who !== owner() || localStorage.getItem(Core.KEY) !== after) throw new Error('Storage did not retain the note.');
@@ -72,7 +72,7 @@
     if (!standalone) window.DailySpaceDialogHistory.fitViewport(root);
     let activeOwner = '', activeId = null, workingId = '', baseline = '', form = null, draftKey = '', mode = 'list', formLinks = [], composing = false, trigger = null, query = '';
     let relationQueued = false, pageOwner = null, listSignature = '';
-    let listReturn = null;
+    let listReturn = null, refreshStream = null;
     function rememberList(id) {
       const scroll = [];
       for (let parent = panel; parent; parent = parent.parentElement) scroll.push([parent, parent.scrollTop, parent.scrollLeft]);
@@ -86,7 +86,7 @@
       }
       (id && content.querySelector(`[data-note-id="${CSS.escape(id)}"]`) || content.querySelector('[data-note-new]'))?.focus({ preventScroll: true });
     }
-    const listVersion = () => JSON.stringify([owner(), read().notes, t('Notes', '笔记')]);
+    const listVersion = () => JSON.stringify([owner(), read(), t('Notes', '笔记')]);
     const draftName = id => `dayfly-note-draft:${owner()}:${id || 'new'}`;
     const active = () => !root.hidden && !motion.closing && ready() && owner() === activeOwner;
     function message(value, tone = value && typeof value === 'object' && value.message ? 'error' : 'info') {
@@ -110,7 +110,7 @@
     function open(id = null, options = {}) {
       if (!ready()) return false;
       const layout = window.DailySpaceLayoutMotion;
-      const paintedTitle = layout?.captureTitle(standalone && !root.hidden ? mode === 'list' ? id ? content.querySelector(`[data-note-id="${CSS.escape(id)}"] strong`) : content.querySelector('[data-note-new]') : activeId ? form?.elements.title : heading : null);
+      const paintedTitle = layout?.captureTitle(standalone && !root.hidden ? mode === 'list' ? id ? content.querySelector(`[data-note-id="${CSS.escape(id)}"]`) : content.querySelector('[data-note-new]') : activeId ? form?.elements.title : heading : null);
       const interrupted = layout?.captureSurface(panel);
       const paintedOpacity = Number(getComputedStyle(content).opacity);
       layout?.cancel(panel);
@@ -118,7 +118,7 @@
       const enteringEditor = standalone && !root.hidden && mode === 'list' && nextMode === 'edit';
       const returning = standalone && !root.hidden && mode === 'edit' && nextMode === 'list';
       const source = standalone && !root.hidden ? mode === 'list'
-        ? id ? content.querySelector(`[data-note-id="${CSS.escape(id)}"] strong`) : content.querySelector('[data-note-new]')
+        ? id ? content.querySelector(`[data-note-id="${CSS.escape(id)}"]`) : content.querySelector('[data-note-new]')
         : activeId ? form?.elements.title : heading : null;
       const titleSnapshot = paintedTitle || layout?.captureTitle(source);
       const previousId = activeId;
@@ -155,13 +155,219 @@
       }
       return true;
     }
+    let filter = new URLSearchParams(location.search).get('filter') === 'inbox' ? 'inbox' : 'all';
+    let categoryMenu = null;
+    const glyphs = {
+      pin: 'm8 3 8 0-2 6 4 4H6l4-4z M12 13v8',
+      task: 'M3 5h11M3 10h7m4 5 3 3 5-7', agent: 'M4 4h16v12H9l-5 4z M8 9h8',
+      context: 'M4 5h7v14H4z M14 7h6m-6 5h6m-6 5h4',
+      more: 'M4 12h1m6 0h1m6 0h1', tag: 'M3 4h8l10 10-7 7L3 10z M7 7h1',
+      plus: 'M12 5v14M5 12h14',
+    };
+    function iconButton(key, label, run) {
+      const btn = action('', run, 'note-icon');
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
+      const path = document.createElementNS(svg.namespaceURI, 'path'); path.setAttribute('d', glyphs[key]);
+      svg.append(path); btn.append(svg); btn.setAttribute('aria-label', label); btn.title = label;
+      return btn;
+    }
+    function closeCategory(focus = false) {
+      if (!categoryMenu) return;
+      const { popup, toggle } = categoryMenu;
+      categoryMenu = null; popup.remove(); toggle.setAttribute('aria-expanded', 'false');
+      if (focus && toggle.isConnected) toggle.focus({ preventScroll:true });
+    }
+    document.addEventListener('pointerdown', event => {
+      if (categoryMenu && !categoryMenu.popup.contains(event.target) && !categoryMenu.toggle.contains(event.target)) closeCategory();
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && categoryMenu) { event.preventDefault(); closeCategory(true); }
+    });
+    function chooseCategory(toggle, chosen, apply, createOnly = false) {
+      const same = categoryMenu?.toggle === toggle; closeCategory();
+      if (same || !active()) return;
+      const popup = node('div', '', 'note-category-menu');
+      const who = owner();
+      const run = (tag, isNew) => {
+        if (!active() || owner() !== who || !popup.isConnected) return;
+        try { apply(tag, isNew); closeCategory(true); } catch (error) { message(error); }
+      };
+      popup.setAttribute('role','group'); popup.setAttribute('aria-label', t('Categories','分类'));
+      if (!createOnly) for (const tag of Core.categories(read())) {
+        const btn = action(tag, () => run(tag,false)); btn.setAttribute('aria-pressed', String(chosen.includes(tag)));
+        popup.append(btn);
+      }
+      const input = node('input'); input.placeholder = t('Category name','分类名称');
+      input.setAttribute('aria-label',input.placeholder); input.maxLength = 32;
+      const add = action(t('Create','新建'), submit);
+      function submit() { const [name] = Core.labels([input.value]); if (name) run(name,true); else input.focus(); }
+      input.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); submit(); } });
+      const row = node('div','','note-category-new'); row.append(input,add); popup.append(row);
+      toggle.setAttribute('aria-expanded','true'); toggle.after(popup); categoryMenu = { popup, toggle };
+      const bounds = popup.getBoundingClientRect();
+      const dx = Math.min(0, document.documentElement.clientWidth - bounds.right - 8);
+      if (dx) popup.style.transform = 'translateX(' + dx + 'px)';
+      const floor = document.querySelector('body.has-mobile-dock .bento-rail')?.getBoundingClientRect().top || innerHeight;
+      if (bounds.bottom > floor && toggle.getBoundingClientRect().top >= bounds.height) {
+        popup.style.top = 'auto'; popup.style.bottom = '100%';
+      }
+      if (createOnly) input.focus(); else (popup.querySelector('button') || input).focus({preventScroll:true});
+    }
+    function stream() {
+      const expanded = new Set();
+      const who = owner(), draft = 'dayfly-note-capture:' + who;
+      const current = () => active() && mode === 'list' && owner() === who && capture.isConnected;
+      const capture = node('form','','note-capture'); capture.setAttribute('aria-label',t('Quick note','速记'));
+      let saved = {}; try { saved = parse(draft) || {}; } catch (_) {}
+      const text = node('textarea'); text.rows=2; text.maxLength=10000;
+      text.placeholder=t('Write a note…','随手记点什么…'); text.setAttribute('aria-label',t('Quick note','速记')); text.value=saved.body || '';
+      const tags = Core.labels(saved.tags);
+      const url = node('input'); url.type='url'; url.placeholder=t('Original link','原文链接'); url.setAttribute('aria-label',url.placeholder); url.value=saved.url || '';
+      const link = node('select'); link.setAttribute('aria-label',t('Related item','关联条目'));
+      link.append(new Option(t('Choose a related item','选择关联条目'),''));
+      for (const e of entities()) link.append(new Option(e.label,e.type+':'+e.id)); link.value=saved.link || '';
+      const extra=node('details','','note-extra'); extra.append(node('summary',t('Add link','添加关联')),link,url); extra.open=Boolean(saved.link||saved.url);
+      const stashQuick=()=>{ if(current()) try { localStorage.setItem(draft,JSON.stringify({body:text.value,tags,url:url.value,link:link.value})); } catch(error){message(error);} };
+      const cat=action('',()=>chooseCategory(cat,tags,(tag,isNew)=>{
+        const state=read(); const i=tags.indexOf(tag);
+        if(i<0 && tags.length>=12) throw new Error(t('Choose at most 12 tags','最多选择 12 个标签'));
+        if(i>=0 && !isNew) tags.splice(i,1); else if(i<0) tags.push(tag);
+        stashQuick(); labelCat();
+        if(isNew && !state.categories.includes(tag)) write({...state,categories:[...state.categories,tag]});
+      }),'note-classify');
+      const labelCat=()=>{cat.textContent=tags.join(' · ') || t('Inbox (uncategorized)','待整理（未分类）');}; labelCat();
+      cat.setAttribute('aria-expanded','false');
+      const tag=iconButton('tag',t('Insert hashtag','插入标签'),()=>{
+        const start=text.selectionStart, end=text.selectionEnd;
+        text.setRangeText((start && !/\s/.test(text.value[start-1])?' #':'#'),start,end,'end');text.focus();stashQuick();
+      });
+      const send=node('button',t('Save note','记一笔'),'notes-primary'); send.type='submit';
+      const bar=node('div','','note-capture-bar'); const slot=node('div','','note-menu-slot');slot.append(cat);
+      bar.append(slot,tag,extra,send); capture.append(text,bar);
+      let ime=false;
+      capture.addEventListener('compositionstart',()=>{ime=true;});capture.addEventListener('compositionend',()=>{ime=false;stashQuick();});
+      capture.addEventListener('input',stashQuick);capture.addEventListener('change',stashQuick);
+      text.addEventListener('keydown',e=>{if(e.key==='Enter' && (e.metaKey||e.ctrlKey) && !ime && !e.isComposing){e.preventDefault();capture.requestSubmit();}});
+      capture.addEventListener('submit',e=>{
+        e.preventDefault(); if(!current()||ime||!text.value.trim()) return;
+        try {
+          if(url.value && !Core.safeUrl(url.value)) throw new Error(t('Use an http or https link.','请使用 http 或 https 链接。'));
+          const split=link.value.indexOf(':');
+          const next=Core.upsert(read(),{id:crypto.randomUUID(),body:text.value,tags,sourceUrl:url.value,links:split>0?[{type:link.value.slice(0,split),id:link.value.slice(split+1)}]:[]});
+          write(next); localStorage.removeItem(draft); filter='all'; query=''; showList();
+          content.querySelector('.note-capture textarea').focus({preventScroll:true});message(t('Note saved.','已记下。'),'success');
+        } catch(error){message(error);}
+      });
+      const controls=node('div','','notes-controls stream-filters'),chips=node('div','','note-filter-chips'),search=node('input');
+      search.type='search';search.placeholder=t('Search notes','搜索笔记'); search.setAttribute('aria-label',search.placeholder);search.value=query;
+      const list=node('ul','','notes-list note-stream');list.id='notes-list';
+      const advanced=iconButton('more',t('New note with details','新建详细笔记'),()=>open());advanced.dataset.noteNew='';
+      bar.insertBefore(advanced,send);
+      controls.append(chips,search);content.append(capture,controls,list);
+      function update(note, patch, category) {
+        if(!current())return;
+        const state=read(),latest=state.notes.find(n=>n.id===note.id);
+        if(JSON.stringify(latest)!==JSON.stringify(note)) throw new Error(t('This note changed. Reopen it to continue.','笔记已有更改，请重新打开。'));
+        if(category && !state.categories.includes(category))state.categories.push(category);
+        const changed = { ...latest, ...patch };
+        if (patch.body !== undefined && latest.title === latest.body.split('\n')[0].trim().slice(0, 80)) changed.title = '';
+        write(Core.upsert(state, changed));
+      }
+      function card(note) {
+        const item=node('li','','note-card'); item.dataset.cardId=note.id;
+        const head=node('div','','note-card-head'), stamp=node('time');
+        if(note.updatedAt || note.createdAt){const date=new Date(note.updatedAt||note.createdAt);stamp.dateTime=date.toISOString();stamp.textContent=date.toLocaleString(window.DailySpaceI18n?.localeTag?.(),{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});}
+        const edit=iconButton('more',t('Edit note','编辑笔记')+' · '+note.title,()=>open(note.id));edit.dataset.noteId=note.id;edit.classList.add('notes-list-open');
+        const pin=iconButton('pin',t('Pin note','置顶笔记'),()=>{try{update(note,{pinned:!note.pinned});}catch(e){message(e);}});pin.setAttribute('aria-pressed',String(note.pinned));head.append(stamp,pin,edit);item.append(head);
+        if(note.title!==note.body.split('\n')[0].trim().slice(0,80))item.append(node('strong',note.title));
+        const body=node('div','','note-card-text'),lines=note.body.split('\n');
+        for(const [index,line] of lines.entries()){
+          const match=/^(\s*- \[)([ xX])(\]\s*)(.*)$/.exec(line);
+          if(!match){body.append(node('div',line||'\u00a0'));continue;}
+          const label=node('label','','note-check'),box=node('input');box.type='checkbox';box.checked=match[2]!==' ';
+          box.addEventListener('change',()=>{try{const next=[...lines];next[index]=match[1]+(box.checked?'x':' ')+match[3]+match[4];update(note,{body:next.join('\n')});}catch(e){box.checked=!box.checked;message(e);}});
+          label.append(box,node('span',match[4]));body.append(label);
+        }
+        item.append(body);
+        if(lines.length>6||note.body.length>320){
+          body.classList.toggle('note-collapsed',!expanded.has(note.id)); const expand=action(expanded.has(note.id)?t('Show less','收起'):t('Read more','展开全文'),()=>{
+            const collapsed=body.classList.toggle('note-collapsed');if(collapsed)expanded.delete(note.id);else expanded.add(note.id);expand.setAttribute('aria-expanded',String(!collapsed));expand.textContent=collapsed?t('Read more','展开全文'):t('Show less','收起');});
+          expand.setAttribute('aria-expanded',String(expanded.has(note.id)));item.append(expand);
+        }
+        for(const rel of note.links){const a=node('a',entityLabel(rel),'note-link');a.href=Core.href(rel);item.append(a);}
+        const foot=node('div','','note-card-foot');
+        const pick=btn=>chooseCategory(btn,note.tags,(tag,isNew)=>{
+          const selected=note.tags.includes(tag);
+          const next=selected&&!isNew?note.tags.filter(v=>v!==tag):Core.labels([...note.tags,tag]);
+          update(note,{tags:next},isNew?tag:null);
+        });
+        for(const tag of note.tags.length?note.tags:[null]){
+          const slot=node('span','','note-menu-slot'),btn=action(tag || t('+ Categorize…','+ 归类到…'),()=>pick(btn),tag?'note-tag':'note-classify');
+          btn.setAttribute('aria-expanded','false');slot.append(btn);foot.append(slot);
+        }
+        const actions=node('div','','note-operations');
+        const task=iconButton('task',t('Create task','生成今日任务'),()=>{if(current())createTask(note);});
+        const context=iconButton('context',t('Agent context','Agent 资料'),()=>{if(!current())return;try{selectNote(note.id,!selectedIds().includes(note.id));context.setAttribute('aria-pressed',String(selectedIds().includes(note.id)));}catch(e){message(e);}});
+        context.setAttribute('aria-pressed',String(selectedIds().includes(note.id)));
+        actions.append(task,context,iconButton('agent',t('Ask Agent','询问 Agent'),()=>{if(current())askAgent(note);}));foot.append(actions);item.append(foot);return item;
+      }
+      function renderCards(){
+        const state=read();
+        const matches=n=>filter==='all'||(filter==='inbox'&&!n.tags.length)||(filter==='pinned'&&n.pinned)||(filter.startsWith('tag:')&&n.tags.includes(filter.slice(4)));
+        const visible=state.notes.filter(n=>matches(n)&&[n.title,n.body,...n.tags].join(' ').toLowerCase().includes(query.toLowerCase()));
+        visible.sort((a,b)=>Number(b.pinned)-Number(a.pinned)||(b.createdAt||0)-(a.createdAt||0));
+        list.replaceChildren(...visible.map(card));
+        if(!visible.length)list.append(node('li',query?t('No matching notes','没有匹配的笔记'):t('No notes here yet','这里还没有笔记'),'notes-helper'));
+        chips.replaceChildren();
+        function chip(id,label,count){
+          const btn=action(label,()=>{filter=id;renderCards();chips.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});},'note-filter');
+          btn.append(node('span',String(count)));btn.setAttribute('aria-pressed',String(id===filter));btn.dataset.noteFilter=id;
+          if(id==='inbox'&&count)btn.classList.add('has-inbox');chips.append(btn);
+        }
+        chip('all',t('All','全部'),state.notes.length);chip('inbox',t('Inbox','待整理'),state.notes.filter(n=>!n.tags.length).length);chip('pinned',t('Pinned','置顶'),state.notes.filter(n=>n.pinned).length);
+        for(const tag of Core.categories(state))chip('tag:'+tag,tag,state.notes.filter(n=>n.tags.includes(tag)).length);
+        const slot=node('div','','note-menu-slot');const add=action(t('+ New category','+ 新建分类'),()=>chooseCategory(add,[],tag=>{
+          const latest=read();write({...latest,categories:Core.labels([...latest.categories,tag])});
+        },true));slot.append(add);chips.append(slot);
+      }
+      refreshStream = () => {
+        const el = categoryMenu?.toggle || document.activeElement;
+        const item = el?.closest('[data-card-id]'), selector = 'button,input,a';
+        const index = item ? [...item.querySelectorAll(selector)].indexOf(el) : -1;
+        const chipId = el?.dataset.noteFilter;
+        if (categoryMenu && !capture.contains(categoryMenu.toggle)) closeCategory();
+        renderCards();
+        if (index >= 0) {
+          const row = list.querySelector('[data-card-id="' + CSS.escape(item.dataset.cardId) + '"]');
+          (row?.querySelectorAll(selector)[index] || chips.querySelector('[aria-pressed=true]'))?.focus({preventScroll:true});
+        } else if (chipId) chips.querySelector('[data-note-filter="' + CSS.escape(chipId) + '"]')?.focus({preventScroll:true});
+      };
+      search.addEventListener('input',()=>{query=search.value;renderCards();});renderCards();
+    }
+
+    function editorLayer(editing) {
+      if (!standalone) return;
+      panel.setAttribute('role', editing ? 'dialog' : 'region');
+      if (editing) {
+        panel.setAttribute('aria-modal','true');root.dataset.dialogRoot = '';
+        closeButton.dataset.dialogClose = '';
+      } else {
+        panel.removeAttribute('aria-modal');delete root.dataset.dialogRoot;delete closeButton.dataset.dialogClose;
+      }
+    }
     function showList() {
+      closeCategory(); editorLayer(false);
       window.DailySpaceLayoutMotion?.cancel(panel);
       const leavingEditor = mode === 'edit', previousId = activeId;
       listSignature = listVersion();
       mode = 'list'; root.dataset.noteView = mode; form = null; activeId = null; draftKey = ''; heading.textContent = t('Notes', '笔记'); content.replaceChildren();
       panel.querySelector('.notes-footer')?.remove();
       content.className = 'notes-body';
+      if (standalone) {
+        stream(); if (leavingEditor) restoreList(previousId);
+        return;
+      }
       const controls = node('div', '', 'notes-controls'), search = node('input'); search.type = 'search'; search.placeholder = t('Search notes or tags', '搜索笔记或标签'); search.setAttribute('aria-label', search.placeholder); search.value = query;
       const list = node('ul', '', 'notes-list'); list.id = 'notes-list';
       const render = () => {
@@ -183,11 +389,15 @@
       window.DailySpaceLayoutMotion?.cancel(panel);
       const state = read(), stored = id ? state.notes.find(note => note.id === id) : null;
       if (id && !stored) { showList(); message(t('This note is no longer available.', '这篇笔记已不存在。')); return; }
+      closeCategory(); editorLayer(true);
       mode = 'edit'; root.dataset.noteView = mode; activeId = id; draftKey = draftName(id); baseline = JSON.stringify(stored);
       let draft = null; try { draft = parse(draftKey); } catch (_) {}
       const value = draft || stored || { title: '', body: '', tags: [], links: initialLink ? [initialLink] : [] };
       workingId = stored?.id || Core.normalizeNote({ ...value, title: value.title || 'draft' })?.id || crypto.randomUUID();
-      if (draft?.baseline !== undefined) baseline = draft.baseline;
+      if (draft?.baseline !== undefined) {
+        try { baseline = JSON.stringify(Core.normalizeNote(JSON.parse(draft.baseline))); }
+        catch (_) { baseline = draft.baseline; }
+      }
       formLinks = Core.links(value.links);
       heading.textContent = stored ? t('Note', '笔记') : t('New note', '新建笔记');
       content.replaceChildren(); content.className = 'notes-body notes-editor-body';
@@ -274,12 +484,12 @@
         if (!latest) { showList(); return; }
         if (JSON.stringify(latest) !== baseline) { stash(); showConflict(latest); message(t('The note changed. Review it before deleting.', '笔记已有更改，请检查后再删除。')); return; }
         note = latest;
-        write({ notes: current.notes.filter(item => item.id !== note.id) });
+        write({ ...current, notes: current.notes.filter(item => item.id !== note.id) });
         try { localStorage.removeItem(draftKey); selectNote(note.id, false); } catch (_) {}
         draftKey = ''; form = null; historyController.push({ mode: 'list' }); showList();
         const undo = () => {
           if (!ready() || owner() !== who) return;
-          try { const value = read(); if (!value.notes.some(item => item.id === note.id)) write({ notes: [note, ...value.notes] }); } catch (error) { message(error); }
+          try { const value = read(); if (!value.notes.some(item => item.id === note.id)) write({ ...value, notes: [note, ...value.notes] }); } catch (error) { message(error); }
         };
         // The shared bar is outside a modal's focus trap. Keep the same undo
         // reachable inside the note sheet until its normal six-second expiry.
@@ -288,8 +498,8 @@
         window.DailySpaceUndo?.offer(t('Note deleted', '已删除笔记'), undo);
       } catch (error) { message(error); }
     }
-    function createTask() {
-      const note = saveEditor(); if (!note) return;
+    function createTask(savedNote) {
+      const note = savedNote || saveEditor(); if (!note) return;
       if (!Tasks?.saveTask) { location.href = `todo.html?focus=note&id=${encodeURIComponent(note.id)}`; return; }
       try {
         const tasks = Tasks.getTasks();
@@ -300,20 +510,24 @@
         // Recover that relation on retry instead of creating another task.
         const legacyUrl = new URL(`todo.html?focus=note&id=${encodeURIComponent(note.id)}`, location.href).href;
         const task = tasks.find(item => [noteUrl, legacyUrl].some(url => item.sourceUrl === url || String(item.notes || '').includes(url))) ||
-          Tasks.saveTask({ text: note.title, notes: `${note.body.slice(0, 9500)}\n\n${t('Source note', '来源笔记')}: ${noteUrl}`, sourceUrl: noteUrl, inbox: true, dueDate: null, dueTime: null, categoryId: null, repeat: null });
+          Tasks.saveTask({ text: note.title, notes: `${note.body.slice(0, 9500)}\n\n${t('Source note', '来源笔记')}: ${noteUrl}`, sourceUrl: noteUrl, inbox: !savedNote, plannedDate: savedNote ? window.DailySpaceFocusCore.localDate() : null, dueDate: savedNote ? window.DailySpaceFocusCore.localDate() : null, dueTime: null, categoryId: null, repeat: null });
         if (!task?.id) throw new Error(t('The task could not be created.', '任务未能创建。'));
-        const next = write(Core.upsert(read(), { ...note, links: [...note.links, { type: 'todo', id: task.id }] }));
+        const current = read(), latest = current.notes.find(item => item.id === note.id);
+        if (!latest) throw new Error(t('This note was removed.','这篇笔记已被删除。'));
+        const next = write(Core.upsert(current, { ...latest, links: [...latest.links, { type: 'todo', id: task.id }] }));
         const updated = next.notes.find(item => item.id === note.id);
-        baseline = JSON.stringify(updated); formLinks = updated.links; showEditor(note.id); message(t('Task created in the workbench. Both records keep their link.', '已在工作台生成任务，并保留双向关联。'));
+        if (!savedNote) { baseline = JSON.stringify(updated); formLinks = updated.links; showEditor(note.id); }
+        message(t('Task created in the workbench. Both records keep their link.', '已在工作台生成任务，并保留双向关联。'));
       } catch (error) { message(error); }
     }
-    function askAgent() {
-      const note = saveEditor(); if (!note) return;
+    function askAgent(savedNote) {
+      const note = savedNote || saveEditor(); if (!note) return;
       try { selectNote(note.id, true); } catch (error) { message(error); return; }
       if (!window.DailySpaceAgentUi) { message(t('Open the workbench to ask Agent about this saved note.', '可回到工作台，向代理询问这篇已保存笔记。')); return; }
-      close();
+      const who = owner();
+      if (!savedNote) close();
       setTimeout(() => {
-        if (!ready() || owner() !== activeOwner) return;
+        if (!ready() || owner() !== who) return;
         window.DailySpaceAgentUi.setOpen(true); window.DailySpaceAgentUi.focusComposer();
         const input = document.querySelector('.todo-agent-input');
         if (input && !input.value) input.value = t('Summarize the selected notes and suggest a next step, citing sources.', '请总结选中的笔记，建议下一步，并标明来源。');
@@ -350,11 +564,13 @@
     function refresh() {
       if (standalone) { document.getElementById('toolbox-title').textContent = t('Notes', '笔记'); document.getElementById('toolbox-description').textContent = t('Ideas and references, connected to your work.', '记录想法与资料，连接日常工作。'); document.title = `${t('Notes', '笔记')} · dayfly`; }
       if (!root.hidden && (!ready() || owner() !== activeOwner)) { draftKey = ''; form = null; close(true, true); }
+      if (!ready() || (pageOwner && owner() !== pageOwner)) { closeCategory(); filter='all'; query=''; listReturn=null; if(root.hidden)content.replaceChildren(); }
       if (standalone && pageOwner && owner() !== pageOwner) { history.replaceState({ ...history.state, notesPage: { mode: 'list' } }, '', 'notes.html'); pageOwner = owner(); }
       if (standalone && root.hidden && ready()) openFromUrl();
       if (active() && mode === 'list') {
         try {
           if (listSignature !== listVersion()) {
+            if (standalone && refreshStream) { listSignature = listVersion(); refreshStream(); queueRelations(); return; }
             const focused = document.activeElement, search = content.querySelector('input[type=search]');
             const selection = focused === search ? [search.selectionStart, search.selectionEnd] : null;
             const noteId = focused?.dataset.noteId, creating = focused?.hasAttribute('data-note-new');

@@ -35,6 +35,10 @@ test('explicit task and workbench reorders preserve position continuity without 
       Element.prototype.animate = function (frames, options) {
         const animation = native.call(this,frames,options);
         if (options?.duration === 180 && Array.isArray(frames) && String(frames[0]?.transform || '').startsWith('translate(')) {
+          if (window.holdReorderFrame && this.matches('#todo-list > .todo-item')) {
+            animation.pause();
+            animation.currentTime = 10;
+          }
           window.layoutMoves.push({ key: this.dataset.motionKey || this.dataset.id || this.dataset.overviewWidget || this.dataset.workbenchSection, parent: this.parentElement.className, frames, duration: options.duration });
         }
         return animation;
@@ -107,15 +111,24 @@ test('explicit task and workbench reorders preserve position continuity without 
   });
   await t.test('pressing a moving checkbox preserves its hit target through pointer up', async () => {
     const { page } = await pageFor({ isMobile:true,hasTouch:true }); await page.locator('[data-planning-mode=top]').click();
-    await page.locator('[data-planning-move=first][data-planning-delta="1"]').focus(); await page.keyboard.press('Enter');
-    await page.waitForFunction(() => window.layoutMoves.length>0);
-    await page.evaluate(() => {
-      for(const row of document.querySelectorAll('#todo-list > .todo-item')) for(const animation of row.getAnimations()) {
-        if(animation.effect?.getTiming().duration===180) { animation.currentTime=20; animation.pause(); }
-      }
+    const checkbox = page.locator('#todo-list > [data-id=first] .todo-check-target');
+    await page.evaluate(() => { window.holdReorderFrame = true; });
+    const reorder = page.locator('[data-planning-move=first][data-planning-delta="1"]');
+    await reorder.scrollIntoViewIfNeeded();
+    await reorder.focus(); await page.keyboard.press('Enter');
+    await page.waitForFunction(() => window.layoutMoves.some(move => move.key === 'first'));
+    // Sample a painted intermediate frame, then send real pointer input to that position.
+    await checkbox.scrollIntoViewIfNeeded();
+    const point = await checkbox.evaluate(async element => {
+      const row = element.closest('.todo-item');
+      await Promise.all(row.getAnimations().map(animation => animation.ready));
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const rect = element.getBoundingClientRect();
+      const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+      return {x,y,moving:getComputedStyle(row).transform !== 'none',hit:element.contains(document.elementFromPoint(x,y))};
     });
-    const checkbox=page.locator('#todo-list > [data-id=first] .todo-check-target'); const box=await checkbox.boundingBox();
-    assert.ok(box);await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();await page.mouse.up();
+    assert.ok(point.moving && point.hit, 'the sampled frame shows the moving first checkbox under the pointer');
+    await page.mouse.move(point.x,point.y); await page.mouse.down(); await page.mouse.up();
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('todo-app-v2')).todos.find(task=>task.id==='first').completedAt>0);
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('todo-app-v2')).todos.find(task=>task.id==='second').completed),false);
   });

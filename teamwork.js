@@ -31,9 +31,12 @@
     members: [],
   };
 
+  const ready = () => window.DailySpaceWorkbenchPreferences.ready();
+  const owner = () => window.DailySpaceView.owner();
+  let draftOwner = owner();
   let state = loadState();
 
-  const fields = document.querySelectorAll("[data-field]");
+  const fields = document.querySelectorAll("#teamwork-personal-draft [data-field]");
   const memberList = document.getElementById("teamwork-member-list");
   const memberForm = document.getElementById("teamwork-member-form");
   const memberNameInput = document.getElementById("teamwork-member-name");
@@ -48,6 +51,7 @@
 
   function loadState() {
     try {
+      if (!ready()) return cloneDefaults();
       const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
       if (!parsed || typeof parsed !== "object") return cloneDefaults();
       const merged = {
@@ -70,6 +74,7 @@
   }
 
   function saveState() {
+    if (!ready() || owner() !== draftOwner) return;
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   }
 
@@ -265,14 +270,19 @@
 
   window.addEventListener("daily-space-locale-changed", () => render());
 
-  applyFields();
-  render();
-  initWorkspacePanel();
+  function refreshPrivateDraft() {
+    draftOwner = owner(); state = loadState();
+    const draft = document.getElementById('teamwork-personal-draft');
+    draft.hidden = !ready(); applyFields(); render();
+  }
+  window.addEventListener('daily-space-auth-updated',refreshPrivateDraft);
+  window.addEventListener('daily-space-user-sync-updated',refreshPrivateDraft);
+  refreshPrivateDraft();
+  window.addEventListener('dayfly-team-open', initWorkspacePanel, { once:true });
 })();
 
 function initWorkspacePanel() {
   const STORAGE_SELECTED = "daily-space-selected-workspace-v1";
-  const STORAGE_AUTH = "daily-space-auth-v1";
 
   const signedOut = document.getElementById("teamwork-workspace-signed-out");
   const signedIn = document.getElementById("teamwork-workspace-signed-in");
@@ -329,40 +339,46 @@ function initWorkspacePanel() {
   }
 
   function writeSelectedId(id) {
+    const previous = readSelectedId();
     selectedId = String(id || "").trim();
     try {
       if (selectedId) localStorage.setItem(STORAGE_SELECTED, selectedId);
       else localStorage.removeItem(STORAGE_SELECTED);
+      if (previous !== selectedId) {
+        for (const el of [cloudMembers,pendingList,inviteLink,document.getElementById('teamwork-assignment-list')]) el?.replaceChildren();
+        document.getElementById('team-people')?.close();
+        window.dispatchEvent(new Event('dayfly-workspace-selected'));
+      }
     } catch (_) {
       /* ignore */
     }
   }
 
+  document.getElementById('team-sign-in').addEventListener('click', () => {
+    window.DailySpaceAuth?.startGoogleSignIn().catch(error => setStatus(error.message,true));
+  });
+  let sessionEpoch = 0;
   async function request(path, init) {
+    const epoch = sessionEpoch, who = window.DailySpaceView.owner();
+    const workspaceAtRequest = selectedId;
     const response = await fetch(path, init);
     const payload = await response.json().catch(() => ({}));
+    if (epoch !== sessionEpoch || who !== window.DailySpaceView.owner() || workspaceAtRequest !== selectedId) throw Object.assign(new Error('Workspace changed.'), { code:'WORKSPACE_CHANGED' });
     if (!response.ok) {
       throw new Error(payload.error || "Request failed");
     }
     return payload;
   }
 
-  async function refreshSession() {
+  async function refreshSession(epoch) {
     try {
       const payload = await request("/api/auth/me");
-      sessionUser = payload.user || null;
+      if (epoch !== sessionEpoch) return;
+      const account = String(payload.user?.email || payload.user?.userId || '').trim().toLowerCase();
+      sessionUser = account && account === String(window.DailySpaceView.owner()).toLowerCase() ? payload.user : null;
     } catch (_) {
+      if (epoch !== sessionEpoch) return;
       sessionUser = null;
-    }
-    if (!sessionUser) {
-      try {
-        const cached = JSON.parse(localStorage.getItem(STORAGE_AUTH) || "null");
-        if (cached && cached.email) {
-          /* UI may show signed-in locally, but APIs need cookie session */
-        }
-      } catch (_) {
-        /* ignore */
-      }
     }
     return sessionUser;
   }
@@ -474,7 +490,7 @@ function initWorkspacePanel() {
     }
     pendingList.innerHTML = rows
       .map((invite) => {
-        const url = `${window.location.origin}/teamwork.html?invite=${encodeURIComponent(invite.token)}`;
+        const url = `${window.location.origin}/planner.html?mode=team&invite=${encodeURIComponent(invite.token)}`;
         return `<li>
           <span data-i18n-ignore="true">${escapeHtml(invite.email)} · ${escapeHtml(invite.role || "member")}</span>
           <div class="teamwork-pending-actions">
@@ -552,6 +568,7 @@ function initWorkspacePanel() {
       const summaryPayload = await request(`/api/workspaces/${encodeURIComponent(workspace.id)}/task-summary`);
       renderAssignmentSummary(summaryPayload.summary || []);
     } catch (error) {
+      if (error.code === "WORKSPACE_CHANGED") return;
       setStatus(error.message || "Failed to load workspace members.", true);
     }
   }
@@ -583,12 +600,15 @@ function initWorkspacePanel() {
       });
       writeSelectedId(accepted.workspace?.id || "");
       setStatus(`Joined ${accepted.workspace?.name || "workspace"}.`);
+      const current = new URL(window.location.href);
+      if (current.searchParams.get("invite") === token) {
+        current.searchParams.delete("invite");
+        window.history.replaceState(window.history.state, "", current.pathname + current.search + current.hash);
+      }
       await loadWorkspaces();
     } catch (error) {
+      if (error.code === "WORKSPACE_CHANGED") return;
       setStatus(error.message || "Unable to accept invite.", true);
-    } finally {
-      url.searchParams.delete("invite");
-      window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
     }
   }
 
@@ -612,7 +632,8 @@ function initWorkspacePanel() {
         setStatus(`Created ${payload.workspace?.name || "workspace"}.`);
         await loadWorkspaces();
       } catch (error) {
-        setStatus(error.message || "Failed to create workspace.", true);
+        if (error.code === "WORKSPACE_CHANGED") return;
+      setStatus(error.message || "Failed to create workspace.", true);
       }
     });
   }
@@ -658,7 +679,7 @@ function initWorkspacePanel() {
         });
         inviteEmail.value = "";
         if (inviteRole) inviteRole.value = "member";
-        const path = payload.invite?.invitePath || `/teamwork.html?invite=${payload.invite?.token || ""}`;
+        const path = payload.invite?.invitePath || `/planner.html?mode=team&invite=${payload.invite?.token || ""}`;
         const full = `${window.location.origin}${path}`;
         if (inviteLink) {
           inviteLink.hidden = false;
@@ -667,7 +688,8 @@ function initWorkspacePanel() {
         setStatus(`Invite created for ${payload.invite.email}.`);
         await loadActiveWorkspaceDetails();
       } catch (error) {
-        setStatus(error.message || "Failed to create invite.", true);
+        if (error.code === "WORKSPACE_CHANGED") return;
+      setStatus(error.message || "Failed to create invite.", true);
       }
     });
   }
@@ -682,7 +704,8 @@ function initWorkspacePanel() {
         setStatus(`Left ${workspace.name}.`);
         await loadWorkspaces();
       } catch (error) {
-        setStatus(error.message || "Failed to leave workspace.", true);
+        if (error.code === "WORKSPACE_CHANGED") return;
+      setStatus(error.message || "Failed to leave workspace.", true);
       }
     });
   }
@@ -704,7 +727,8 @@ function initWorkspacePanel() {
         writeSelectedId("");
         await loadWorkspaces();
       } catch (error) {
-        setStatus(error.message || "Failed to delete workspace.", true);
+        if (error.code === "WORKSPACE_CHANGED") return;
+      setStatus(error.message || "Failed to delete workspace.", true);
       }
     });
   }
@@ -737,7 +761,8 @@ function initWorkspacePanel() {
         setStatus("Invite revoked.");
         await loadActiveWorkspaceDetails();
       } catch (error) {
-        setStatus(error.message || "Failed to revoke invite.", true);
+        if (error.code === "WORKSPACE_CHANGED") return;
+      setStatus(error.message || "Failed to revoke invite.", true);
       }
       return;
     }
@@ -758,7 +783,8 @@ function initWorkspacePanel() {
         setStatus("Member removed.");
         await loadActiveWorkspaceDetails();
       } catch (error) {
-        setStatus(error.message || "Failed to remove member.", true);
+        if (error.code === "WORKSPACE_CHANGED") return;
+      setStatus(error.message || "Failed to remove member.", true);
       }
     }
   });
@@ -782,24 +808,31 @@ function initWorkspacePanel() {
       setStatus("Role updated.");
       await loadActiveWorkspaceDetails();
     } catch (error) {
+      if (error.code === "WORKSPACE_CHANGED") return;
       setStatus(error.message || "Failed to update role.", true);
       await loadActiveWorkspaceDetails();
     }
   });
 
   window.addEventListener("daily-space-auth-updated", () => {
-    boot();
+    sessionEpoch++;
+    sessionUser = null; workspaces = []; selectedId = '';
+    for (const element of [cloudMembers,pendingList,inviteLink,selectEl,roleLine,document.getElementById('teamwork-assignment-list')]) element?.replaceChildren();
+    renderWorkspaceShell(); boot();
   });
 
   async function boot() {
     setStatus("");
-    await refreshSession();
+    const epoch = sessionEpoch;
+    await refreshSession(epoch);
+    if (epoch !== sessionEpoch) return;
     renderWorkspaceShell();
-    if (!sessionUser) return;
+    if (!sessionUser) { await handleInviteFromUrl(); return; }
     try {
       await loadWorkspaces();
       await handleInviteFromUrl();
     } catch (error) {
+      if (error.code === "WORKSPACE_CHANGED") return;
       setStatus(error.message || "Failed to load workspaces.", true);
     }
   }

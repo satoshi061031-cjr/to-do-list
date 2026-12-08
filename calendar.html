@@ -18,7 +18,6 @@
     <script src="focus-core.js"></script>
     <script src="notes-core.js"></script>
     <script src="record-history-core.js"></script>
-    <script src="habits-core.js"></script>
     <script src="workspace-tools-core.js"></script>
     <script src="reminder-client.js"></script>
     <script src="daily-loop.js"></script>
@@ -34,6 +33,7 @@
     <link rel="stylesheet" href="m-dock.css" />
     <link rel="stylesheet" href="calendar.css" />
     <link rel="stylesheet" href="mobile-typography.css" />
+    <link rel="stylesheet" href="focus-workbench.css" />
     <link rel="stylesheet" href="components.css" />
     <link rel="stylesheet" href="visual-refinement.css" />
     <link rel="stylesheet" href="phone-layout.css" />
@@ -64,7 +64,7 @@
           <details class="sidebar-more" open>
             <summary class="sidebar-more-summary">More</summary>
             <a href="travel.html" class="sidebar-page-link">Travel</a>
-            <a href="teamwork.html" class="sidebar-page-link">Teamwork</a>
+            <a href="planner.html?mode=team" class="sidebar-page-link">Teamwork</a>
           </details>
         </div>
       </aside>
@@ -87,6 +87,10 @@
                 <div class="page-action-cluster"></div>
               </div>
               <div class="cal-toolbar" aria-label="Calendar controls">
+                <div class="cal-mode-switch" data-i18n-ignore role="group" aria-label="Calendar view">
+                  <button type="button" data-calendar-view="schedule" aria-pressed="true">Schedule</button>
+                  <button type="button" data-calendar-view="review" aria-pressed="false">Review</button>
+                </div>
                   <div class="cal-range" role="group" aria-label="Week range">
                     <button type="button" class="cal-range-nav" id="calendar-prev" aria-label="Previous week">‹</button>
                     <button type="button" class="cal-range-pill" id="calendar-range" aria-live="polite">
@@ -124,6 +128,8 @@
               </div>
             </header>
 
+            <section id="calendar-review" data-i18n-ignore aria-label="Weekly review" hidden></section>
+            <p id="review-status" role="status" hidden></p>
             <div class="cal-week" id="week-grid">
               <div class="cal-week-head" id="week-head"></div>
               <div class="cal-week-allday" id="week-allday"></div>
@@ -226,6 +232,7 @@
     </button>
 
     <script src="undo-bar.js"></script>
+    <script src="toolbox-tasks.js"></script>
     <script src="calendar.js"></script>
     <script src="calendar-mobile.js"></script>
     <script src="task-details.js"></script>
@@ -233,6 +240,7 @@
     <script src="agent-sources.js"></script>
     <script src="agent-ui.js"></script>
     <script src="workspace-tools.js"></script>
+    <script src="focus-workbench.js"></script>
     <script src="notes-workbench.js"></script>
     <script src="record-history.js"></script>
   </body>

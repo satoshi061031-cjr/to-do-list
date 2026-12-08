@@ -23,6 +23,52 @@
 
   /** @type {"personal"|"team"} */
   let boardMode = "personal";
+  let onlyMine = false;
+  const teamRequested = () => {
+    const params = new URLSearchParams(location.search);
+    if (params.get('mode') === 'personal') return false;
+    return params.get('mode') === 'team' || params.has('teamBoard') || params.has('invite');
+  };
+  function setProjectMode(team) {
+    const url = new URL(location.href);
+    if (team) url.searchParams.set('mode','team');
+    else {
+      for (const key of ['mode','teamBoard','workspace','card']) url.searchParams.delete(key);
+      if (url.searchParams.has('invite')) url.searchParams.set('mode','personal');
+    }
+    if (url.href !== location.href) history.pushState(null,'',url);
+    applyProjectMode();
+  }
+  function applyProjectMode() {
+    const team = teamRequested();
+    if (!team) document.getElementById('team-people')?.close();
+    if (!team && isTeamMode()) selectPlanner(selectedPlannerId);
+    if (team && !isTeamMode() && teamBoards.length) {
+      let preferred;
+      try { preferred = sessionStorage.getItem(teamBoardKey()); } catch (_) {}
+      selectTeamBoard(teamBoards.find(board => board.id === preferred)?.id || teamBoards[0].id);
+    }
+    renderModeControls();
+    if (team) window.dispatchEvent(new Event('dayfly-team-open'));
+  }
+  function teamBoardKey() { return 'dayfly-team-board:' + plannerOwner() + ':' + selectedWorkspaceId; }
+  function renderModeControls() {
+    const team = teamRequested() || isTeamMode();
+    document.getElementById('personal-controls').hidden = team;
+    document.getElementById('team-controls').hidden = !team;
+    document.querySelector('.planner-board-scroll').hidden = team && !isTeamMode();
+    document.querySelector('.planner-toolbar').hidden = team && !isTeamMode();
+    if (team && !isTeamMode()) document.getElementById('planner-status-strip').hidden = true;
+    for (const btn of document.querySelectorAll('[data-project-mode]')) btn.setAttribute('aria-pressed', String((btn.dataset.projectMode === 'team') === team));
+    const assigned = document.getElementById('assigned-to-me');
+    assigned.textContent = t('Assigned to me','指派给我')+' ('+(isTeamMode() ? plannerEntries.filter(e => e.assigneeUserId === sessionUserId && !e.completed).length : 0)+')';
+    assigned.setAttribute('aria-pressed',String(onlyMine));
+    const avatars = document.getElementById('team-avatars');
+    avatars.replaceChildren(...teamMembers.slice(0,5).map(m => {
+      const avatar = document.createElement('span'); avatar.textContent = Array.from(m.label || m.userId || '?')[0]; avatar.title = m.label || ''; return avatar;
+    }));
+  }
+
   /** @type {string} */
   let selectedTeamBoardId = "";
   /** @type {{ id: string; name: string; workspaceId: string }[]} */
@@ -285,6 +331,7 @@
   }
 
   function entryMatchesSearch(entry) {
+    if (isTeamMode() && onlyMine && (entry.completed || entry.assigneeUserId !== sessionUserId)) return false;
     const q = plannerSearchQuery.trim().toLowerCase();
     if (!q) return true;
     const hay = [entry.title, entry.note, ...(entry.tags || [])].join(" ").toLowerCase();
@@ -863,6 +910,7 @@
     invalidateTeamView();
     boardMode = "team";
     selectedTeamBoardId = boardId;
+    try { sessionStorage.setItem(teamBoardKey(),boardId); } catch (_) {}
     selectedColumnId = "";
     plannerColumns = []; plannerEntries = [];
     const context = teamContext(true);
@@ -1791,8 +1839,10 @@
   }
 
   function renderPlanner() {
+    renderModeControls();
     window.DailySpaceLayoutMotion?.cancel(plannerBoardEl);
     const boardName = (() => {
+      if (teamRequested() && !isTeamMode()) return selectedWorkspaceName || t('Team workspace','团队空间');
       if (isTeamMode()) {
         const board = teamBoards.find((item) => item.id === selectedTeamBoardId);
         return board ? board.name : "Team board";
@@ -1872,8 +1922,7 @@
   syncPlannerTools();
   document.getElementById("planner-manage").addEventListener("click", () => {
     plannerTools.open = false;
-    if (window.DailySpaceBentoRail) window.DailySpaceBentoRail.setSidebarOpen(true);
-    else openSidebar();
+    document.querySelector('[data-project-mode][aria-pressed=true]')?.focus();
   });
   plannerClearDoneBtn.addEventListener("click", () => {
     plannerTools.open = false;
@@ -2002,5 +2051,16 @@
       requestAnimationFrame(() => window.DailySpaceSearch.highlight(plannerBoardEl.querySelector(`[data-entry-id="${CSS.escape(entry.id)}"]`)));
     } else window.DailySpaceSearch.missing();
   }
-  loadTeamBoards().then(loaded => { if (loaded) renderPlannerSidebar(); });
+  for (const button of document.querySelectorAll('[data-project-mode]')) button.addEventListener('click', () => setProjectMode(button.dataset.projectMode === 'team'));
+  window.addEventListener('popstate',applyProjectMode);
+  window.addEventListener('dayfly-workspace-selected',async () => {
+    onlyMine = false;
+    await loadTeamBoards(); renderPlannerSidebar(); applyProjectMode();
+  });
+  const people = document.getElementById('team-people');
+  document.getElementById('team-people-open').onclick = () => people.showModal();
+  document.getElementById('assigned-to-me').onclick = () => { onlyMine = !onlyMine; renderPlanner(); };
+  window.addEventListener('daily-space-auth-updated',() => { if (people.open) people.close(); onlyMine=false; });
+  applyProjectMode();
+  loadTeamBoards().then(loaded => { if (loaded) { renderPlannerSidebar(); applyProjectMode(); } });
 })();

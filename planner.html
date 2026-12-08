@@ -18,7 +18,6 @@
     <script src="focus-core.js"></script>
     <script src="notes-core.js"></script>
     <script src="record-history-core.js"></script>
-    <script src="habits-core.js"></script>
     <script src="workspace-tools-core.js"></script>
     <script src="reminder-client.js"></script>
     <script src="daily-loop.js"></script>
@@ -32,8 +31,10 @@
     <link rel="stylesheet" href="tokens.css" />
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="m-dock.css" />
+    <link rel="stylesheet" href="teamwork.css" />
     <link rel="stylesheet" href="planner.css" />
     <link rel="stylesheet" href="mobile-typography.css" />
+    <link rel="stylesheet" href="focus-workbench.css" />
     <link rel="stylesheet" href="components.css" />
     <link rel="stylesheet" href="visual-refinement.css" />
     <link rel="stylesheet" href="phone-layout.css" />
@@ -53,36 +54,6 @@
     <div class="layout">
       <aside class="sidebar" id="sidebar" aria-label="Navigation">
         <div class="sidebar-inner">
-          <div class="sidebar-heading">Personal</div>
-          <ul class="category-list" id="planner-workspace-list" role="list"></ul>
-          <div class="sidebar-actions">
-            <button
-              type="button"
-              class="btn btn-sidebar-add"
-              id="toggle-new-planner"
-              aria-expanded="false"
-              aria-controls="new-planner-panel"
-            >
-              + New planner
-            </button>
-            <div class="add-category-panel" id="new-planner-panel" hidden>
-              <input
-                type="text"
-                id="new-planner-name"
-                class="new-category-input"
-                placeholder="Name…"
-                maxlength="48"
-                aria-label="New planner name"
-              />
-              <button type="button" class="btn btn-category-submit" id="save-planner">Add</button>
-            </div>
-          </div>
-          <div class="sidebar-heading">Team boards</div>
-          <p class="planner-team-hint" id="planner-team-hint">Sign in and create a workspace in Teamwork to open shared boards.</p>
-          <ul class="category-list" id="planner-team-board-list" role="list"></ul>
-          <div class="sidebar-actions" id="planner-team-board-actions" hidden>
-            <button type="button" class="btn btn-sidebar-add" id="planner-new-team-board">+ New team board</button>
-          </div>
           <div class="sidebar-heading">Pages</div>
           <a href="todo.html#today" class="sidebar-page-link">Workbench</a>
           <a href="calendar.html" class="sidebar-page-link">Calendar</a>
@@ -92,7 +63,7 @@
           <details class="sidebar-more" open>
             <summary class="sidebar-more-summary">More</summary>
             <a href="travel.html" class="sidebar-page-link">Travel</a>
-            <a href="teamwork.html" class="sidebar-page-link">Teamwork</a>
+            <a href="planner.html?mode=team" class="sidebar-page-link">Teamwork</a>
           </details>
         </div>
       </aside>
@@ -116,6 +87,168 @@
               <p class="planner-mode-badge" id="planner-mode-badge" hidden>Personal</p>
               <span id="planner-crumb-board" hidden>Planner</span>
 
+              <div class="workspace-modes" role="group" aria-label="Projects">
+                <button type="button" data-project-mode="personal">Personal</button>
+                <button type="button" data-project-mode="team">Team</button>
+              </div>
+              <div id="personal-controls" class="board-controls">
+          <ul class="category-list" id="planner-workspace-list" role="list"></ul>
+          <div class="sidebar-actions">
+            <button
+              type="button"
+              class="btn btn-sidebar-add"
+              id="toggle-new-planner"
+              aria-expanded="false"
+              aria-controls="new-planner-panel"
+            >
+              + New planner
+            </button>
+            <div class="add-category-panel" id="new-planner-panel" hidden>
+              <input
+                type="text"
+                id="new-planner-name"
+                class="new-category-input"
+                placeholder="Name…"
+                maxlength="48"
+                aria-label="New planner name"
+              />
+              <button type="button" class="btn btn-category-submit" id="save-planner">Add</button>
+            </div>
+          </div>
+</div>
+              <div id="team-controls" hidden>          <section class="teamwork-card teamwork-workspace-panel" id="teamwork-workspace-panel" aria-label="Shared workspace">
+            <p class="teamwork-kicker">Shared workspace</p>
+
+            <p class="teamwork-workspace-status" id="teamwork-workspace-status" aria-live="polite"></p>
+
+
+            <div class="teamwork-workspace-signed-out" id="teamwork-workspace-signed-out">
+              <p class="teamwork-workspace-hint">Sign in to create or join a shared workspace.</p>
+              <button type="button" class="btn" id="team-sign-in">Sign in with Google</button>
+            </div>
+
+            <div class="teamwork-workspace-signed-in" id="teamwork-workspace-signed-in" hidden>
+              <form class="teamwork-workspace-create" id="teamwork-workspace-create" autocomplete="off">
+                <input
+                  class="teamwork-form-input"
+                  id="teamwork-workspace-name"
+                  name="workspaceName"
+                  placeholder="Workspace name"
+                  maxlength="80"
+                />
+                <button class="btn btn-primary" type="submit">Create workspace</button>
+              </form>
+
+              <div class="teamwork-workspace-switch" id="teamwork-workspace-switch" hidden>
+                <label class="teamwork-field-label" for="teamwork-workspace-select">Active workspace</label>
+                <select class="teamwork-form-input teamwork-workspace-select" id="teamwork-workspace-select"></select>
+                <button class="btn teamwork-new-workspace-btn" type="button" id="teamwork-show-create" hidden>
+                  New workspace
+                </button>
+              </div>
+
+              <div class="teamwork-workspace-active" id="teamwork-workspace-active" hidden>
+                <div class="team-utilities">
+                  <span id="team-avatars"></span>
+                  <button type="button" id="assigned-to-me" aria-pressed="false">Assigned to me</button>
+                  <button type="button" id="team-people-open">Members &amp; invitations</button>
+                </div>
+                <dialog id="team-people" aria-labelledby="team-people-title">
+                  <h2 id="team-people-title">Members &amp; invitations</h2>
+                  <form method="dialog"><button type="submit">Close</button></form>
+                <p class="teamwork-role-line" id="teamwork-role-line" hidden></p>
+                <div class="teamwork-cloud-members" id="teamwork-cloud-members"></div>
+                <form class="teamwork-invite-form" id="teamwork-invite-form" autocomplete="off">
+                  <input
+                    class="teamwork-form-input"
+                    id="teamwork-invite-email"
+                    type="email"
+                    name="inviteEmail"
+                    placeholder="teammate@email.com"
+                    required
+                  />
+                  <select class="teamwork-form-input teamwork-invite-role" id="teamwork-invite-role" aria-label="Invite role">
+                    <option value="member">Member</option>
+                    <option value="admin">Admin</option>
+                  </select>
+                  <button class="btn btn-primary" type="submit">Invite</button>
+                </form>
+                <p class="teamwork-invite-link" id="teamwork-invite-link" hidden></p>
+                <ul class="teamwork-pending-invites" id="teamwork-pending-invites"></ul>
+
+                <div class="teamwork-workspace-actions" id="teamwork-workspace-actions" hidden>
+                  <button type="button" class="btn teamwork-leave-btn" id="teamwork-leave-workspace">Leave workspace</button>
+                  <button type="button" class="btn teamwork-delete-workspace-btn" id="teamwork-delete-workspace" hidden>
+                    Delete workspace
+                  </button>
+                </div>
+
+                <div class="teamwork-assignment-summary" id="teamwork-assignment-summary" hidden>
+                  <p class="teamwork-kicker">Assignments</p>
+                  <p class="teamwork-workspace-hint">From Planner → Team boards.</p>
+                  <ul class="teamwork-assignment-list" id="teamwork-assignment-list"></ul>
+                </div>
+                </dialog>
+              </div>
+            </div>
+          </section>
+
+          <details class="teamwork-card teamwork-personal-draft" id="teamwork-personal-draft">
+            <summary class="teamwork-personal-summary">
+              <span class="teamwork-kicker">Personal only</span>
+              <span class="teamwork-personal-summary-title">Private notes</span>
+              <span class="teamwork-personal-summary-note">Never synced to workspace members</span>
+            </summary>
+
+            <div class="teamwork-personal-body">
+              <p class="teamwork-draft-banner">
+                Guest notes stay on this device. When signed in, notes sync with your personal account and are never shared with workspace members.
+              </p>
+              <div class="teamwork-personal-fields">
+                <input id="teamwork-kicker" class="teamwork-inline-input teamwork-eyebrow" data-field="kicker" placeholder="Notes" hidden />
+                <label class="teamwork-field-label" for="teamwork-title">Title</label>
+                <textarea id="teamwork-title" class="teamwork-inline-input teamwork-card-title" data-field="title" rows="2" placeholder="Name these private notes…"></textarea>
+                <label class="teamwork-field-label" for="teamwork-copy">Description</label>
+                <textarea id="teamwork-copy" class="teamwork-inline-input teamwork-card-copy" data-field="copy" rows="2" placeholder="Optional private description…"></textarea>
+                <input id="teamwork-status-label" class="teamwork-inline-input" data-field="statusLabel" hidden />
+                <input id="teamwork-status-main" class="teamwork-inline-input" data-field="statusMain" hidden />
+                <input id="teamwork-status-sub" class="teamwork-inline-input" data-field="statusSub" hidden />
+              </div>
+
+              <div class="teamwork-grid teamwork-grid--draft" aria-label="Private notes">
+                <article class="teamwork-card teamwork-card--quiet">
+                  <input id="teamwork-focus-kicker" class="teamwork-inline-input teamwork-kicker" data-field="focusKicker" placeholder="Focus" />
+                  <input id="teamwork-focus-title" class="teamwork-inline-input teamwork-card-title" data-field="focusTitle" placeholder="This week’s focus…" />
+                  <textarea id="teamwork-focus-copy" class="teamwork-inline-input teamwork-card-copy" data-field="focusCopy" rows="3" placeholder="What matters most right now…"></textarea>
+                </article>
+
+                <article class="teamwork-card teamwork-card--quiet">
+                  <input id="teamwork-notes-kicker" class="teamwork-inline-input teamwork-kicker" data-field="notesKicker" placeholder="Notes" />
+                  <input id="teamwork-notes-title" class="teamwork-inline-input teamwork-card-title" data-field="notesTitle" placeholder="Private notes" />
+                  <textarea id="teamwork-notes" class="teamwork-inline-input teamwork-card-copy" data-field="notes" rows="3" placeholder="Your private notes…"></textarea>
+                </article>
+              </div>
+
+              <!-- Legacy local fake members/tasks kept in storage for agent compat but hidden from UI -->
+              <div class="teamwork-legacy-draft" hidden>
+                <input id="teamwork-members-kicker" data-field="membersKicker" />
+                <input id="teamwork-members-title" data-field="membersTitle" />
+                <div id="teamwork-member-list"></div>
+                <p id="teamwork-members-empty"></p>
+                <form id="teamwork-member-form"><input id="teamwork-member-name" /><input id="teamwork-member-role" /><button type="submit">Add</button></form>
+                <input id="teamwork-tasks-kicker" data-field="tasksKicker" />
+                <input id="teamwork-tasks-title" data-field="tasksTitle" />
+                <div id="teamwork-task-grid"></div>
+              </div>
+            </div>
+          </details>
+<div class="board-controls">
+          <p class="planner-team-hint" id="planner-team-hint">Sign in and create a workspace in Teamwork to open shared boards.</p>
+          <ul class="category-list" id="planner-team-board-list" role="list"></ul>
+          <div class="sidebar-actions" id="planner-team-board-actions" hidden>
+            <button type="button" class="btn btn-sidebar-add" id="planner-new-team-board">+ New team board</button>
+          </div>
+</div></div>
               <div class="planner-toolbar">
                 <div class="planner-toolbar-actions">
                   <label class="planner-search">
@@ -154,7 +287,10 @@
     <script src="agent-sources.js"></script>
     <script src="agent-ui.js"></script>
     <script src="workspace-tools.js"></script>
+    <script src="teamwork.js"></script>
     <script src="planner.js"></script>
+    <script src="toolbox-tasks.js"></script>
+    <script src="focus-workbench.js"></script>
     <script src="notes-workbench.js"></script>
     <script src="record-history.js"></script>
   </body>

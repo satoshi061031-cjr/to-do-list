@@ -57,3 +57,27 @@ test('Agent receives only explicitly selected saved notes with bounded content a
   assert.ok(selected.every(item => item.body.length === 3000 && item.href.startsWith('todo.html?focus=note&id=')));
   assert.equal(Core.context(state, state.notes.map(item => item.id)).length, 5);
 });
+
+test('v1 notes keep empty categories, pins and explicit hashtag removals across saves', () => {
+  const old = Core.normalize({notes:[note('old')]});
+  assert.equal(old.notes[0].pinned,false);
+  const captured = Core.upsert({...old,categories:['Research','Research']},{id:'quick',body:'散步 #产品灵感 #work #work'});
+  assert.deepEqual(captured.categories,['Research']);
+  assert.deepEqual(Core.categories(captured),['Research','产品灵感','work']);
+  const changed = Core.upsert(captured,{...captured.notes[0],tags:[],pinned:true});
+  assert.deepEqual(changed.notes[0].tags,[]);
+  assert.equal(changed.notes[0].pinned,true);
+  assert.deepEqual(Core.normalize(JSON.parse(JSON.stringify(changed))),changed);
+  assert.deepEqual(changed.notes[1],old.notes[0]);
+});
+
+test('an existing v1 backup at the byte limit still opens and round trips', () => {
+  const state = Core.normalize({ notes: Array.from({ length: 18 }, (_, i) => note(String(i))) });
+  const legacy = Core.portable(state);
+  for (const item of legacy.notes) {
+    const spare = Core.MAX_BYTES - Buffer.byteLength(JSON.stringify(legacy));
+    item.body += 'a'.repeat(Math.min(10000 - item.body.length, spare));
+  }
+  assert.equal(Buffer.byteLength(JSON.stringify(legacy)), Core.MAX_BYTES);
+  assert.deepEqual(Core.portable(Core.normalize(legacy)), legacy);
+});

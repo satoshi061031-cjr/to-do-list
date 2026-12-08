@@ -1,7 +1,7 @@
 /**
  * Persistent left rail / mobile dock.
- * Desktop: Workbench / Calendar / Planner / Mail / Tally + Menu, theme & language on the rail.
- * Mobile (≤819px): Workbench / Calendar / Tally / More. Theme & language live in the More drawer.
+ * Desktop: six workspace destinations and Toolbox, with separate account and appearance controls.
+ * Mobile (≤819px): Workbench / Calendar / Tally / More. Theme & language live in Toolbox.
  */
 (function () {
   const ICON = {
@@ -13,6 +13,7 @@
       '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg>',
     mail:
       '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 7 9-7"/></svg>',
+    notes: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="15" height="18" rx="2"/><path d="M9 3v18m3-12h5m-5 4h4"/></svg>',
     tally:
       '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 19V5M4 19h16"/><path d="M8 16v-4M12 16V8M16 16v-6"/></svg>',
     tools:
@@ -42,6 +43,7 @@
     { id: "planner", href: "planner.html", title: "Projects", icon: ICON.planner },
     { id: "mail", href: "mail.html", title: "Mail", icon: ICON.mail },
     { id: "tally", href: "tally.html", title: "Tally", icon: ICON.tally },
+    { id: "notes", href: "notes.html", title: "Notes", icon: ICON.notes },
     { id: "tools", href: "tools.html", title: "Toolbox", icon: ICON.tools },
   ];
 
@@ -116,10 +118,6 @@
     return isNarrow() ? MOBILE_LINKS : DESKTOP_LINKS;
   }
 
-  function menuTitle() {
-    return isNarrow() ? "More" : "Menu";
-  }
-
   function railPagesKey() {
     return `${isNarrow() ? "m" : "d"}:${navLinks()
       .map((item) => item.id)
@@ -129,7 +127,8 @@
   function pageId() {
     const path = (location.pathname || "").toLowerCase();
     const file = path.split("/").pop() || "";
-    if (/^(tools|notes|review|habits)\.html$/.test(file)) return "tools";
+    if (file === "notes.html" && !isNarrow() && !document.body.classList.contains("has-mobile-dock")) return "notes";
+    if (/^(tools|notes|review)\.html$/.test(file)) return "tools";
     if (file.includes("calendar")) return "calendar";
     if (file.includes("planner")) return "planner";
     if (file.includes("mail")) return "mail";
@@ -250,7 +249,7 @@
     const links = navLinks();
     const needsRebuild =
       nav.dataset.railPages !== key ||
-      !nav.querySelector("#bento-menu-toggle") ||
+      isNarrow() !== Boolean(nav.querySelector("#bento-menu-toggle")) ||
       links.some((item) => !nav.querySelector(`[data-rail-page="${item.id}"]`));
     if (!needsRebuild) {
       const todoLink = nav.querySelector('.bento-rail-link[data-rail-page="todo"]');
@@ -274,7 +273,7 @@
   function setSidebarOpen(open) {
     const sidebar = document.getElementById("sidebar");
     const backdrop = document.getElementById("sidebar-backdrop");
-    if (!sidebar) return;
+    if (!sidebar || (open && !isNarrow())) return;
     sidebar.classList.toggle("is-open", open);
     sidebar.classList.remove("is-auto-open");
     if (backdrop) {
@@ -292,6 +291,7 @@
   }
 
   function markCurrent(rail) {
+    nameNotesLink();
     const current = pageId();
     rail.querySelectorAll(".bento-rail-link[data-rail-page]").forEach((link) => {
       const active = link.getAttribute("data-rail-page") === current;
@@ -301,6 +301,15 @@
     });
   }
 
+  function nameNotesLink() {
+    const link = document.querySelector('.bento-rail [data-rail-page="notes"]');
+    if (!link) return;
+    const name = window.DailySpaceI18n?.t('Notes', '笔记') || 'Notes';
+    link.setAttribute('aria-label', name);
+    link.querySelector('.bento-rail-sr').textContent = name;
+  }
+  window.addEventListener('daily-space-locale-changed', nameNotesLink);
+
   function buildNavHtml() {
     const mobile = isNarrow();
     const links = navLinks()
@@ -308,17 +317,13 @@
         const href = item.id === "todo" ? todoHref() : item.href;
         const separator = !mobile && item.id === "tools" ? '<span class="bento-rail-divider" aria-hidden="true"></span>' : "";
         return (
-          separator + `<a href="${href}" class="bento-rail-link" data-rail-page="${item.id}" ${mobile ? "title" : "aria-label"}="${item.title}">` +
+          separator + `<a href="${href}" class="bento-rail-link" data-rail-page="${item.id}" ${item.id === "notes" ? "data-i18n-ignore" : ""} ${mobile ? "title" : "aria-label"}="${item.title}">` +
           item.icon +
           `<span class="bento-rail-sr">${item.title}</span></a>`
         );
       })
       .join("");
-    const title = menuTitle();
-    const menuBtn = isNarrow() ? `<a href="tools.html" class="bento-rail-link" id="bento-menu-toggle" data-rail-page="tools" title="More">${ICON.more}<span class="bento-rail-sr">More</span></a>` :
-      `<button type="button" class="bento-rail-link" id="bento-menu-toggle" aria-controls="sidebar" aria-expanded="false" aria-label="${title}">` +
-      ICON.menu +
-      `<span class="bento-rail-sr">${title}</span></button>`;
+    const menuBtn = mobile ? `<a href="tools.html" class="bento-rail-link" id="bento-menu-toggle" data-rail-page="tools" title="More">${ICON.more}<span class="bento-rail-sr">More</span></a>` : "";
     return `<span class="bento-rail-lens" aria-hidden="true"></span>` + links + menuBtn;
   }
 
@@ -355,6 +360,19 @@
     }
 
     syncBrandMark(rail);
+    let account = rail.querySelector('.rail-account');
+    if (isNarrow()) account?.remove();
+    else {
+      if (!account) {
+        account = document.createElement('button');
+        account.type = 'button'; account.className = 'rail-account';
+        account.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg>';
+        account.addEventListener('click', () => document.querySelector('.sidebar-auth-entry')?.click());
+        rail.querySelector('.bento-rail-nav').after(account);
+      }
+      account.title = window.DailySpaceI18n?.t('Account & sync','账户与同步') || 'Account & sync';
+      account.setAttribute('aria-label',account.title);
+    }
 
     let toggle = document.getElementById("theme-toggle");
     if (!toggle) {

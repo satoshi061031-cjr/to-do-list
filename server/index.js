@@ -692,6 +692,7 @@ async function handleApi(request, response, url) {
         context: body.context,
         today: body.today,
         currentPage: body.currentPage,
+        conversation: body.conversation,
       });
     } finally { release(); }
     sendJson(response, { ok: true, ...result });
@@ -2203,14 +2204,17 @@ function sanitizeReturnTo(input) {
 }
 
 function withQuery(pathname, params) {
-  const [base, existingQuery] = String(pathname || "/mail.html").split("?");
-  const query = new URLSearchParams(existingQuery || "");
-  for (const [key, value] of Object.entries(params || {})) {
-    if (value == null || value === "") continue;
-    query.set(key, String(value));
+  const path = String(pathname || '/mail.html');
+  const hashAt = path.indexOf('#');
+  const hash = hashAt >= 0 ? path.slice(hashAt) : '';
+  const route = hashAt >= 0 ? path.slice(0,hashAt) : path;
+  const queryAt = route.indexOf('?');
+  const base = queryAt >= 0 ? route.slice(0,queryAt) : route;
+  const query = new URLSearchParams(queryAt >= 0 ? route.slice(queryAt+1) : '');
+  for (const [key,value] of Object.entries(params || {})) {
+    if (value != null && value !== '') query.set(key,String(value));
   }
-  const queryString = query.toString();
-  return queryString ? `${base}?${queryString}` : base;
+  return base + (query.size ? '?' + query.toString() : '') + hash;
 }
 
 function getBaseUrl(request) {

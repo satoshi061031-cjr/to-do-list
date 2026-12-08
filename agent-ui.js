@@ -111,6 +111,7 @@
             <p class="todo-agent-kicker">dayfly</p>
             <h2 class="todo-agent-title" id="todo-agent-title">${agentTitle}</h2>
           </div>
+          <button type="button" class="btn btn-ghost" id="agent-clear-chat" hidden>Clear conversation</button>
           <button type="button" data-dialog-close class="todo-agent-close" aria-label="Close agent">×</button>
         </header>
         <div class="todo-agent-messages" id="todo-agent-messages" aria-live="polite"></div>
@@ -172,6 +173,56 @@
   let identity = owner(), generation = 0, activeRequest = null;
   let statusVersion = 0, statusController = null, connection = 'unknown';
   const isCurrent = request => request === activeRequest && request.owner === owner() && request.generation === generation;
+  const chatKey = 'dayfly-agent-tab-chat-v1';
+  const clearChat = document.getElementById('agent-clear-chat');
+  const byteLength = value => new TextEncoder().encode(JSON.stringify(value)).length;
+  let conversation = [];
+  function chatIndicator() {
+    fab.classList.toggle('has-conversation', Boolean(conversation.length));
+    clearChat.hidden = !conversation.length;
+    clearChat.textContent = t('Clear conversation','清空对话');
+  }
+  function appendSources(bubble,sources) {
+      if (sources.length) {
+        const list = document.createElement('ul'); list.className = 'agent-source-links';
+        list.setAttribute('aria-label', t('Sources', '参考记录'));
+        for (const source of sources) {
+          const item = document.createElement('li'), link = document.createElement('a');
+          link.href = source.href; link.textContent = source.label;
+          item.append(link); list.append(item);
+        }
+        bubble.append(list);
+      }
+  }
+  function storeTurn(question, answer, sources = []) {
+    conversation.push({ question:question.slice(0,2000), answer:answer.slice(0,4000), sources:sources.map(source => source.key) });
+    conversation = conversation.slice(-10);
+    while (byteLength(conversation) > 32768) conversation.shift();
+    try { sessionStorage.setItem(chatKey,JSON.stringify({owner:identity,conversation})); } catch (_) {}
+    chatIndicator();
+  }
+  function clearConversation() {
+    conversation = [];
+    try { sessionStorage.removeItem(chatKey); } catch (_) {}
+    chatIndicator();
+  }
+  try {
+    const stored = JSON.parse(sessionStorage.getItem(chatKey));
+    if (stored?.owner === identity && Array.isArray(stored.conversation) && byteLength(stored.conversation)<=32768) {
+      conversation = stored.conversation.slice(-10).filter(turn => typeof turn?.question==='string' && typeof turn.answer==='string');
+      for (const turn of conversation) {
+        appendMessage('user',turn.question);
+        const bubble = appendMessage('assistant',turn.answer);
+        if (Array.isArray(turn.sources) && turn.sources.length) bubble.dataset.sourceKeys = JSON.stringify(turn.sources);
+      }
+    } else clearConversation();
+  } catch (_) { clearConversation(); }
+  chatIndicator();
+  clearChat.addEventListener('click', () => {
+    generation++; activeRequest?.controller.abort(); activeRequest=null; busy=false;
+    clearConversation(); messagesEl.replaceChildren(); input.value=''; applyConfiguredUi();
+  });
+  window.addEventListener('daily-space-locale-changed',chatIndicator);
   function restoreInput(message) { if (!input.value.trim()) input.value = message; }
   function applyConfirmed(actions, request) {
     if (!isCurrent(request)) return null;
@@ -246,6 +297,12 @@
     document.dispatchEvent(new CustomEvent("daily-space-agent-open", { detail: { open } }));
     if (!open && wasOpen && !fromHistory) agentHistory.back();
     if (open) {
+      for (const bubble of messagesEl.querySelectorAll('[data-source-keys]')) {
+        const context = api.getSnapshot();
+        context.notes = window.DailySpaceNotes?.selectedContext?.() || [];
+        const sources = window.DailySpaceAgentSources?.resolve(context,JSON.parse(bubble.dataset.sourceKeys)) || [];
+        appendSources(bubble,sources); delete bubble.dataset.sourceKeys;
+      }
       if (messagesEl.childElementCount === 0) {
         appendMessage(
           "assistant",
@@ -307,7 +364,7 @@
         else {
           const changed = applied.some(action => action && action.ok !== false);
           thinking.textContent = parsed.actions.length && !changed ? t('No matching task was changed. Check the task name and retry.', '未修改任何匹配的任务，请核对任务名称后重试。') : parsed.reply;
-          if (!changed) restoreInput(message);
+          if (changed) storeTurn(message,thinking.textContent); else restoreInput(message);
         }
         return;
       }
@@ -317,7 +374,7 @@
       context.references = (window.DailySpaceAgentSources?.references(context) || []).map(item => item.key);
       const response = await fetch('/api/agent', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message, context, today: api.todayIso(), currentPage: currentPage() }),
+        body: JSON.stringify({ message, context, conversation, today: api.todayIso(), currentPage: currentPage() }),
         signal: request.controller.signal,
       });
       const data = await response.json();
@@ -332,16 +389,8 @@
       const count = applied.filter(action => action && action.ok !== false).length;
       thinking.textContent = (data.reply.trim() || t('Done.', '已完成。')) + (applied.length ? `\n\n${t('Applied', '已执行')} ${count} ${t('change(s).', '项改动。')}` : '');
       const sources = window.DailySpaceAgentSources?.resolve(context, data.sources) || [];
-      if (sources.length) {
-        const list = document.createElement('ul'); list.className = 'agent-source-links';
-        list.setAttribute('aria-label', t('Sources', '参考记录'));
-        for (const source of sources) {
-          const item = document.createElement('li'), link = document.createElement('a');
-          link.href = source.href; link.textContent = source.label;
-          item.append(link); list.append(item);
-        }
-        thinking.append(list);
-      }
+      appendSources(thinking,sources);
+      if (!applied.length || count) storeTurn(message,thinking.firstChild.textContent,sources);
     } catch (error) {
       if (!isCurrent(request)) return;
       connection = 'error';
@@ -355,7 +404,7 @@
           thinking.textContent = changed
             ? t('Agent unreachable — processed as an explicit local task command.', 'AI 暂时不可用，已按明确的本地任务指令处理。')
             : t('No matching task was changed. Check the task name and retry.', '未修改任何匹配的任务，请核对任务名称后重试。');
-          if (!changed) restoreInput(message);
+          if (changed) storeTurn(message,thinking.textContent); else restoreInput(message);
         }
       } else {
         const text = request.controller.signal.aborted
@@ -375,6 +424,7 @@
 
   function resetForIdentityChange(force = false) {
     if (!force && identity === owner()) return;
+    clearConversation();
     identity = owner(); generation++; statusVersion++;
     activeRequest?.controller.abort(); statusController?.abort();
     activeRequest = null; statusController = null; busy = false; configured = null; connection = 'unknown';

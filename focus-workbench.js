@@ -1,9 +1,9 @@
 /** Optional task focus and a review of recorded work, over the original task store. */
 (function () {
   function boot() {
-    const Core = window.DailySpaceFocusCore, Tasks = window.DailySpaceTodo, Preferences = window.DailySpaceWorkbenchPreferences;
+    const Core = window.DailySpaceFocusCore, Tasks = window.DailySpaceTodo || window.DailySpacePageTasks, Preferences = window.DailySpaceWorkbenchPreferences;
     const taskSection = document.querySelector('[data-workbench-section="tasks"], [data-module-id="tasks"]');
-    if (!Core || !Tasks?.getTasks || !Preferences || !taskSection || !window.DailySpaceDialogHistory) return;
+    if (!Core || !Tasks?.getTasks || !Preferences || !window.DailySpaceDialogHistory) return;
     const t = (en, zh) => window.DailySpaceI18n?.t(en, zh) || en;
     const owner = () => window.DailySpaceView?.owner() || 'guest';
     const node = (tag, cls = '', text = '') => { const element = document.createElement(tag); element.className = cls; element.textContent = text; return element; };
@@ -15,7 +15,10 @@
     const inlineError = node('p', 'focus-save-error'); inlineError.hidden = true; inlineError.setAttribute('role', 'alert');
     bar.append(opener, reviewOpener, mini, inlineError);
     const list = document.getElementById('todo-list');
-    if (list && taskSection.contains(list)) list.before(bar); else taskSection.prepend(bar);
+    if (list && taskSection?.contains(list)) list.before(bar); else taskSection?.prepend(bar);
+    const headerChip = action('header-focus', () => open('timer'));
+    const headerClock = node('span'), headerTask = node('span','header-focus-name');
+    headerChip.hidden = true; headerChip.append(headerClock,headerTask);
 
     const root = node('div', 'focus-sheet'); root.id = 'focus-sheet'; root.hidden = true; root.dataset.dialogRoot = ''; root.dataset.i18nIgnore = '';
     const backdrop = action('focus-backdrop', () => close());
@@ -51,7 +54,7 @@
     const completedTitle = node('h4'), doneList = node('ul', 'focus-review-list'), pendingTitle = node('h4'), pendingList = node('ul', 'focus-review-list'), reviewHelp = node('p', 'focus-help');
     doneList.dataset.reviewCompleted = ''; pendingList.dataset.reviewOverdue = '';
     review.append(reviewTitle, weekNav, metrics, completedTitle, doneList, pendingTitle, pendingList, reviewHelp);
-    body.append(timer, status, error, review); panel.append(head, body); root.append(backdrop, panel); document.body.append(root);
+    body.append(timer, status, error); if (taskSection) body.append(review); panel.append(head, body); root.append(backdrop, panel); document.body.append(root);
     window.DailySpaceDialogHistory.fitViewport(root);
     const motion = window.DailySpaceDialogHistory.motion(root);
     const history = window.DailySpaceDialogHistory.create('focus', { isOpen: () => !root.hidden && !motion.closing, restore: data => open(data?.view || 'timer', false), close: () => close(true) });
@@ -105,7 +108,11 @@
         save(result.state, expectedOwner); clearError();
         lastFinishedTask = result.session?.taskId || null;
         if (!automatic && complete.checked && lastFinishedTask && Tasks.getTasks().some(task => task.id === lastFinishedTask && !task.completed)) {
-          Tasks.batchTasks([lastFinishedTask], 'complete');
+          if (Tasks.batchTasks) Tasks.batchTasks([lastFinishedTask], 'complete');
+          else {
+            const [result] = window.DailySpaceAgentData.applyActions([{type:'todo_complete',todoId:lastFinishedTask}]);
+            if (!result?.ok) throw new Error(t('Could not complete the task.', '未能完成任务。'));
+          }
         }
         complete.checked = false;
         showStatus(automatic ? t('Focus time is complete. Your session has been saved; mark the task complete when ready.', '专注时间已到，记录已保存；任务完成后可手动勾选。') : t('Focus session saved.', '专注记录已保存。'));
@@ -125,6 +132,7 @@
     function formatMinutes(ms) { const minutes = Math.round(ms / 60000); return t(`${minutes} min`, `${minutes} 分钟`); }
     function open(view = 'timer', push = true, taskId) {
       if (!ready()) return;
+      if (view === 'review' && !taskSection) { location.assign('calendar.html?view=review'); return; }
       if (push && !history.push({ view })) return;
       sheetOwner = owner(); renderedOwner = owner();
       if (taskId) { selectedTask = taskId; select.value = taskId; }
@@ -171,6 +179,15 @@
       }
       renderedOwner = currentOwner;
       const available = ready(), state = read(), active = state.active;
+      const cluster = document.querySelector('.page-action-cluster');
+      const phoneBrand = document.querySelector('.phone-workbench-overview .phone-daily-brand');
+      if (phoneBrand && active && available) {
+        if (headerChip.parentElement !== phoneBrand) phoneBrand.insertBefore(headerChip,phoneBrand.lastElementChild);
+      } else if (cluster && headerChip.parentElement !== cluster) cluster.prepend(headerChip);
+      headerChip.hidden = !active || !available;
+      headerClock.textContent = active ? formatClock(active.targetMs ? Math.max(0,active.targetMs - Core.elapsed(active)) : Core.elapsed(active)) : '';
+      headerTask.textContent = active?.taskTitle || '';
+      headerChip.setAttribute('aria-label', [t('Focus','专注'),headerClock.textContent,headerTask.textContent].join(' '));
       quickStart.hidden = !available || (!active && !pickCandidate(Tasks.getTasks()));
       const elapsed = Core.elapsed(active);
       const suggested = available && !active ? pickCandidate(Tasks.getTasks()) : null;
@@ -212,7 +229,7 @@
       const amount = Core.elapsed(active);
       clock.textContent = formatClock(active ? (active.targetMs ? Math.max(0, active.targetMs - amount) : amount) : Number(mode.value) * 60000);
       timerState.textContent = active ? `${active.taskTitle} · ${active.resumedAt ? t('Focusing', '专注中') : t('Paused', '已暂停')}` : t('Choose one task and give it your attention.', '选一件事，留一段专注的时间。');
-      if (!root.hidden && !pendingList.contains(document.activeElement)) renderReview();
+      if (taskSection && !root.hidden && !pendingList.contains(document.activeElement)) renderReview();
       clearInterval(ticker); ticker = null;
       if (active?.resumedAt && !document.hidden) {
         ticker = setInterval(() => {

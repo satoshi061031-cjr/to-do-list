@@ -84,6 +84,13 @@
     if (legacyPicker) { legacyPicker.classList.add('task-filter-legacy-date'); document.getElementById('m-page-date').hidden = false; }
     const categoryLabel = node('label', 'task-filter-category'), category = node('select'); category.dataset.taskCategory = ''; category.setAttribute('aria-label', t('Task category', '任务分类')); categoryLabel.append(node('span', '', t('Category', '分类')), category);
     category.addEventListener('change', () => { if (allowed()) { selectedViewId = ''; api.setPlanningView({ ...api.getPlanningView(), categoryId: category.value || null }); } }); personal.append(categoryLabel);
+    const categoryList = document.getElementById('category-list');
+    const categoryActions = document.getElementById('toggle-add-category')?.closest('.sidebar-actions');
+    if (categoryList && categoryActions) {
+      const manage = node('details', 'task-category-manager');
+      manage.append(node('summary', '', t('Manage categories', '管理分类')), categoryList, categoryActions);
+      personal.append(manage);
+    }
     const filters = node('div', 'task-planning-filters');
     const priorityLabel = node('label'), priority = node('select'); priority.dataset.planningPriority = ''; priorityLabel.append(priority);
     const viewLabel = node('label'), viewSelect = node('select'); viewSelect.dataset.savedTaskView = ''; viewLabel.append(viewSelect);

@@ -340,6 +340,7 @@
     const normalized = {
       version: 2,
       budget: Number(state.budget) > 0 ? Number(state.budget) : 1000,
+      budgetConfigured: typeof state.budgetConfigured === "boolean" ? state.budgetConfigured : Number(state.budget) > 0 && Number(state.budget) !== 1000,
       currency: currencySymbol(baseCurrency, state.currency),
       baseCurrency,
       selfPersonId: self.id,

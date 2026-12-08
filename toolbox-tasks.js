@@ -35,7 +35,7 @@
         const text = String(input.text || '').trim().slice(0, 500);
         if (!text) throw new Error(t('Add a task title.', '请填写任务标题。'));
         const task = { ...window.DailySpaceTaskFields.fields(input), id: crypto.randomUUID(), text, completed: false,
-          createdAt: Date.now(), completedAt: null, dueDate: null, dueTime: null, categoryId: null, repeat: null };
+          createdAt: Date.now(), completedAt: null, dueDate: window.DailySpaceTaskFields.validDate(input.dueDate) ? input.dueDate : null, dueTime: null, categoryId: null, repeat: null };
         state.todos.unshift(task); return task;
       });
     },

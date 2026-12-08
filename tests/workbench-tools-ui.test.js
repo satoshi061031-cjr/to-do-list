@@ -53,11 +53,93 @@ test('toolbox routes expose real tools and preserve the original records', { tim
     }
     await page.waitForURL('**/tools.html'); await page.locator('[data-tool=notes]').waitFor();
     const tools = await page.locator('.toolbox-card').evaluateAll(cards => cards.map(card => card.dataset.tool));
-    assert.deepEqual(tools, ['notes', 'review', 'focus', 'templates', 'mail', 'travel', 'teamwork', 'history', 'backup']);
+    if (width < 820) assert.ok(await page.getByRole('link',{name:'Projects · Personal & team'}).isVisible());
+    assert.deepEqual(tools, ['notes', 'focus', 'templates', 'mail', 'travel', 'history', 'backup']);
     assert.equal(await page.locator('.notes-launch').count(), 0);
     assert.equal(await page.locator('.bento-rail [data-rail-page=tools]').getAttribute('aria-current'), 'page');
     for (const el of await page.locator('.toolbox-card').all()) { const box = await el.boundingBox(); assert.ok(box.width >= 44 && box.height >= 44); }
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  });
+  await t.test('desktop destinations, filter categories, spending and Notes Inbox use their live records', async () => {
+    const page = await pageFor(1600,'todo.html');
+    assert.deepEqual(await page.locator('.bento-rail-nav a').evaluateAll(items => items.map(item=>item.dataset.railPage)), ['todo','calendar','planner','mail','tally','notes','tools']);
+    assert.equal(await page.locator('#bento-menu-toggle').count(),0);
+    await page.locator('.rail-account').click();
+    await page.locator('.auth-modal').waitFor({state:'visible'}); await page.keyboard.press('Escape');
+    assert.equal(await page.locator('.rail-account').evaluate(el=>el===document.activeElement),true);
+    assert.equal(await page.locator('aside.sidebar').isVisible(),false);
+    await page.locator('[data-task-filters-open]').click();
+    await page.locator('.task-category-manager summary').click();
+    await page.locator('#toggle-add-category').click();
+    await page.locator('#new-category-name').fill('Travel notes');
+    await page.locator('#save-category').click();
+    assert.ok(await page.locator('#category-list').getByText('Travel notes',{exact:true}).isVisible());
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => {
+      localStorage.setItem('dayfly-notes-v1',JSON.stringify({notes:[{id:'capture',body:'Unfiled note'},{id:'filed',body:'Filed note',tags:['work']}]}));
+      window.dispatchEvent(new Event('daily-space-agent-data-updated'));
+    });
+    const link=page.locator('.overview-notes-link');
+    await link.getByText(/1/).waitFor(); await link.click();
+    assert.equal(await page.locator('[data-note-filter=inbox]').getAttribute('aria-pressed'),'true');
+    assert.deepEqual(await page.locator('[data-card-id]').evaluateAll(cards=>cards.map(card=>card.dataset.cardId)),['capture']);
+  });
+  await t.test('active Focus persists across workspace pages and controls the same stored session', async () => {
+    const page = await pageFor(1280,'todo.html');
+    const started = await page.evaluate(() => {
+      const core = window.DailySpaceFocusCore;
+      const session = core.start(null,{id:'unfinished',text:'Prepare project update'},1500000,Date.now()-64000);
+      localStorage.setItem(core.KEY,JSON.stringify(session)); window.dispatchEvent(new Event('daily-space-focus-updated'));
+      return session.active;
+    });
+    for (const route of ['calendar.html','planner.html','notes.html','mail.html','tally.html']) {
+      await page.goto(base+'/'+route); const chip=page.locator('.page-action-cluster .header-focus');
+      await chip.waitFor(); assert.match(await chip.textContent(),/^23:/);
+      assert.equal(await page.evaluate(()=>window.DailySpaceFocus.read().active.startedAt), started.startedAt);
+    }
+    await page.locator('.header-focus').click();
+    await page.getByRole('button',{name:'Pause',exact:true}).click();
+    await page.goto(base+'/notes.html'); await page.locator('.header-focus').click();
+    await page.getByRole('button',{name:'Resume',exact:true}).click();
+    await page.getByRole('button',{name:'Finish & save',exact:true}).click();
+    assert.equal(await page.locator('.header-focus').isVisible(),false);
+    assert.equal(await page.evaluate(()=>window.DailySpaceFocus.read().sessions.at(-1).id),started.id);
+  });
+  await t.test('Agent restores bounded tab conversation, passes earlier turns and clears account data', async () => {
+    const page = await pageFor(1280,'notes.html'), requests=[];
+    await page.route('**/api/agent/status',r=>r.fulfill({json:{configured:true}}));
+    await page.route('**/api/agent',r=>{requests.push(r.request().postDataJSON());return r.fulfill({json:{reply:'Sample reply',actions:[]}});});
+    const send = async message => {await page.locator('.todo-agent-input').fill(message); await page.locator('.todo-agent-send').click();await page.waitForFunction(()=>!document.querySelector('.todo-agent-send').disabled);};
+    await page.locator('[data-workspace-agent]').click(); await send('First sample');
+    await page.goto(base+'/calendar.html'); await page.locator('[data-workspace-agent].has-conversation').waitFor();
+    assert.equal(await page.locator('#todo-agent-overlay').isVisible(), false);
+    await page.locator('[data-workspace-agent]').click(); await page.getByText('First sample',{exact:true}).waitFor();
+    await send('Continue'); assert.equal(requests.at(-1).conversation[0].question,'First sample');
+    await page.route('**/api/agent',r=>r.fulfill({status:503,json:{error:'Unavailable'}}));
+    await send('Another question');
+    assert.equal(await page.evaluate(()=>JSON.parse(sessionStorage.getItem('dayfly-agent-tab-chat-v1')).conversation.length),2);
+    await page.unroute('**/api/agent'); await page.route('**/api/agent',r=>r.fulfill({json:{reply:'Available',actions:[]}}));
+    await page.locator('#agent-clear-chat').click(); assert.equal(await page.locator('.has-conversation').count(),0);
+    await send('Private sample');
+    await page.evaluate(()=>{localStorage.setItem('daily-space-auth-v1',JSON.stringify({email:'another@example.test'}));window.dispatchEvent(new Event('daily-space-auth-updated'));});
+    assert.equal(await page.locator('.has-conversation').count(),0);
+    assert.equal(await page.evaluate(()=>sessionStorage.getItem('dayfly-agent-tab-chat-v1')),null);
+  });
+  await t.test('old Teamwork invitation retains its query and fragment and switches between Projects modes', async () => {
+    const page = await pageFor(390,'teamwork.html?invite=fixture&source=email#join');
+    await page.route('**/api/invites/fixture',r=>r.fulfill({json:{invite:{email:'invited@example.test',workspaceName:'Shared fixture'}}}));
+    let returnTo;
+    await page.route('**/api/auth/google/start',r=>{returnTo=r.request().postDataJSON().returnTo;return r.fulfill({json:{authUrl:base+'/planner.html?test-oauth'}});});
+    await page.reload();await page.getByText(/Sign in as invited@example.test/).waitFor();
+    const target = new URL(page.url());
+    assert.equal(target.pathname,'/planner.html'); assert.equal(target.searchParams.get('invite'),'fixture');
+    assert.equal(target.searchParams.get('mode'),'team'); assert.equal(target.searchParams.get('source'),'email'); assert.equal(target.hash,'#join');
+    await page.locator('#team-sign-in').click(); await page.waitForURL('**/*test-oauth');
+    assert.equal(returnTo,target.pathname+target.search+target.hash);
+    await page.goto(target.href);
+    await page.locator('[data-project-mode=personal]').click(); assert.ok(await page.locator('#personal-controls').isVisible());
+    await page.locator('[data-project-mode=team]').click(); assert.ok(await page.locator('#team-controls').isVisible());
+    assert.equal(await page.locator('.bento-rail-nav a').count(),4);
   });
   await t.test('MCP card verifies exactly the copyable link before indicating success', async () => {
     const page = await pageFor();
@@ -144,7 +226,7 @@ test('toolbox routes expose real tools and preserve the original records', { tim
     const saved = await page.evaluate(() => ({ tasks: JSON.parse(localStorage.getItem('todo-app-v2')), note: window.DailySpaceNotes.list()[0] }));
     const created = saved.tasks.todos.filter(item => item.text === 'Travel research'); assert.equal(created.length, 1); assert.equal(created[0].inbox, true);
     assert.ok(saved.note.links.some(item => item.type === 'todo' && item.id === created[0].id)); assert.equal(saved.tasks.custom, 'keep'); assert.equal(saved.tasks.todos.find(item => item.id === 'unfinished').notes, 'Keep task details');
-    await page.locator('[name=body]').fill('Unfinished note draft'); await page.locator('.bento-rail [data-rail-page=todo]').click(); await page.waitForURL(/todo-m.html/);
+    await page.locator('[name=body]').fill('Unfinished note draft'); await page.getByRole('button',{name:'All notes',exact:true}).click(); await page.locator('.bento-rail [data-rail-page=todo]').click(); await page.waitForURL(/todo-m.html/);
     await page.locator('#bento-menu-toggle').click(); await page.locator('[data-tool=notes]').click(); await page.locator('[data-note-id]').click(); assert.equal(await page.locator('[name=body]').inputValue(), 'Unfinished note draft');
     await page.goBack(); await page.locator('[data-note-new]').waitFor(); await page.goBack(); await page.waitForURL('**/tools.html');
   });
@@ -155,19 +237,30 @@ test('toolbox routes expose real tools and preserve the original records', { tim
     await page.goForward(); await page.locator('[data-note-new]').waitFor(); assert.equal(await page.locator('#notes-sheet [data-sheet-drag-handle]').count(), 0);
   });
   await t.test('background status updates preserve a focused toolbox control', async () => {
-    const page = await pageFor(); await page.locator('[data-tool=review]').focus();
+    const page = await pageFor(); await page.locator('[data-tool=focus]').focus();
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('daily-space-user-sync-updated')));
-    assert.ok(await page.locator('[data-tool=review]').evaluate(el => el === document.activeElement));
+    assert.ok(await page.locator('[data-tool=focus]').evaluate(el => el === document.activeElement));
     await page.locator('[data-tool=notes]').click(); const search = page.locator('#notes-sheet input[type=search]'); await search.fill('Reference');
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('daily-space-user-sync-updated'))); assert.ok(await search.evaluate(el => el === document.activeElement));
     await page.evaluate(() => { localStorage.setItem('dayfly-notes-v1', JSON.stringify({ notes: [{ id: 'new-reference', title: 'Reference from another tab', body: 'Keep typing', updatedAt: Date.now(), createdAt: Date.now() }] })); window.dispatchEvent(new CustomEvent('daily-space-notes-updated')); });
     assert.ok(await search.evaluate(el => el === document.activeElement)); assert.equal(await search.inputValue(), 'Reference'); assert.ok(await page.locator('[data-note-id=new-reference]').isVisible());
   });
   await t.test('review reads actual completions and moves only the chosen overdue task', async () => {
-    const page = await pageFor(); await page.locator('[data-tool=review]').click(); await page.waitForURL('**/review.html');
+    const page = await pageFor(); await page.goto(base+'/review.html'); await page.waitForURL('**/calendar.html?view=review');
+    await page.locator('[data-calendar-view=schedule]').click();
+    assert.ok(await page.locator('#week-grid').isVisible());
+    await page.locator('[data-calendar-view=review]').click();
+    assert.equal(await page.locator('#week-grid').isVisible(),false);
+    const thisWeek = await page.locator('#calendar-range-label').textContent();
     assert.equal(await page.locator('[data-review-metric=completed]').textContent(), '1'); assert.equal(await page.locator('[data-review-metric=overdue]').textContent(), '1');
     await page.getByRole('button', { name: 'Previous week', exact: true }).click(); assert.equal(await page.locator('[data-review-metric=completed]').textContent(), '0');
-    await page.getByRole('button', { name: 'This week', exact: true }).click();
+    assert.notEqual(await page.locator('#calendar-range-label').textContent(),thisWeek);
+    assert.equal(await page.locator('[data-review-metric=overdue]').textContent(), '1', 'Overdue work reflects the current workspace when browsing older weeks');
+    await page.locator('[data-calendar-view=schedule]').click();
+    await page.locator('[data-calendar-view=review]').click();
+    assert.equal(await page.locator('[data-review-metric=completed]').textContent(),'0');
+    await page.locator('#calendar-today').click();
+    assert.equal(await page.locator('#calendar-range-label').textContent(),thisWeek);
     const before = await page.evaluate(() => JSON.parse(localStorage.getItem('todo-app-v2')));
     await page.locator('[data-review-today=unfinished]').click(); assert.equal(await page.locator('[data-review-metric=overdue]').textContent(), '1');
     const controls = page.locator('.review-plan-actions');
@@ -177,7 +270,8 @@ test('toolbox routes expose real tools and preserve the original records', { tim
     await controls.getByRole('button',{name:'Leave unscheduled'}).click();
     const after = await page.evaluate(() => JSON.parse(localStorage.getItem('todo-app-v2')));
     assert.equal(after.todos[0].notes, before.todos[0].notes); assert.equal(after.todos[0].sourceMailId, before.todos[0].sourceMailId); assert.deepEqual(after.todos[1], before.todos[1]); assert.deepEqual(after.categories, before.categories); assert.equal(after.custom, 'keep');
-    assert.equal(await page.locator('#focus-sheet').count(), 0, 'Review does not start a second focus timer');
+    assert.equal(await page.locator('#focus-sheet').isVisible(), false);
+    assert.equal(await page.evaluate(()=>window.DailySpaceFocus.read().active), null, 'Reading Review does not start a focus timer');
   });
   await t.test('personal and assigned open work share a date-sorted view with distinct source links', async () => {
     const page = await pageFor(1280,'todo.html');

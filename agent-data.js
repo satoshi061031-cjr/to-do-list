@@ -218,7 +218,7 @@
   function ensureTallyState() {
     const state = read(KEYS.tally, {});
     if (!Array.isArray(state.records)) state.records = [];
-    if (!(Number(state.budget) > 0)) state.budget = 1000;
+    if (!(Number(state.budget) > 0)) { state.budget = 1000; state.budgetConfigured = false; }
     state.currency = clean(state.currency, 8) || "¥";
     const symbolCodes = { "¥": "JPY", "$": "USD", "€": "EUR", "£": "GBP", "₩": "KRW", "₹": "INR", "HK$": "HKD", "S$": "SGD" };
     state.baseCurrency = /^[A-Z]{3}$/.test(clean(state.baseCurrency, 3).toUpperCase())
@@ -701,6 +701,7 @@
             const budget = Number(action.budget);
             if (!(budget > 0)) return failure(action, "Budget must be positive.");
             tally.budget = budget;
+            tally.budgetConfigured = true;
             success(action, `Budget ${tallyAmount(tally, budget)}`);
             return;
           }

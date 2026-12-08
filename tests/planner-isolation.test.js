@@ -158,7 +158,8 @@ test("team Planner isolates board requests and private account views", { timeout
     await f.page.locator('[data-entry-id="personal-entry"] .planner-card-title').evaluate(input=>{input.value='Still editable after selecting the active board';input.dispatchEvent(new Event('change',{bubbles:true}));});
     assert.equal(await f.page.evaluate(()=>JSON.parse(localStorage.getItem('planner-app-v1')).boards.personal.entries[0].title),'Still editable after selecting the active board');
     await f.select('Alpha'); await f.private('a');
-    await f.page.locator('#toggle-new-planner').evaluate(node=>node.click());
+    await f.page.locator('[data-project-mode=personal]').click();
+    await f.page.locator('#toggle-new-planner').click();
     await f.page.locator('#new-planner-name').fill('Another personal notebook');
     await f.page.locator('#save-planner').evaluate(node=>node.click());
     assert.equal(await f.page.locator('#planner-mode-badge').textContent(),'Personal');

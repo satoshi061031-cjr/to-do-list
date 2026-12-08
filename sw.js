@@ -1,4 +1,4 @@
-const CACHE_NAME = 'todo-v356-phone-swipe-settle';
+const CACHE_NAME = 'dayfly-v357-workspace';
 const SCOPE_PATH = new URL(self.registration.scope).pathname.replace(/\/$/, '');
 const withScope = (path) => `${SCOPE_PATH}${path}`;
 const urlsToCache = [
@@ -13,10 +13,6 @@ const urlsToCache = [
   '/toolbox-page.js',
   '/toolbox-tasks.js',
   '/toolbox-connect.js',
-  '/habits.html',
-  '/habits.js',
-  '/habits-core.js',
-  '/habits.css',
 
   '/todo.html',
   '/todo-m.html',

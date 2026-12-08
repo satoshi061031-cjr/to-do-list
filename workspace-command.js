@@ -17,7 +17,9 @@
       if (!trigger || trigger.disabled || page() !== 'tally.html') return false;
       trigger.click(); return true;
     }
-    if (command === 'notes') { if (page() !== 'notes.html' || !window.DailySpaceNotes?.open) return false; return window.DailySpaceNotes.open(null, { list: true }) !== false; }
+    if (command === 'notes') { if (page() !== 'notes.html' || !window.DailySpaceNotes?.open) return false; const opened = window.DailySpaceNotes.open(null, { list: true });
+      if (opened) document.querySelector('.note-capture textarea')?.focus({preventScroll:true});
+      return opened !== false; }
     if (!onTodo() || !window.DailySpaceTodo) return false;
     if (command === 'templates') { if (!window.DailySpaceWorkspaceTools?.openTemplates) return false; window.DailySpaceWorkspaceTools.openTemplates(); return true; }
     if (command === 'new-task') {
@@ -73,7 +75,7 @@
     if(typeof entry?.href!=='string')return false;
     if(entry.external){
       try {const url=new URL(entry.href);if(!['http:','https:'].includes(url.protocol)||url.username||url.password)return false;}catch(_){return false;}
-    }else if(!/^(todo(?:-m)?|calendar|planner|mail|tally|travel|teamwork|tools|notes|review|habits)\.html(?:[?#].*)?$/.test(entry.href))return false;
+    }else if(!/^(todo(?:-m)?|calendar|planner|mail|tally|travel|teamwork|tools|notes|review)\.html(?:[?#].*)?$/.test(entry.href))return false;
     const href = !entry.external && /^todo\.html(?:[?#]|$)/.test(entry.href) && window.matchMedia('(max-width: 819px)').matches ? entry.href.replace(/^todo\.html/, 'todo-m.html') : entry.href;
     location.assign(href);return true;
   }

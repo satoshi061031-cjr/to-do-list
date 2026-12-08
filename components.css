@@ -60,3 +60,24 @@ body :is(.auth-card, .shortcuts-sheet-panel, .todo-agent-panel, .mail-booking-pa
 }
 
 .workspace-tool-backdrop, body.tally-page .tally-sheet-backdrop, .m-task-backdrop, #calendar-editor-backdrop, .task-desktop-backdrop { background: var(--modal-scrim); backdrop-filter: none; -webkit-backdrop-filter: none; }
+
+@media (min-width: 820px) {
+  body.has-bento-rail:not(.has-mobile-dock) :is(aside.sidebar, #sidebar-backdrop, #sidebar-trigger) { display: none !important; }
+}
+.task-category-manager summary { padding-block: var(--space-sm); min-height: var(--touch-target); cursor: pointer; }
+.header-focus, .workspace-modes button, .team-utilities button {
+  min-height: var(--touch-target); min-width: var(--touch-target); border-radius: var(--radius-pill);
+  background: var(--surface-muted); border: 1px solid var(--quiet-line); color: var(--text); font: inherit;
+}
+.header-focus { display:inline-flex; align-items:center; gap:var(--space-xs); padding-inline:var(--space-sm); font-variant-numeric: tabular-nums; }
+.header-focus::before, [data-workspace-agent].has-conversation::after { content:""; width: 6px; height: 6px; background: var(--primary); border-radius:50%; }
+.header-focus[hidden] { display:none; }
+.header-focus-name { max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-workspace-agent].has-conversation { position:relative; }
+[data-workspace-agent].has-conversation::after { position:absolute; top:4px; right:3px; }
+@media(max-width:819px) { .header-focus-name { display:none; } }
+
+.phone-daily-brand button.header-focus {width:auto;min-width:var(--touch-target);padding-inline:var(--space-sm);margin-inline-start:auto;font:inherit;font-variant-numeric:tabular-nums;color:var(--primary)}
+
+.rail-account {display:grid;place-items:center;flex:none;width:var(--touch-target);height:var(--touch-target);color:var(--text-muted);background:transparent;border:0;border-radius:var(--radius-sm);cursor:pointer}
+.rail-account:is(:hover,:focus-visible) {background:var(--surface-muted);color:var(--text)}

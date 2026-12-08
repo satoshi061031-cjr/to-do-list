@@ -1985,7 +1985,8 @@ test("browser interactions on desktop and touch screens", async t => {
     await page.locator("#planner-tools > summary").click();
     assert.equal(await page.locator("#planner-clear-done").isVisible(), false);
     await page.locator("#planner-manage").click();
-    await page.waitForFunction(() => document.body.classList.contains("sidebar-drawer-open"));
+    assert.equal(await page.locator('[data-project-mode=personal]').evaluate(button => button === document.activeElement), true);
+    assert.equal(await page.locator('#sidebar').evaluate(sidebar => sidebar.classList.contains('is-open') || document.body.classList.contains('sidebar-drawer-open')), false);
     assert.equal(await page.locator("#planner-workspace-list").isVisible(), true);
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => !document.body.classList.contains("sidebar-drawer-open"));

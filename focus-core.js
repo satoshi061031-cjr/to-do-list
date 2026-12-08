@@ -123,7 +123,7 @@
     const state = normalize(raw, now), between = day => day >= startDate && day <= endDate;
     const safeTasks = Array.isArray(tasks) ? tasks : [];
     const completedTasks = safeTasks.filter(task => task?.completed && timestamp(task.completedAt) && task.completedAt <= now && between(localDate(task.completedAt)));
-    const today = localDate(now), overdueTasks = safeTasks.filter(task => task && !task.completed && date(task.dueDate) && task.dueDate < today && task.dueDate <= endDate);
+    const today = localDate(now), overdueTasks = safeTasks.filter(task => task && !task.completed && date(task.dueDate) && task.dueDate < today);
     const sessions = state.sessions.filter(session => session.dayTotals.some(item => between(item.date)));
     const focusMs = sessions.reduce((sum, session) => sum + session.dayTotals.filter(item => between(item.date)).reduce((value, item) => value + item.durationMs, 0), 0);
     return { start: startDate, end: endDate, completedTasks, overdueTasks, focusMs, sessions,

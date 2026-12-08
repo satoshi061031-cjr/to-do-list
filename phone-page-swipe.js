@@ -84,7 +84,7 @@
     } else if (route === 'tools.html') {
       line('h1', t('Toolbox', '工具箱'));
       line('h2', t('Tools', '工具'));
-      for (const label of [t('Notes', '笔记'), t('Weekly review', '每周复盘'), t('Focus', '专注'), t('Task templates', '任务模板')]) {
+      for (const label of [t('Notes', '笔记'), t('Focus', '专注'), t('Task templates', '任务模板')]) {
         line('div', label).className = 'phone-swipe-tool';
       }
     } else {

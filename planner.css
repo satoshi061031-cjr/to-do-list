@@ -1190,3 +1190,17 @@ body.planner-page.has-bento-rail .main-area {
     padding: calc(env(safe-area-inset-top, 0px) + 0.25rem) 0 0;
   }
 }
+
+.workspace-modes,.team-utilities,.board-controls,.board-controls .category-list { display:flex; gap:var(--space-sm); align-items:center; flex-wrap:wrap; }
+.workspace-modes { margin-block:var(--space-sm); }
+.workspace-modes button[aria-pressed=true],#assigned-to-me[aria-pressed=true] { background:var(--primary); color:var(--on-primary); }
+.board-controls .category-list { list-style:none; padding:0; margin:0; }
+.board-controls button,.team-utilities button { min-height:var(--touch-target); }
+#team-people { width:min(32rem,90vw); max-height:80dvh; overflow:auto; color:var(--text); background:var(--panel-fill); border:1px solid var(--quiet-line); border-radius:var(--radius-lg); }
+#team-avatars span { display:inline-grid; place-items:center; width:2rem;height:2rem; border-radius:50%; background:var(--surface-muted); }
+#team-controls .teamwork-workspace-panel { margin:var(--space-sm) 0; }
+.planner-view-root [hidden] { display:none !important; }
+
+@media(max-width:819px) {
+  #teamwork-personal-draft:not([open]) { padding-block:0; margin-block:var(--space-xs); min-height:var(--touch-target) }
+}

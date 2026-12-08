@@ -15,7 +15,7 @@
     category: ["Category", "类别"], note: ["Note", "备注"], scope: ["Expense type", "支出类型"],
     paidById: ["Paid by", "付款人"], splitAmongIds: ["Split among", "分摊人"], tripId: ["Trip ID", "行程编号"],
     tripName: ["Trip", "行程"], recurringBillId: ["Recurring bill", "周期账单"], recurringDate: ["Bill date", "账单日期"],
-    budget: ["Budget", "预算"], people: ["People", "成员"], tripBudgets: ["Trip budgets", "行程预算"],
+    budgetConfigured: ["Monthly budget enabled", "已启用月预算"], budget: ["Budget", "预算"], people: ["People", "成员"], tripBudgets: ["Trip budgets", "行程预算"],
     categoryBudgets: ["Category budgets", "分类预算"], recurringBills: ["Recurring bills", "周期账单"],
     settlements: ["Settlements", "结算"], quickAddKeyId: ["Quick entry connection", "快捷记账连接"],
     dismissedSubscriptions: ["Dismissed subscriptions", "已忽略的订阅"]

@@ -336,7 +336,8 @@
     monthTotalEl.textContent = baseMoney(monthTotal);
     weekTotalEl.textContent = baseMoney(spentThisWeek);
     todayTotalEl.textContent = baseMoney(spentToday);
-    budgetInput.value = String(state.budget);
+    budgetInput.placeholder = String(state.budget);
+    budgetInput.value = state.budgetConfigured ? String(state.budget) : '';
     currencyInput.value = state.baseCurrency;
     const currencyLocked = Boolean(state.records.length || state.settlements.length || Object.keys(state.tripBudgets).length || state.categoryBudgets.length || state.recurringBills.length);
     currencyInput.readOnly = currencyLocked;
@@ -1548,7 +1549,8 @@
     render();
   });
   budgetInput.addEventListener("change", () => {
-    state.budget = Number(budgetInput.value) > 0 ? Number(budgetInput.value) : 1000;
+    state.budgetConfigured = Number(budgetInput.value) > 0;
+    state.budget = state.budgetConfigured ? Number(budgetInput.value) : 1000;
     saveState();
     render();
   });

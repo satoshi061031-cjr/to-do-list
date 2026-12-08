@@ -162,3 +162,20 @@ test('settlement and trip budget history also prevent mismatched base currency i
  Core.apply(Core.prepare(incoming,'json',empty),empty);
  assert.equal(Tally.readState(empty).baseCurrency,'USD');
 });
+
+test('retired habits survive importing and exporting a legacy workspace alongside active notes', () => {
+  const key = 'dayfly-habits-v1', store = storage({ [key]: {version:1,habits:[{id:'h',name:'Walk'}],checkins:{h:{'2025-01-02':1}}} });
+  const plan = Core.prepare(JSON.stringify({[key]:{version:1,habits:[{id:'h',name:'Walk'}],checkins:{h:{'2025-01-03':1}}},'dayfly-notes-v1':{notes:[],categories:['Travel']}}),'json',store);
+  Core.apply(plan,store);
+  assert.deepEqual(JSON.parse(Core.backup(store).payload[key]).checkins.h,{'2025-01-02':1,'2025-01-03':1});
+  assert.deepEqual(JSON.parse(store.getItem('dayfly-notes-v1')).categories,['Travel']);
+});
+
+test('malformed archived check-ins fail import before storage is touched', () => {
+  const key = 'dayfly-habits-v1', store = storage({});
+  for (const checkins of ['broken', { h:'broken' }, { h:{'2026-02-31':1} }]) {
+    const state = {habits:[{id:'h',name:'Walk'}],checkins};
+    assert.throws(() => Core.prepare(JSON.stringify({[key]:state}),'json',store),/check-in/);
+    assert.equal(store.getItem(key), null);
+  }
+});

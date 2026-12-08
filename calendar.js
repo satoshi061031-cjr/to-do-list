@@ -52,6 +52,72 @@
   let calMonth = new Date().getMonth() + 1;
   /** @type {Date} Monday of the visible week (local noon). */
   let weekStart = new Date();
+  const reviewHost = document.getElementById('calendar-review');
+  const reviewStatus = document.getElementById('review-status');
+  const isReview = () => new URLSearchParams(location.search).get('view') === 'review';
+  let reviewVersion = '';
+  function reviewNode(tag, text = '', cls = '') {
+    const el = document.createElement(tag);
+    el.textContent = text; el.className = cls; return el;
+  }
+  function renderReview() {
+    const show = isReview(), Core = window.DailySpaceFocusCore, Tasks = window.DailySpacePageTasks;
+    reviewHost.hidden = !show;
+    reviewHost.setAttribute('aria-label', t('Weekly review','每周复盘'));
+    document.querySelector('.cal-mode-switch').setAttribute('aria-label', t('Calendar view','日历视图'));
+    document.body.classList.toggle('is-calendar-review', show);
+    for (const button of document.querySelectorAll('[data-calendar-view]')) {
+      const review = button.dataset.calendarView === 'review';
+      button.textContent = review ? t('Review', '复盘') : t('Schedule', '日程');
+      button.setAttribute('aria-pressed', String(review === show));
+    }
+    if (!show || !window.DailySpaceWorkbenchPreferences.ready()) {
+      reviewVersion = ''; reviewHost.replaceChildren(); reviewStatus.hidden = true; return;
+    }
+    const range = Core.weekBounds(weekStart);
+    const version = JSON.stringify([window.DailySpaceView.owner(), range.start, todayIso(), uiLocale(),
+      localStorage.getItem(Core.KEY), localStorage.getItem(STORAGE_TODO_APP)]);
+    if (version === reviewVersion) return;
+    reviewStatus.hidden = true;
+    reviewHost.replaceChildren();
+    const host = reviewHost, node = reviewNode;
+    const report = error => { reviewStatus.hidden = false; reviewStatus.textContent = error.message; };
+    try {
+      const data = Core.review(Tasks.getTasks(), JSON.parse(localStorage.getItem(Core.KEY) || 'null'), range);
+      const metrics = node('dl', '', 'review-metrics');
+      for (const [key, label, value] of [['completed', range.start === Core.weekBounds().start ? t('Completed this week', '本周完成') : t('Completed in selected week', '该周完成'), data.completedTasks.length], ['focus', t('Recorded focus', '已记录专注'), t(`${Math.round(data.focusMs / 60000)} min`, `${Math.round(data.focusMs / 60000)} 分钟`)], ['overdue', t('Still overdue', '仍然逾期'), data.overdueTasks.length], ['inbox', t('Inbox now', '当前待整理'), data.inboxCount]]) {
+        const wrap = node('div'), valueEl = node('dd', String(value)); valueEl.dataset.reviewMetric = key; wrap.append(node('dt', label), valueEl); metrics.append(wrap);
+      }
+      host.append(metrics); const columns = node('div', '', 'review-columns'); host.append(columns);
+      for (const [key, title, tasks, empty] of [['completed', t('Completed', '已完成'), data.completedTasks.sort((a,b) => b.completedAt-a.completedAt), t('No recorded completions this week.', '本周还没有已记录的完成事项。')], ['overdue', t('Arrange unfinished tasks', '安排未完成任务'), data.overdueTasks.sort((a,b) => a.dueDate.localeCompare(b.dueDate)), t('No unfinished overdue tasks.', '没有尚未完成的逾期任务。')]]) {
+        const block = node('section', '', 'cal-review-section'), list = node('ul', '', 'review-list'); list.dataset.reviewList = key; block.append(node('h2', title), list); columns.append(block);
+        for (const task of tasks) {
+          const row = node('li'), link = node('a', task.text); link.href = `${window.matchMedia('(max-width: 819px)').matches ? 'todo-m.html' : 'todo.html'}?focus=todo&id=${encodeURIComponent(task.id)}`; row.append(link);
+          if (key === 'overdue') row.append(Tasks.reviewControls(task, report, renderReview));
+          list.append(row);
+        }
+        if (!tasks.length) list.append(node('li', empty, 'review-empty'));
+      }
+      host.append(node('p', t('Completion and focus use recorded dates. Older tasks without a completion date are excluded. Overdue work and Inbox show their current state.', '完成与专注按实际记录日期统计；没有完成日期的旧任务不计入。逾期任务与待整理数量显示当前状态。'), 'review-help'));
+
+      reviewVersion = version;
+    } catch (error) { report(error); }
+  }
+  for (const button of document.querySelectorAll('[data-calendar-view]')) {
+    button.addEventListener('click', () => {
+      const url = new URL(location.href);
+      if (button.dataset.calendarView === 'review') url.searchParams.set('view', 'review');
+      else url.searchParams.delete('view');
+      if (url.href !== location.href) history.pushState(history.state, '', url);
+      render();
+    });
+  }
+  window.addEventListener('popstate', () => render());
+  for (const event of ['daily-space-user-sync-updated', 'daily-space-auth-updated', 'daily-space-focus-updated']) {
+    window.addEventListener(event, renderReview);
+  }
+  window.addEventListener('storage', event => { if (event.key === window.DailySpaceFocusCore.KEY || event.key === null) renderReview(); });
+
 
   /** Comfortable default window; the grid widens when reminders fall outside it. */
   const HOUR_BASE_START = 8;
@@ -237,7 +303,7 @@
   }
 
   function formatWeekRangeLabel() {
-    if (isPhoneCalendar()) {
+    if (isPhoneCalendar() && !isReview()) {
       const [year, month] = selectedDate.split("-").map(Number);
       if (window.matchMedia("(max-width: 360px)").matches && !isZhLocale()) return new Date(year, month - 1, 1).toLocaleDateString(uiLocale(), {month:"short",year:"numeric"});
       return formatMonthTitle(year, month);
@@ -480,6 +546,7 @@
   }
 
   function saveCalendarState() {
+    if (!workspaceWritable()) return;
     const beforeRaw = localStorage.getItem(STORAGE_CALENDAR);
     const afterRaw = JSON.stringify({ version: 1, selectedDate, reminders });
     localStorage.setItem(STORAGE_CALENDAR, afterRaw);
@@ -530,7 +597,7 @@
     calYear = dt.getFullYear();
     calMonth = dt.getMonth() + 1;
     weekStart = startOfWeek(dt);
-    saveCalendarState();
+    if (!isReview()) saveCalendarState();
     render();
   }
 
@@ -545,7 +612,7 @@
       selectedDate = dateToIso(days[0]);
       calYear = days[0].getFullYear();
       calMonth = days[0].getMonth() + 1;
-      saveCalendarState();
+      if (!isReview()) saveCalendarState();
     }
     render();
   }
@@ -1425,6 +1492,7 @@
 
   function render() {
     window.DailySpaceView?.write("calendar", { query: calSearchQuery, filter: calFilter });
+    renderReview();
     renderWeekGrid();
     renderSelectedDay();
     renderUpcoming();

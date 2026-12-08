@@ -25,6 +25,9 @@
     focusOpen.type = 'button'; focusCard.append(focusKicker,focusTitle,focusMeta,focusOpen);
     const band = node('section','overview-detail-band'), spendLink = node('a','overview-spend-link'), spendLabel = node('span'), spendAmount = node('strong'), quickLinks = node('div','overview-quick-links');
     spendLink.href = 'tally.html'; spendLink.append(spendLabel,spendAmount); band.append(spendLink,quickLinks);
+    const monthStatus = node('small'), budgetProgress = node('progress'), noteLink = node('a','overview-notes-link');
+    budgetProgress.max = 100;
+    spendLink.append(monthStatus, budgetProgress); band.append(noteLink);
     grid.append(taskCard,agendaCard,focusCard,band);
     const widgetNodes = {tasks:taskCard,agenda:agendaCard,focus:focusCard,detail:band};
     for (const [id,card] of Object.entries(widgetNodes)) card.dataset.overviewWidget = id;
@@ -36,9 +39,13 @@
         window.DailySpaceTaskDetails?.open?.(focusId);
       } else document.getElementById('todo-input')?.focus();
     });
+    function readOverviewStore(core) {
+      try { return core.normalize(JSON.parse(localStorage.getItem(core.KEY))); }
+      catch (_) { return core.normalize(null); }
+    }
     function render() {
       root.hidden = !media.matches || !Preferences.ready();
-      if (root.hidden) { focusId = null; renderOwner = ''; focusTitle.textContent = ''; spendAmount.textContent = ''; return; }
+      if (root.hidden) { focusId = null; renderOwner = ''; focusTitle.textContent = ''; spendAmount.textContent = ''; monthStatus.textContent = ''; noteLink.textContent = ''; budgetProgress.value = 0; quickLinks.replaceChildren(); linksSignature = ''; return; }
       renderOwner = owner();
       const config = Preferences.read(), tasks = api.getTasks(), stats = window.DailySpaceLoop.getTodayStats();
       const customLayout = config.desktopLayout ? Preferences.desktopLayout(config.desktopLayout) : null;
@@ -67,7 +74,7 @@
       if (!next) agendaCard.insertBefore(agendaNote, agendaLink); else agendaCard.append(agendaNote);
       agendaNote.textContent = next ? new Date().toLocaleDateString(window.DailySpaceI18n?.localeTag() || 'en-US',{weekday:'long',month:'short',day:'numeric'}) : t('Nothing else scheduled today 🎉','今天没有其他安排了 🎉');
       const priority = {high:0,normal:1,low:2};
-      const activeId = window.DailySpaceFocus?.read().active?.taskId;
+      const activeId = readOverviewStore(window.DailySpaceFocusCore).active?.taskId;
       const candidate = tasks.find(task => task.id === activeId) || tasks.filter(task => !task.completed && !task.inbox && (task.todayPinDate === stats.today || task.plannedDate === stats.today || !task.dueDate || task.dueDate <= stats.today)).sort((a,b) =>
         Number(b.todayPinDate === stats.today) - Number(a.todayPinDate === stats.today) ||
         (a.todayPinDate === stats.today && b.todayPinDate === stats.today ? (a.todayPinOrder || 0) - (b.todayPinOrder || 0) : 0) ||
@@ -81,21 +88,33 @@
       const state = window.DailySpaceTallyCore.readState();
       const amount = state.records.filter(record => record.date === stats.today && record.scope !== 'shared').reduce((sum,record) => sum + window.DailySpaceTallyCore.baseAmount(record),0);
       spendLabel.textContent = t('Today’s spending','今日支出'); spendAmount.textContent = window.DailySpaceTallyCore.formatAmount(state,amount,state.baseCurrency);
+      const tally = window.DailySpaceTallyCore;
+      const total = tally.monthSpending(tally.personalRecords(state.records), now.getFullYear(), now.getMonth()+1).total;
+      const budget = state.budgetConfigured ? state.budget : 0;
+      const percent = budget > 0 ? Math.round(total / budget * 100) : 0;
+      budgetProgress.hidden = budget <= 0; budgetProgress.value = Math.min(100, percent);
+      budgetProgress.setAttribute('aria-label',t('Monthly budget','月预算'));
+      monthStatus.textContent = budget > 0 ? t(`Monthly budget · ${percent}%`,`月预算 · ${percent}%`) : t('This month · ','本月累计 · ') + tally.formatAmount(state,total,state.baseCurrency);
+      const notes = readOverviewStore(window.DailySpaceNotesCore);
+      const count = notes.notes.filter(note => !note.tags.length).length;
+      noteLink.textContent = count ? t(`Quick notes to organize · ${count} →`,`待整理速记 · ${count} →`) : t('Write a note →','去记一笔 →');
+      noteLink.href = count ? 'notes.html?filter=inbox' : 'notes.html';
+      const shortcuts = config.shortcuts.join(',') === 'planner,mail,travel' ? [] : config.shortcuts;
       const external = Preferences.getBookmarks(config);
       const signature = JSON.stringify([config.shortcuts,external,window.DailySpaceI18n?.locale()]);
       if (signature !== linksSignature) {
-        linksSignature = signature; quickLinks.replaceChildren(...config.shortcuts.map(id => { const tool = tools[id], link = node('a','',t(tool[0],tool[1])); link.href = tool[2]; return link; }),
+        linksSignature = signature; quickLinks.replaceChildren(...shortcuts.map(id => { const tool = tools[id], link = node('a','',t(tool[0],tool[1])); link.href = tool[2]; return link; }),
           ...external.map(item => { const link = node('a','overview-external-link',`${item.icon ? `${item.icon} ` : ''}${item.title} ↗`); link.href = item.url; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.dataset.bookmarkId = item.id; link.title = [item.group,...item.tags].filter(Boolean).join(' · '); return link; }));
       }
-      agendaCard.hidden = config.hidden.includes('agenda'); spendLink.hidden = config.hidden.includes('spend'); quickLinks.hidden = config.hidden.includes('shortcuts') || (!config.shortcuts.length && !external.length);
-      band.hidden = spendLink.hidden && quickLinks.hidden;
+      agendaCard.hidden = config.hidden.includes('agenda'); spendLink.hidden = config.hidden.includes('spend'); quickLinks.hidden = config.hidden.includes('shortcuts') || (!shortcuts.length && !external.length);
+      band.hidden = false;
       root.dataset.showAgenda = String(!agendaCard.hidden); root.dataset.showSpend = String(!spendLink.hidden); root.dataset.showShortcuts = String(!quickLinks.hidden);
       // Card order follows the saved auxiliary section order; the action list stays below the overview.
       const order = config.sections.filter(id => id === 'spend' || id === 'shortcuts');
       order.forEach((id,index) => { const el = id === 'spend' ? spendLink : quickLinks; if (band.children[index] !== el) band.insertBefore(el,band.children[index] || null); });
     }
     function schedule() { if (queued) return; queued = true; queueMicrotask(() => { queued = false; render(); }); }
-    for (const event of ['daily-space-workbench-updated','daily-space-agent-data-updated','daily-space-todo-view-updated','daily-space-user-sync-updated','daily-space-auth-updated','daily-space-locale-changed','storage']) window.addEventListener(event,schedule);
+    for (const event of ['daily-space-workbench-updated','daily-space-focus-updated','daily-space-notes-updated','daily-space-agent-data-updated','daily-space-todo-view-updated','daily-space-user-sync-updated','daily-space-auth-updated','daily-space-locale-changed','storage']) window.addEventListener(event,schedule);
     media.addEventListener('change',schedule); document.addEventListener('visibilitychange',() => { if (!document.hidden) schedule(); });
     compact.addEventListener('change',schedule);
     setInterval(() => { if (!document.hidden) schedule(); },60000);

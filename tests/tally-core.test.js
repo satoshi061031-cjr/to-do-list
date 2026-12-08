@@ -13,6 +13,14 @@ const {
   settlementSuggestions,
 } = require("../tally-core.js");
 
+test("distinguishes the initial budget placeholder from a saved monthly budget", () => {
+  const initial = normalizeState({});
+  assert.equal(initial.budgetConfigured, false);
+  assert.equal(normalizeState(initial).budgetConfigured, false);
+  assert.equal(normalizeState({ budget: 750 }).budgetConfigured, true);
+  assert.equal(normalizeState({ budget: 1000, budgetConfigured: false }).budgetConfigured, false);
+});
+
 test("migrates personal Tally records without adding them to shared balances", () => {
   const state = normalizeState({
     version: 1,

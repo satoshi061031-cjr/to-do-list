@@ -263,7 +263,7 @@ function createWorkspaceInvite({ workspaceId, invitedBy, email, role, inviterLab
     expiresAt,
     invitedBy: normalizeUserId(invitedBy),
     inviterLabel: String(inviterLabel || invitedBy).trim(),
-    invitePath: `/teamwork.html?invite=${encodeURIComponent(token)}`,
+    invitePath: `/planner.html?mode=team&invite=${encodeURIComponent(token)}`,
   };
 }
 

@@ -7,8 +7,7 @@
   const Focus = global?.DailySpaceFocusCore || (typeof require === 'function' ? require('./focus-core') : null);
   const Notes = global?.DailySpaceNotesCore || (typeof require === 'function' ? require('./notes-core') : null);
   const History = global?.DailySpaceHistoryCore || (typeof require === 'function' ? require('./record-history-core') : null);
-  // Resolved on use, so a page that loads this file without habits-core.js still works (habit sections are then skipped).
-  const Habits = () => global?.DailySpaceHabits || (typeof require === 'function' ? require('./habits-core') : null);
+  // Keep the retired Habits store portable for existing workspace backups.
   const HABITS_KEY = 'dayfly-habits-v1';
   const WORKBENCH_KEY = 'daily-space-workbench-v1';
   const TEMPLATE_KEY = 'task-templates-v1';
@@ -116,7 +115,7 @@
     }
     if (key === Notes.KEY) {
       const records = unique(array(raw.notes,Notes.MAX_NOTES)); const normalized = Notes.normalize(raw);
-      if (normalized.notes.length !== records.length || new TextEncoder().encode(JSON.stringify(normalized)).length > Notes.MAX_BYTES) fail('Invalid or oversized notes.');
+      if (normalized.notes.length !== records.length) fail('Invalid or oversized notes.');
       return normalized;
     }
     if (key === Focus.KEY) {
@@ -132,8 +131,36 @@
       return normalized;
     }
     if (key === HABITS_KEY) {
-      const core = Habits(); if (!core) fail('Unsupported data type.');
-      return core.strict(raw);
+      const map = value => value && typeof value === 'object' && !Array.isArray(value);
+      if (raw.version != null && raw.version !== 1 || new TextEncoder().encode(JSON.stringify(raw)).length > 200 * 1024) fail('Unsupported or oversized archived habits.');
+      const habits = unique(array(raw.habits,50).map(item => {
+        if (!map(item) || !text(item.name) || Array.from(item.name.trim()).length > 40) fail('Invalid archived habit.');
+        const id = identity(item.id);
+        if (id !== item.id || id in Object.prototype) fail('Invalid archived habit ID.');
+        const habit = { id, name:item.name };
+        for (const field of ['icon','color','frequency','createdAt','archivedAt','order']) {
+          if (Object.hasOwn(item,field)) habit[field] = item[field];
+        }
+        if (habit.icon != null && (typeof habit.icon !== 'string' || habit.icon.length > 16)) fail('Invalid archived habit icon.');
+        if (habit.color && !['primary','secondary','tertiary','success','danger'].includes(habit.color)) fail('Invalid archived habit color.');
+        if (habit.frequency) {
+          const { type, times, days } = habit.frequency;
+          if (type === 'daily') habit.frequency = { type };
+          else if (type === 'weekly' && Number.isInteger(times) && times >= 1 && times <= 7) habit.frequency = { type, times };
+          else if (type === 'weekdays' && Array.isArray(days) && days.length && days.length <= 7 && days.every(d => Number.isInteger(d) && d >= 0 && d <= 6)) habit.frequency = { type, days };
+          else fail('Invalid archived habit frequency.');
+        }
+        for (const field of ['createdAt','archivedAt','order']) if (habit[field] != null && !Number.isSafeInteger(habit[field])) fail('Invalid archived habit metadata.');
+        return habit;
+      }));
+      const ids = new Set(habits.map(item => item.id)), checkins = {};
+      if (raw.checkins != null && !map(raw.checkins)) fail('Invalid archived check-ins.');
+      for (const [id,days] of Object.entries(raw.checkins || {})) {
+        if (!ids.has(id) || !map(days)) fail('Invalid archived check-ins.');
+        for (const [day,value] of Object.entries(days)) if (!date(day) || (value !== 1 && value !== true)) fail('Invalid archived check-in date or value.');
+        checkins[id] = {...days};
+      }
+      return { version:1, habits, checkins };
     }
     if (key === TEMPLATE_KEY) return { templates: unique(array(raw.templates,50).map(template)) };
     if (key === 'calendar-app-v1') return { selectedDate: date(raw.selectedDate), reminders: unique(array(raw.reminders,1000).map(item => { if (!date(item?.date) || !text(item.text)) fail('Invalid reminder.'); if ((item.startTime && !time(item.startTime)) || (item.endTime && (!time(item.endTime) || (item.startTime && item.endTime < item.startTime)))) fail('Invalid time.'); return { id:identity(item.id),date:item.date,text:text(item.text,200),startTime:time(item.startTime),endTime:time(item.endTime),priority:['high','low'].includes(item.priority)?item.priority:'medium',linkedTodoId:text(item.linkedTodoId,120)||null,remindAt:null }; })) };
@@ -176,7 +203,7 @@
     let incoming, ignored = 0;
     if (format === 'json') { let parsed; try{parsed=JSON.parse(source);}catch(_){fail('Invalid JSON file.');}
       const payload=parsed?.payload||(parsed?.source==='daily-space'&&parsed.local&&typeof parsed.local==='object'?parsed.local:parsed);
-      if (!payload || typeof payload!=='object'||Array.isArray(payload))fail('Use a dayfly JSON backup.'); incoming={}; for(const [key,value] of Object.entries(payload)){if(!KEYS.includes(key)||(key===HABITS_KEY&&!Habits())){ignored++;continue;} try{incoming[key]=typeof value==='string'?JSON.parse(value):value;}catch(_){fail('Invalid JSON data section.');}} if(!Object.keys(incoming).length)fail('No supported workspace data found.');
+      if (!payload || typeof payload!=='object'||Array.isArray(payload))fail('Use a dayfly JSON backup.'); incoming={}; for(const [key,value] of Object.entries(payload)){if(!KEYS.includes(key)){ignored++;continue;} try{incoming[key]=typeof value==='string'?JSON.parse(value):value;}catch(_){fail('Invalid JSON data section.');}} if(!Object.keys(incoming).length)fail('No supported workspace data found.');
     } else incoming=csvPayload(source,format, Tally.normalizeState(read('tally-book-v1')||{}));
     const payload={}, summary=[]; const merge=(oldItems,newItems)=>{const oldIds=new Set(oldItems.map(item=>item.id));return{items:[...oldItems,...newItems.filter(item=>!oldIds.has(item.id))],added:newItems.filter(item=>!oldIds.has(item.id)).length,skipped:newItems.filter(item=>oldIds.has(item.id)).length};};
     // Saved view sections may precede tasks in a JSON file. Resolve imported
@@ -229,9 +256,13 @@
         summary.push({key,added:records.added+budgets.added+bills.added,skipped:records.skipped+budgets.skipped+bills.skipped});
       }
       else if (key === HABITS_KEY) {
-        // Existing habits keep their settings; check-ins from the file are added to them.
-        const merged = Habits().merge(original, imported);
-        result = merged.state; summary.push({ key, added: merged.added, skipped: merged.skipped });
+        const stored = normalize(key, local);
+        const records = merge(stored.habits, imported.habits);
+        if (records.items.length > 50) fail('Too many archived habits.');
+        const checkins = Object.fromEntries(records.items.map(({id}) =>
+          [id, { ...imported.checkins[id], ...stored.checkins[id] }]));
+        result = normalize(key,{ version:1, habits: records.items, checkins });
+        summary.push({ key, added: records.added, skipped: records.skipped });
       }
       else if ([Views.KEY, Notes.KEY, Focus.KEY, History.KEY].includes(key)) {
         const core = { [Views.KEY]:Views, [Notes.KEY]:Notes, [Focus.KEY]:Focus, [History.KEY]:History }[key];
@@ -243,10 +274,12 @@
         if (key === Notes.KEY && records.items.length > Notes.MAX_NOTES) fail('Too many notes after merge.');
         if (key === Focus.KEY && records.items.length > Focus.MAX_SESSIONS) fail('Too many focus sessions after merge.');
         if (key === History.KEY && records.items.length > History.MAX_ENTRIES) fail('Too many history versions after merge.');
-        result=core.normalize({...imported,...existing,[field]:records.items});
+        const combined = {...imported,...existing,[field]:records.items};
+        if (key === Notes.KEY) combined.categories = [...existing.categories, ...imported.categories];
+        result=core.normalize(combined);
         if (key === Focus.KEY) result=Focus.normalize({...result,active:existing.active||imported.active});
         if (key === History.KEY && result.entries.length !== records.items.length) fail('Merged history exceeds the storage limit.');
-        if (key === Notes.KEY && new TextEncoder().encode(JSON.stringify(result)).length > Notes.MAX_BYTES) fail('Notes exceed the storage limit.');
+        if (key === Notes.KEY) result = Notes.portable(result);
         summary.push({key,added:records.added,skipped:records.skipped});
       }
       else if(key==='travel-book-v1'){

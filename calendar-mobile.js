@@ -82,7 +82,7 @@
       }
     });
     month.addEventListener('keydown',event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(true); } });
-    toggle.addEventListener('click',() => { if (!media.matches) return; if (!month.hidden) { close(); return; } viewMonth = monthAt(api.getView().selectedDate); openScroll = window.scrollY; month.hidden = false; document.body.classList.add('phone-calendar-month-open'); toggleState(); renderMonth();
+    toggle.addEventListener('click',() => { if (!media.matches || document.body.classList.contains('is-calendar-review')) return; if (!month.hidden) { close(); return; } viewMonth = monthAt(api.getView().selectedDate); openScroll = window.scrollY; month.hidden = false; document.body.classList.add('phone-calendar-month-open'); toggleState(); renderMonth();
       month.scrollIntoView({block:'nearest',behavior:'instant'}); });
     toggle.addEventListener('keydown',event => { if (event.key === 'Escape' && !month.hidden) { event.preventDefault(); close(); } });
     prev.addEventListener('click',() => { viewMonth.setMonth(viewMonth.getMonth()-1); renderMonth(); });
@@ -101,6 +101,7 @@
       if (focused?.isConnected) focused.focus({preventScroll:true});
     }
     function refresh() {
+      if (document.body.classList.contains('is-calendar-review') && !month.hidden) close();
       const selected = api.getView().selectedDate;
       if (selected !== currentSelection) { currentSelection = selected; viewMonth = monthAt(selected); }
       if (!month.hidden && media.matches) renderMonth();
