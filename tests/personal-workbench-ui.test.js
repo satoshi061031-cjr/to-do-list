@@ -342,6 +342,49 @@ test('personal workbench settings and existing daily workflows', { timeout: 90_0
     await capture(page, 'workbench-desktop-overview-1024.png');
   });
 
+  await t.test('desktop wrap-up keeps task counts in Today and spending in the configurable finance card', async () => {
+    const page = await desktopOverviewPage();
+    const evening = page.locator('#evening-review');
+    assert.equal(await evening.isVisible(), false, 'Daytime home has no wrap-up');
+    await page.clock.fastForward('09:00:00');
+    // Reload at 19:00 to exercise a normal evening visit.
+    await page.reload();
+    await evening.waitFor();
+    assert.equal(await page.locator('#daily-loop-progress').isVisible(), false);
+    assert.equal(await page.locator('#daily-loop-pills').isVisible(), false);
+    for (const metric of ['due', 'overdue', 'done']) {
+      assert.ok(await page.locator('[data-overview-metric="' + metric + '"]').isVisible());
+    }
+    assert.match(await evening.innerText(), /Choose what to finish tonight/);
+    assert.equal(await evening.locator('#evening-review-stats').isVisible(), false);
+    assert.equal(await evening.locator('#evening-review-tally').isVisible(), false);
+    assert.ok(await evening.locator('#evening-review-focus').isVisible());
+    assert.ok(await page.locator('.overview-spend-link').isVisible());
+    const settings = await openSettings(page);
+    await settings.locator('[data-section-visibility=spend]').uncheck();
+    await saveSettings(settings);
+    const saved = await page.evaluate(() => localStorage.getItem('daily-space-workbench-v1'));
+    assert.ok(saved);
+    await page.reload();
+    await evening.waitFor();
+    assert.equal(await page.locator('.overview-spend-link').isVisible(), false);
+    assert.equal(await evening.locator('#evening-review-tally').isVisible(), false);
+    await page.evaluate(() => {
+      const date = window.DailySpaceLoop.getTodayStats().today;
+      localStorage.setItem('calendar-app-v1', JSON.stringify({reminders:[{id:'wrap', text:'Evening call', date}]}));
+    });
+    await page.reload();
+    await evening.waitFor();
+    const chips = evening.locator('.evening-review-stat');
+    assert.equal(await chips.count(), 1);
+    assert.match(await chips.innerText(), /1\s*reminders/i);
+    await page.setViewportSize({width: 819, height: 900});
+    await page.waitForFunction(() => document.querySelectorAll('.evening-review-stat').length === 4);
+    await page.setViewportSize({width: 820, height: 900});
+    await page.waitForFunction(() => document.querySelectorAll('.evening-review-stat').length === 1);
+    assert.equal(await page.evaluate(() => localStorage.getItem('daily-space-workbench-v1')), saved);
+  });
+
   await t.test('desktop focus opens and edits the existing task, and Back returns to the overview', async () => {
     const page = await desktopOverviewPage();
     const ids = await page.evaluate(() => window.DailySpaceTodo.getTasks().map(task => task.id));

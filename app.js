@@ -124,6 +124,7 @@
   const dailyLoopTravel = document.getElementById("daily-loop-travel");
   const dailyLoopTravelList = document.getElementById("daily-loop-travel-list");
   const eveningReviewEl = document.getElementById("evening-review");
+  const desktopReviewWidth = window.matchMedia("(min-width: 820px)");
   const eveningReviewTitle = document.getElementById("evening-review-title");
   const eveningReviewSummary = document.getElementById("evening-review-summary");
   const eveningReviewStats = document.getElementById("evening-review-stats");
@@ -1753,6 +1754,7 @@
     eveningReviewEl.hidden = false;
     eveningReviewEl.classList.remove("is-quiet");
 
+    const desktopOverview = desktopReviewWidth.matches && !document.body.classList.contains("has-mobile-dock");
     const remaining = stats.dueTodayOpen + stats.overdueOpen;
     const cleared = stats.dueTodayTotal > 0 && remaining === 0;
     const closed = eveningClosedToday();
@@ -1769,6 +1771,8 @@
         eveningReviewSummary.textContent = "Nice work — see you tomorrow. Open the agent anytime if something comes up.";
       } else if (cleared) {
         eveningReviewSummary.textContent = "Due today is done and nothing is overdue. Mark the day closed when you’re ready.";
+      } else if (remaining > 0 && desktopOverview) {
+        eveningReviewSummary.textContent = "Choose what to finish tonight and what to leave for tomorrow.";
       } else if (remaining > 0) {
         const bits = [];
         if (stats.dueTodayOpen > 0) bits.push(`${stats.dueTodayOpen} due left`);
@@ -1783,19 +1787,19 @@
 
     if (eveningReviewStats) {
       eveningReviewStats.innerHTML = "";
-      const chips = [
+      const chips = desktopOverview ? [] : [
         { label: "Due left", value: stats.dueTodayOpen },
         { label: "Overdue", value: stats.overdueOpen },
         { label: "Done today", value: Math.max(0, stats.dueTodayTotal - stats.dueTodayOpen) },
-        { label: "Reminders", value: stats.remindersCount },
       ];
+      if (!desktopOverview || stats.remindersCount > 0) chips.push({ label: "Reminders", value: stats.remindersCount });
       chips.forEach((chip) => {
         const li = document.createElement("li");
         li.className = "evening-review-stat";
         li.innerHTML = `<span class="evening-review-stat-value">${chip.value}</span><span class="evening-review-stat-label">${chip.label}</span>`;
         eveningReviewStats.appendChild(li);
       });
-      eveningReviewStats.hidden = closed;
+      eveningReviewStats.hidden = closed || chips.length === 0;
     }
 
     if (eveningReviewMail) {
@@ -1828,7 +1832,7 @@
 
     if (eveningReviewTally) {
       const spend =
-        window.DailySpaceLoop && typeof window.DailySpaceLoop.readTodaySpend === "function"
+        !desktopOverview && window.DailySpaceLoop && typeof window.DailySpaceLoop.readTodaySpend === "function"
           ? window.DailySpaceLoop.readTodaySpend()
           : null;
       if (!closed && spend && spend.count > 0) {
@@ -2513,6 +2517,12 @@
     }
     if (canUseSidebarDrawer() && sidebarEl.classList.contains("is-open")) closeSidebar();
   });
+
+  if (eveningReviewEl && !isMobileTodoPage()) {
+    desktopReviewWidth.addEventListener("change", () => requestAnimationFrame(() => {
+      if (planningReady()) renderDailyLoop();
+    }));
+  }
 
   window.addEventListener("resize", () => {
     if (!isMobileSidebar() && !isTodoBento()) closeSidebar();

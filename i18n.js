@@ -353,6 +353,7 @@
     "Mark day closed": "标记今天收工",
     "Day closed.": "今天收工了。",
     "Close the day": "收工",
+    "Choose what to finish tonight and what to leave for tomorrow.": "挑几件今晚要做完的事，其余留到明天。",
     "Nice work — see you tomorrow. Open the agent anytime if something comes up.": "不错 — 明天见。有事随时找助手。",
     "Due today is done and nothing is overdue. Mark the day closed when you’re ready.": "今日到期已完成，也没有逾期。准备好了就标记收工。",
     "No due-today tasks yet — ask the agent above for a light close, or mark the day closed.":
