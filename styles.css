@@ -1927,7 +1927,7 @@ body.todo-source-assigned .daily-loop {
   opacity: 0.92;
 }
 
-.evening-review-cal {
+.evening-review-cal:not([hidden]) {
   text-decoration: none;
   display: inline-flex;
   align-items: center;

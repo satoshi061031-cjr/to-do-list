@@ -385,6 +385,45 @@ test('personal workbench settings and existing daily workflows', { timeout: 90_0
     assert.equal(await page.evaluate(() => localStorage.getItem('daily-space-workbench-v1')), saved);
   });
 
+  await t.test('evening wrap-up opens the agent with a focused closing prompt and hides the calendar with no reminders', async () => {
+    const page = await desktopOverviewPage();
+    await page.clock.fastForward('09:00:00');
+    await page.reload();
+    const evening = page.locator('#evening-review');
+    await evening.getByRole('button', { name: 'Ask agent to finish' }).click();
+    const agent = page.locator('#todo-agent-panel');
+    const composer = agent.locator('.todo-agent-input');
+    await composer.waitFor();
+    assert.match(await composer.inputValue(), /what should I finish or defer\?/);
+    assert.ok(await composer.evaluate(input => input === document.activeElement));
+    await agent.getByRole('button', { name: 'Close agent', exact: true }).click();
+    await agent.waitFor({ state: 'hidden' });
+    assert.equal(await evening.locator('#evening-review-cal').isVisible(), false, 'No reminders: hide Open calendar');
+  });
+
+  await t.test('evening wrap-up hides the calendar after marking the day closed even with a reminder', async () => {
+    const page = await desktopOverviewPage();
+    await page.clock.fastForward('09:00:00');
+    await page.evaluate(() => {
+      const date = window.DailySpaceLoop.getTodayStats().today;
+      localStorage.setItem('calendar-app-v1', JSON.stringify({ reminders: [{ id: 'wrap', text: 'Book a table', date, linkedTodoId: 'second-task' }] }));
+    });
+    await page.reload();
+    const evening = page.locator('#evening-review');
+    await evening.getByRole('link', { name: 'Open calendar' }).waitFor();
+    for (const id of ['workbench-task', 'second-task']) {
+      await page.locator('#todo-list [data-id="' + id + '"] .todo-check-target').click();
+    }
+    assert.ok(await evening.getByRole('link', { name: 'Open calendar' }).isVisible());
+    await evening.getByRole('button', { name: 'Mark day closed' }).click();
+    const closed = evening.getByRole('heading', { name: 'Day closed.' });
+    await closed.waitFor();
+    assert.equal(await evening.locator('#evening-review-cal').isVisible(), false, 'Closed day: hide Open calendar even with a reminder');
+    await page.reload();
+    await closed.waitFor();
+    assert.equal(await evening.locator('#evening-review-cal').isVisible(), false);
+  });
+
   await t.test('desktop focus opens and edits the existing task, and Back returns to the overview', async () => {
     const page = await desktopOverviewPage();
     const ids = await page.evaluate(() => window.DailySpaceTodo.getTasks().map(task => task.id));
