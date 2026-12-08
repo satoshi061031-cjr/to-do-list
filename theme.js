@@ -45,6 +45,7 @@
   }
 
   const USER_LOCAL_CACHE_PREFIX = "daily-space-user-cache-v1:";
+  const CONFLICT_BACKUP_PREFIX = "daily-space-conflict-backup-v1:";
   const USER_BASELINE_PREFIX = "daily-space-user-baseline-v1:";
   const USER_LAST_ID_STORAGE = "daily-space-last-user-v1";
   const WORKSPACE_OWNER_STORAGE = "daily-space-workspace-owner-v1";
@@ -600,12 +601,13 @@
         </div>
         <div class="auth-account-actions" hidden>
           <div class="auth-conflict-actions" hidden>
-            <p>Both this device and cloud changed. Choose which version to keep.</p>
+            <p data-i18n-ignore>Both this device and cloud changed. Choose which version to keep.</p>
             <a class="btn" href="tally.html#merge-expenses" data-merge-expenses>Review and merge expenses</a>
             <button type="button" class="btn" data-sync-choice="local">Keep entire device workspace</button>
             <button type="button" class="btn" data-sync-choice="cloud">Use entire cloud workspace</button>
           </div>
           <p class="auth-account-hint">Mail and Calendar use your connected account.</p>
+          <button type="button" class="btn" data-conflict-backup data-i18n-ignore hidden></button>
           <button type="button" class="auth-export">Download my data</button>
           <button type="button" class="auth-delete">Delete account</button>
           <p class="auth-install-hint" hidden></p>
@@ -618,6 +620,21 @@
     const logoutButton = modal.querySelector(".auth-logout");
     const accountActions = modal.querySelector(".auth-account-actions");
     const exportButton = modal.querySelector(".auth-export");
+    const conflictBackup = modal.querySelector("[data-conflict-backup]");
+    function currentConflictBackup() {
+      const owner = currentUserId();
+      if (!owner || readWorkspaceOwner() !== owner) return null;
+      try { return localStorage.getItem(CONFLICT_BACKUP_PREFIX + owner); }
+      catch (_) { return null; }
+    }
+    function renderConflictBackup() {
+      conflictBackup.hidden = !currentConflictBackup();
+      conflictBackup.textContent = t("Download last sync conflict backup", "下载上次同步冲突备份");
+    }
+    conflictBackup.addEventListener("click", () => {
+      const raw = currentConflictBackup();
+      if (raw) downloadJsonFile(raw, "dayfly-sync-conflict.json");
+    });
     const deleteButton = modal.querySelector(".auth-delete");
     const installHint = modal.querySelector(".auth-install-hint");
     const providerList = modal.querySelector(".auth-provider-list");
@@ -689,8 +706,8 @@
       if (accountActions) accountActions.hidden = !state;
       modal.querySelector('.auth-conflict-actions').hidden = userSnapshotStatus !== 'conflict';
       modal.querySelector('.auth-conflict-actions p').textContent = readWorkspaceOwner()
-        ? "Both this device and cloud changed. Choose which version to keep."
-        : "Guest work is backed up on this device. Choose this work or your cloud data.";
+        ? t("Choose the workspace to keep. You can download the other version here until the next conflict is resolved on this device.", "请选择要保留的工作区。下次在本机处理冲突前，都可在这里下载另一版本。")
+        : t("Guest work is backed up on this device. Choose this work or your cloud data.", "访客工作区已在本机备份。请选择保留访客工作区或云端工作区。");
       if (providerList) providerList.hidden = Boolean(state) && userSnapshotStatus !== "auth-required";
       if (authTitle) authTitle.textContent = userSnapshotStatus === "auth-required" ? "Reconnect Google" : state ? "Account" : "Sign in";
       if (authCopy) {
@@ -699,18 +716,21 @@
           ? "Download a copy, fix sync conflicts from the Account row, or delete your cloud account."
           : "Sign in with Google to sync your workspace, or continue as guest to keep it on this device.";
       }
+      if (!modal.hidden) renderConflictBackup();
       updateInstallHint();
       renderGreeting();
     }
 
     window.addEventListener("daily-space-auth-updated", renderAuth);
     window.addEventListener("daily-space-user-sync-updated", renderAuth);
+    window.addEventListener("daily-space-locale-changed", renderAuth);
 
     let authOpener;
     function openModal() {
       authOpener = document.activeElement;
       renderAuth();
       modal.hidden = false;
+      renderConflictBackup();
       document.body.classList.add("auth-modal-open");
       const state = readAuthState();
       const focusTarget = userSnapshotStatus === "conflict" ? modal.querySelector("[data-merge-expenses]")
@@ -822,6 +842,7 @@
           )
         );
         if (!confirmed) return;
+        const deletedOwner = currentUserId();
         deleteButton.setAttribute("disabled", "true");
         try {
           const response = await fetch("/api/user/account", { method: "DELETE" });
@@ -830,6 +851,11 @@
           });
           if (!response.ok) {
             throw new Error((payload && payload.error) || "Could not delete account.");
+          }
+          try {
+            if (deletedOwner) localStorage.removeItem(CONFLICT_BACKUP_PREFIX + deletedOwner);
+          } catch (_) {
+            window.alert(t("Cloud account deleted. Clear this site's data to remove its local conflict backup.", "云端账户已删除。请清除此网站的数据，以移除本机的冲突备份。"));
           }
           clearAuthState();
           stopUserSnapshotSync();
@@ -1341,6 +1367,16 @@
     renderGreeting();
   }
 
+  // Device-only. Preserve the displaced version before either side can be replaced.
+  function preserveConflictBackup(owner, payload) {
+    const portable = Object.fromEntries(USER_SNAPSHOT_KEYS
+      .filter(key => key !== "dayfly-connections-v1" && typeof payload[key] === "string")
+      .map(key => [key, payload[key]]));
+    writeStorageChecked(CONFLICT_BACKUP_PREFIX + owner, JSON.stringify({
+      format: "daily-space", version: 1, exportedAt: new Date().toISOString(), payload: portable,
+    }));
+  }
+
   async function applyCloudSnapshotPreferringRemote() {
     const userId = currentUserId();
     if (!userId || !isBrowserOnline()) {
@@ -1353,7 +1389,11 @@
     const nextPayload = data.payload || {};
     // Guest data was backed up before the conflict appeared. Preserve any
     // later edits too before the explicit cloud choice replaces the workspace.
-    if (!readSnapshotRecovery()) cacheMaterializedWorkspace();
+    const recovery = readSnapshotRecovery();
+    if (!recovery) cacheMaterializedWorkspace();
+    if ((recovery?.ownerBefore ?? readWorkspaceOwner()) === userId) {
+      preserveConflictBackup(userId, recovery?.payloadBefore ?? collectUserSnapshotPayload());
+    }
     applyUserSnapshotPayload(nextPayload, { clearMissing: true, owner: userId });
     userSnapshotRevision = data.revision;
     userSnapshotUserId = userId; writeLastUserId(userId);
@@ -1379,6 +1419,7 @@
     userSnapshotStatus = "syncing"; emitUserSnapshotUpdate();
     const latest = await requestUserSnapshot("GET");
     const payload = cacheMaterializedWorkspace();
+    preserveConflictBackup(userId, latest.payload || {});
     if (beforeOwner !== userId) applyUserSnapshotPayload(payload, { clearMissing: true, owner: userId });
     userSnapshotRevision = latest.revision;
     // Remember the version explicitly compared by the user. A failed upload
@@ -1484,11 +1525,15 @@
         : !recovery && !materializedOwner ? collectUserSnapshotPayload() : readUserLocalCache(GUEST_CACHE_OWNER);
       if (guest && Object.keys(guest).length) body.guest = { owner: "guest", payload: guest };
     }
-    const blob = new Blob([JSON.stringify(body, null, 2)], { type: "application/json" });
+    downloadJsonFile(JSON.stringify(body, null, 2), `dayfly-export-${exportedAt.slice(0, 10)}.json`);
+  }
+
+  function downloadJsonFile(content, filename) {
+    const blob = new Blob([content], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `dayfly-export-${exportedAt.slice(0, 10)}.json`;
+    link.download = filename;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -2574,7 +2619,12 @@
       label.hidden = !user && userSnapshotStatus !== 'storage-error' && Boolean(document.getElementById('guest-save-banner'));
       if (userSnapshotStatus === 'storage-error') { label.textContent=t('Device storage failed · sync paused','本机存储失败 · 同步已暂停');retry.hidden=false;retry.textContent=t('Retry','重试'); }
       else if (!user) label.textContent = t('Saved on this device','已保存到本机');
-      else if (userSnapshotStatus === 'conflict') { label.textContent=t('Saved locally · choose which version to keep','已保存到本机 · 请选择保留的版本');retry.hidden=false;retry.textContent=t('Review','查看'); }
+      else if (userSnapshotStatus === 'conflict') {
+        label.textContent = '';
+        label.hidden = true;
+        retry.hidden = false;
+        retry.textContent = t('Review sync differences','查看同步差异');
+      }
       else if (!isBrowserOnline() || userSnapshotStatus === 'offline') label.textContent=t('Saved locally · waiting for connection','已保存到本机 · 等待联网');
       else if (userSnapshotStatus === 'auth-required') { label.textContent=t('Saved locally · sign in again to sync','已保存到本机 · 登录已失效，请重新登录');retry.hidden=false;retry.textContent=t('Reconnect','重新登录'); }
       else if (userSnapshotStatus === 'remote-pending') label.textContent=t('Cloud updates waiting · finish editing to sync','云端有更新 · 结束编辑后同步');

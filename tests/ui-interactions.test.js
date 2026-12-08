@@ -457,7 +457,7 @@ test("browser interactions on desktop and touch screens", async t => {
     await page.waitForFunction(()=>document.querySelector('#todo-list [data-id="design"] .todo-label')?.textContent==='Another phone edit');
     fixture.update('Concurrent phone edit');
     await page.evaluate(()=>window.DailySpaceTodo.createTasks([{text:'Local content to retain'}]));
-    await page.waitForFunction(()=>document.querySelector('.workspace-save-status')?.textContent.includes('choose which version'));
+    await page.waitForFunction(()=>document.querySelector('.workspace-save-status')?.textContent.includes('Review sync differences'));
     assert.ok(await page.evaluate(()=>window.DailySpaceTodo.getTasks().some(task=>task.text==='Local content to retain')));
     await page.locator('.workspace-save-status button').click();
     await page.locator('.auth-modal:not([hidden])').waitFor();

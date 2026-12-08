@@ -232,7 +232,7 @@ test('data integrity and recovery workflows', { timeout: 120000 }, async t => {
     await page.goto(`${base}/todo-m.html`,{waitUntil:'load'});
     assert.ok(await page.locator('#todo-list [data-id="private"]').isVisible());
     await page.evaluate(user=>{localStorage.setItem('daily-space-auth-v1',JSON.stringify(user));window.dispatchEvent(new CustomEvent('daily-space-auth-updated'));},user);
-    await page.waitForFunction(()=>document.querySelector('.workspace-save-status')?.textContent.includes('choose which version'));
+    await page.waitForFunction(()=>document.querySelector('.workspace-save-status')?.textContent.includes('Review sync differences'));
     assert.ok(await page.locator('#todo-list [data-id="private"]').isVisible());assert.equal(puts,0);
     assert.ok(await page.evaluate(()=>localStorage.getItem('daily-space-user-cache-v1:__guest__')?.includes('Private device task')));
     await page.locator('.workspace-save-status button').click();await Promise.all([page.waitForNavigation({waitUntil:'load'}),page.locator('[data-sync-choice="cloud"]').click()]);
@@ -328,4 +328,99 @@ test('data integrity and recovery workflows', { timeout: 120000 }, async t => {
     assert.equal(await page.evaluate(()=>localStorage.getItem('daily-space-auth-v1')),null);
   });
   assert.deepEqual(errors,[],'No browser JavaScript errors');
+});
+
+test('two isolated windows recover both edits after a workspace conflict', { timeout: 120000 }, async t => {
+  const { setup } = require('./day-plan-fixture');
+  const { readStore } = require('../server/snapshot-values');
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium',
+    args: process.env.CHROMIUM_NO_SANDBOX === '1' ? ['--no-sandbox'] : [] });
+  t.after(() => browser.close());
+
+  for (const choice of ['cloud', 'local']) await t.test('keep ' + choice, async t => {
+    const f = await setup();
+    t.after(f.close);
+    async function openWindow() {
+      const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1440, height: 900 } });
+      t.after(() => ctx.close());
+      await ctx.addCookies([{ name: 'daily_space_session', value: f.cookie.split('=')[1], url: f.base }]);
+      await ctx.addInitScript(user => {
+        localStorage.setItem('daily-space-auth-v1', JSON.stringify(user));
+        localStorage.setItem('daily-space-language-v1', 'zh');
+      }, f.user);
+      await ctx.route('https://**/*', route => route.abort());
+      const page = await ctx.newPage();
+      page.setDefaultTimeout(12000);
+      await page.goto(f.base + '/todo.html');
+      await synced(page);
+      return page;
+    }
+    const synced = page => page.waitForFunction(() => document.querySelector('.workspace-save-status')?.innerText.includes('已同步到云端'));
+    const hasTask = (page, text) => page.evaluate(text => window.DailySpaceTodo.getTasks().some(task => task.text === text), text);
+    const edit = (page, text) => page.evaluate(text => window.DailySpaceTodo.createTasks([{ text }]), text);
+    const cloudTasks = async () => readStore((await f.api('/api/user/snapshot')).payload, 'todo-app-v2').todos.map(task => task.text);
+    const a = await openWindow(), b = await openWindow();
+    const local = 'A offline edit', remote = 'B online edit';
+    await a.context().setOffline(true);
+    await edit(a, local);
+    await edit(b, remote);
+    await synced(b);
+    assert.ok((await cloudTasks()).includes(remote));
+    await a.context().setOffline(false);
+    const review = a.locator('.workspace-save-status button');
+    await review.waitFor();
+    await a.reload();
+    await review.waitFor();
+    assert.ok(await hasTask(a, local));
+    assert.equal(await hasTask(a, remote), false);
+    assert.ok((await cloudTasks()).includes(remote));
+    t.diagnostic('After refresh A retained its offline task, SQLite retained B’s online task.');
+    assert.equal(await a.locator('.workspace-save-status').innerText(), '查看同步差异');
+    assert.equal(await a.locator('.overview-notes-link').innerText(), '写条笔记 →');
+    assert.equal(await a.locator('.overview-notes-link').getAttribute('href'), 'notes.html');
+    await review.click();
+    const explanation = a.locator('.auth-conflict-actions p');
+    await a.evaluate(() => window.DailySpaceI18n.setLocale('en'));
+    assert.match(await explanation.innerText(), /Choose the workspace to keep/);
+    await a.evaluate(() => window.DailySpaceI18n.setLocale('zh'));
+    assert.match(await explanation.innerText(), /请选择要保留的工作区/);
+    const button = a.locator('[data-sync-choice="' + choice + '"]');
+    if (choice === 'cloud') await Promise.all([a.waitForNavigation({ waitUntil: 'load' }), button.click()]);
+    else await button.click();
+    await synced(a);
+    await a.reload();
+    await synced(a);
+    await b.reload();
+    await synced(b);
+    const [winner, displaced] = choice === 'cloud' ? [remote, local] : [local, remote];
+    assert.ok((await cloudTasks()).includes(winner));
+    for (const page of [a, b]) {
+      assert.ok(await hasTask(page, winner));
+      assert.equal(await hasTask(page, displaced), false);
+    }
+    await a.evaluate(() => document.querySelector('.sidebar-auth-entry').click());
+    const backupButton = a.locator('.auth-modal [data-conflict-backup]');
+    assert.ok(await backupButton.isVisible(), 'Account offers the displaced workspace after resolution and reload');
+    const pendingDownload = a.waitForEvent('download');
+    await backupButton.click();
+    const file = await pendingDownload;
+    const content = fs.readFileSync(await file.path(), 'utf8');
+    const archived = JSON.parse(content);
+    assert.ok(JSON.parse(archived.payload['todo-app-v2']).todos.some(task => task.text === displaced));
+    await a.locator('.auth-modal .auth-data-tools').click();
+    await a.locator('#workspace-import-file').setInputFiles({
+      name: file.suggestedFilename(), mimeType: 'application/json', buffer: Buffer.from(content),
+    });
+    await a.locator('#workspace-import-apply:not([disabled])').click();
+    await synced(a);
+    await b.reload();
+    await synced(b);
+    for (const page of [a, b]) {
+      assert.ok(await hasTask(page, local));
+      assert.ok(await hasTask(page, remote));
+    }
+    const restored = await cloudTasks();
+    for (const text of [local, remote]) assert.equal(restored.filter(task => task === text).length, 1);
+    t.diagnostic('Recovered the displaced task via the Account import UI. Both tasks reached SQLite and both windows.');
+  });
 });

@@ -97,7 +97,7 @@
       monthStatus.textContent = budget > 0 ? t(`Monthly budget · ${percent}%`,`月预算 · ${percent}%`) : t('This month · ','本月累计 · ') + tally.formatAmount(state,total,state.baseCurrency);
       const notes = readOverviewStore(window.DailySpaceNotesCore);
       const count = notes.notes.filter(note => !note.tags.length).length;
-      noteLink.textContent = count ? t(`Quick notes to organize · ${count} →`,`待整理速记 · ${count} →`) : t('Write a note →','去记一笔 →');
+      noteLink.textContent = count ? t(`Quick notes to organize · ${count} →`,`待整理速记 · ${count} →`) : t('Write a note →','写条笔记 →');
       noteLink.href = count ? 'notes.html?filter=inbox' : 'notes.html';
       const shortcuts = config.shortcuts.join(',') === 'planner,mail,travel' ? [] : config.shortcuts;
       const external = Preferences.getBookmarks(config);

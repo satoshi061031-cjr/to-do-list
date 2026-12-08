@@ -42,7 +42,7 @@ function client(seedValues) {
       useCloud: applyCloudSnapshotPreferringRemote,
       refresh: refreshUserSnapshotSession,
       stop: stopUserSnapshotSync,
-      download: downloadUserDataExport,
+      download: downloadUserDataExport, handleFailure: handleSnapshotFailure,
       state: () => ({ status: userSnapshotStatus, revision: userSnapshotRevision,
         owner: readWorkspaceOwner(), recovery: Boolean(readSnapshotRecovery()) }) };
     applyTheme(storedTheme());\n\n  if (document.readyState`
@@ -536,4 +536,52 @@ test("merging from a guest conflict keeps the guest originals separate from the 
   c.sync.stop();
   assert.equal(c.values.get("tally-book-v1"),guest);
   assert.equal(c.values.get("todo-app-v2"),"guest task");
+});
+
+test('quota failure blocks both whole-workspace choices before replacement or upload', async () => {
+  for (const choice of ['useCloud', 'keepLocal']) {
+    const c = client();
+    await c.sync.load();
+    c.values.set('todo-app-v2', 'local edit');
+    c.changeCloud({ 'todo-app-v2': 'cloud edit' });
+    await c.sync.tick();
+    const store = c.context.localStorage.setItem;
+    c.context.localStorage.setItem = (key, value) => {
+      if (key.startsWith('daily-space-conflict-backup-v1:')) throw Error('QuotaExceededError');
+      store(key, value);
+    };
+    await c.sync[choice]().then(() => assert.fail('replacement must stop'), error => {
+      assert.equal(error.code, 'SYNC_STORAGE');
+      c.sync.handleFailure(error);
+    });
+    assert.equal(c.sync.state().status, 'storage-error');
+    assert.equal(c.values.get('todo-app-v2'), 'local edit');
+    assert.equal(c.requests.filter(r => r.method === 'PUT').length, 0);
+    c.context.localStorage.setItem = store;
+    await c.sync.tick(true);
+    assert.equal(c.sync.state().status, 'conflict');
+    await c.sync[choice]();
+    assert.equal(c.sync.state().status, 'ok');
+  }
+});
+
+test('conflict backups exclude connection identifiers and other account or Guest workspace data', async () => {
+  const c = client();
+  await c.sync.load();
+  c.values.set('todo-app-v2', 'Alice private');
+  c.values.set('dayfly-connections-v1', 'private key ID');
+  c.changeCloud({ 'todo-app-v2': 'cloud edit' });
+  await c.sync.tick();
+  await c.sync.useCloud();
+  const key = 'daily-space-conflict-backup-v1:';
+  const backup = JSON.parse(c.values.get(key + 'alice@example.com'));
+  assert.equal(backup.payload['todo-app-v2'], 'Alice private');
+  assert.equal(backup.payload['dayfly-connections-v1'], undefined);
+  useAccount(c, 'bob@example.com');
+  await c.sync.useCloud();
+  assert.equal(c.values.has(key + 'bob@example.com'), false);
+  const g = guestClient();
+  await g.sync.load();
+  await g.sync.useCloud();
+  assert.equal([...g.values.keys()].some(k => k.startsWith(key)), false);
 });
