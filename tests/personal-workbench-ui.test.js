@@ -414,8 +414,34 @@ test('personal workbench settings and existing daily workflows', { timeout: 90_0
     for (const id of ['workbench-task', 'second-task']) {
       await page.locator('#todo-list [data-id="' + id + '"] .todo-check-target').click();
     }
-    assert.ok(await evening.getByRole('link', { name: 'Open calendar' }).isVisible());
-    await evening.getByRole('button', { name: 'Mark day closed' }).click();
+    const calendar = evening.getByRole('link', { name: 'Open calendar' });
+    const alerts = evening.getByRole('button', { name: 'Enable reminder alerts' });
+    const closeDay = evening.getByRole('button', { name: 'Mark day closed' });
+    assert.ok(await calendar.isVisible());
+    const color = el => getComputedStyle(el).color;
+    for (const theme of ['light', 'dark']) {
+      if (await page.locator('html').getAttribute('data-theme') !== theme) await page.locator('#theme-toggle').click();
+      await page.waitForFunction(t => {
+        const root = document.documentElement;
+        if (root.dataset.theme !== t) return false;
+        // Theme changes animate color. Compare the three controls in the same frame at their final color.
+        const reference = document.createElement('span');
+        reference.style.color = getComputedStyle(root).getPropertyValue('--text').trim();
+        return ['evening-review-cal', 'evening-review-alerts', 'evening-review-close'].every(id =>
+          getComputedStyle(document.getElementById(id)).color === reference.style.color);
+      }, theme);
+      await alerts.focus();
+      await page.keyboard.press('Shift+Tab');
+      assert.ok(await calendar.evaluate(el => el.matches(':focus-visible')));
+      assert.equal(await calendar.evaluate(color), await alerts.evaluate(color));
+    }
+    await page.context().grantPermissions(['notifications'], { origin: base });
+    await page.reload();
+    const disabledAlerts = evening.locator('#evening-review-alerts');
+    await closeDay.waitFor();
+    assert.ok(await disabledAlerts.isDisabled());
+    assert.notEqual(await disabledAlerts.evaluate(color), await calendar.evaluate(color));
+    await closeDay.click();
     const closed = evening.getByRole('heading', { name: 'Day closed.' });
     await closed.waitFor();
     assert.equal(await evening.locator('#evening-review-cal').isVisible(), false, 'Closed day: hide Open calendar even with a reminder');

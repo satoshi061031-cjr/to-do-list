@@ -1927,6 +1927,15 @@ body.todo-source-assigned .daily-loop {
   opacity: 0.92;
 }
 
+.evening-review-actions .btn:not(.btn-primary) {
+  color: var(--text);
+}
+
+.evening-review-actions .btn:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
 .evening-review-cal:not([hidden]) {
   text-decoration: none;
   display: inline-flex;
