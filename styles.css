@@ -4104,3 +4104,48 @@ body.has-bento-rail .sidebar-trigger {
 .task-plan-options { grid-column: 1 / -1; }
 .task-plan-options summary { cursor: pointer; padding-block: var(--space-sm); }
 .task-plan-options input { min-width: 0; max-width: 100%; }
+
+.workspace-location {
+  display: block;
+  max-width: 100%;
+  padding: var(--space-xs) 0;
+  min-height: var(--touch-target);
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--type-meta-size);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.workspace-switch {
+  margin: 0;
+  min-width: 0;
+  padding: var(--space-sm);
+  border: 1px solid var(--quiet-line);
+  border-radius: var(--radius-md);
+}
+.auth-provider-list[hidden] { display: none; }
+.workspace-switch-actions { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-sm); }
+.workspace-switch button { overflow-wrap: anywhere; min-height: var(--touch-target); }
+.workspace-switch [aria-pressed="true"] { color: var(--primary); background: var(--surface-muted); }
+.workspace-switch [data-copy-open], .workspace-switch [data-copy-picker] { margin-top: var(--space-sm); }
+.workspace-switch select {
+  width: 100%; min-height: var(--touch-target); padding-inline: var(--space-sm);
+  background: var(--surface); border: 1px solid var(--quiet-line); border-radius: var(--radius-sm);
+  font: inherit; color: var(--text);
+}
+.workspace-switch [data-copy-picker] > :not(:first-child) { margin-top: var(--space-xs); }
+.workspace-switch output { display: block; white-space: pre-line; overflow-wrap: anywhere; max-height: 9rem; overflow: auto; }
+
+.phone-daily-brand .workspace-location {
+  font: inherit;
+  font-size: var(--type-meta-size);
+  color: var(--text-muted);
+  min-width: 0;
+  flex: 1;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

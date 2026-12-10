@@ -117,8 +117,10 @@
       const pending = [...fileList.querySelectorAll('.is-uploading')];
       fileList.replaceChildren(...attachments.map(item => {
         const row = element('li', '', 'task-attachment'); row.dataset.attachmentId = item.id;
-        const link = element('a', '', 'task-attachment-open'); link.href = fileUrl(item); link.target = '_blank'; link.rel = 'noopener';
-        if (PREVIEW.has(item.type)) { const thumb = element('img', '', 'task-attachment-thumb'); thumb.src = link.href; thumb.alt = ''; thumb.loading = 'lazy'; thumb.decoding = 'async'; link.append(thumb); }
+        const deviceOnly = window.DayflyWorkspace?.local;
+        const link = element(deviceOnly ? 'span' : 'a', '', 'task-attachment-open');
+        if (!deviceOnly) { link.href = fileUrl(item); link.target = '_blank'; link.rel = 'noopener'; }
+        if (!deviceOnly && PREVIEW.has(item.type)) { const thumb = element('img', '', 'task-attachment-thumb'); thumb.src = link.href; thumb.alt = ''; thumb.loading = 'lazy'; thumb.decoding = 'async'; link.append(thumb); }
         else link.append(element('span', (item.name.split('.').pop() || 'file').slice(0, 4).toUpperCase(), 'task-attachment-kind'));
         const text = element('span', '', 'task-attachment-text');
         text.append(element('span', item.name, 'task-attachment-name'), element('span', fileSize(item.size), 'task-attachment-size'));

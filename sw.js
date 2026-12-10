@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dayfly-v357-workspace';
+const CACHE_NAME = 'dayfly-v358-workspaces';
 const SCOPE_PATH = new URL(self.registration.scope).pathname.replace(/\/$/, '');
 const withScope = (path) => `${SCOPE_PATH}${path}`;
 const urlsToCache = [
@@ -36,6 +36,8 @@ const urlsToCache = [
   '/travel.css',
   '/teamwork.css',
   '/mail.css',
+  '/workspace-scope.js',
+  '/workspace-copy.js',
   '/theme.js',
   '/workbench-preferences.js',
   '/workbench.js',

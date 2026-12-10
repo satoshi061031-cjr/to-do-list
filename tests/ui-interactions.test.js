@@ -1850,7 +1850,10 @@ test("browser interactions on desktop and touch screens", async t => {
         { id: "trip-a", name: "东京", destination: "Tokyo", startDate: "2026-11-01", endDate: "2026-11-03", lat: 35.68, lng: 139.69, zoom: 12, stops: [] },
         { id: "focus-trip", name: "Search destination trip", destination: "Kyoto", startDate: "2026-11-04", endDate: "2026-11-06", lat: 35.01, lng: 135.76, zoom: 12, stops: [] },
       ] }));
-      if (signed) localStorage.setItem("daily-space-auth-v1", JSON.stringify({ provider: "Google", label: "Reader", email: "reader@gmail.com" }));
+      if (signed) {
+        localStorage.setItem("daily-space-auth-v1", JSON.stringify({ provider: "Google", label: "Reader", email: "reader@gmail.com" }));
+        localStorage.setItem("daily-space-workspace-owner-v1", JSON.stringify({owner:"reader@gmail.com"}));
+      }
     }, signedIn);
     await page.route("https://**/*", route => route.abort());
     if (signedIn) {

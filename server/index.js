@@ -145,6 +145,12 @@ async function handleRequest(request, response) {
 async function handleApi(request, response, url) {
   const method = request.method || "GET";
   const session = readSessionFromRequest(request);
+  const expectedOwner = request.headers["x-dayfly-workspace-owner"];
+  if (expectedOwner && !["GET", "HEAD", "OPTIONS"].includes(method) &&
+      expectedOwner !== String(session?.userId || "").trim().toLowerCase()) {
+    sendJson(response, { error: "Account changed. Reopen the workspace." }, session ? 409 : 401);
+    return;
+  }
   if (session?.userId && (url.pathname.startsWith("/api/mail/") || url.pathname.startsWith("/api/calendar/"))) {
     await mailBackup.ensureRestored(String(session.userId).trim().toLowerCase());
   }

@@ -37,7 +37,10 @@ test('data integrity and recovery workflows', { timeout: 120000 }, async t => {
   }
   const json=(route,body,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
   async function signedApi(page,user){
-    await page.addInitScript(user=>localStorage.setItem('daily-space-auth-v1',JSON.stringify(user)),user);
+    await page.addInitScript(user=>{
+      localStorage.setItem('daily-space-auth-v1',JSON.stringify(user));
+      localStorage.setItem('daily-space-workspace-owner-v1',JSON.stringify({owner:user.email}));
+    },user);
     let cloud={payload:{},revision:0,updatedAt:null};
     await page.route('**/api/user/snapshot',route=>{
       if(route.request().method()==='PUT')cloud={payload:route.request().postDataJSON().payload,revision:cloud.revision+1,updatedAt:new Date().toISOString()};
@@ -235,7 +238,9 @@ test('data integrity and recovery workflows', { timeout: 120000 }, async t => {
     await page.waitForFunction(()=>document.querySelector('.workspace-save-status')?.textContent.includes('Review sync differences'));
     assert.ok(await page.locator('#todo-list [data-id="private"]').isVisible());assert.equal(puts,0);
     assert.ok(await page.evaluate(()=>localStorage.getItem('daily-space-user-cache-v1:__guest__')?.includes('Private device task')));
-    await page.locator('.workspace-save-status button').click();await Promise.all([page.waitForNavigation({waitUntil:'load'}),page.locator('[data-sync-choice="cloud"]').click()]);
+    await page.locator('.workspace-save-status button').click();
+    assert.equal(await page.locator('.auth-conflict-actions [data-sync-choice="local"]').isVisible(),false);
+    await Promise.all([page.waitForNavigation({waitUntil:'load'}),page.locator('[data-workspace-controls] [data-cloud]').click()]);
     await page.locator('#todo-list [data-id="cloud"]').waitFor({state:'visible'});
     await page.evaluate(()=>{localStorage.removeItem('daily-space-auth-v1');window.dispatchEvent(new CustomEvent('daily-space-auth-updated'));});
     await page.locator('#todo-list [data-id="private"]').waitFor({state:'visible'});assert.equal(await page.locator('#todo-list [data-id="cloud"]').count(),0);
@@ -243,7 +248,10 @@ test('data integrity and recovery workflows', { timeout: 120000 }, async t => {
 
   await t.test('a failed local cloud apply pauses sync, keeps recovery data and retries without uploading stale data',async()=>{
     const page=await pageFor({isMobile:true,hasTouch:true});const user={email:'storage-reader@example.com',provider:'Google',label:'Reader'};
-    await page.addInitScript(user=>localStorage.setItem('daily-space-auth-v1',JSON.stringify(user)),user);
+    await page.addInitScript(user=>{
+      localStorage.setItem('daily-space-auth-v1',JSON.stringify(user));
+      localStorage.setItem('daily-space-workspace-owner-v1',JSON.stringify({owner:user.email}));
+    },user);
     let cloud={payload:{},revision:0,updatedAt:null},puts=0;
     await page.route('**/api/user/snapshot',route=>{
       if(route.request().method()==='PUT'){puts++;cloud={payload:route.request().postDataJSON().payload,revision:cloud.revision+1,updatedAt:new Date().toISOString()};}

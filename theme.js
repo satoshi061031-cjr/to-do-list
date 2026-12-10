@@ -46,6 +46,7 @@
 
   const USER_LOCAL_CACHE_PREFIX = "daily-space-user-cache-v1:";
   const CONFLICT_BACKUP_PREFIX = "daily-space-conflict-backup-v1:";
+  const PAGEHIDE_WRITE_PREFIX = "dayfly-pending-pagehide-v1:";
   const USER_BASELINE_PREFIX = "daily-space-user-baseline-v1:";
   const USER_LAST_ID_STORAGE = "daily-space-last-user-v1";
   const WORKSPACE_OWNER_STORAGE = "daily-space-workspace-owner-v1";
@@ -327,6 +328,7 @@
         provider: parsed.provider,
         label: parsed.label,
         email: typeof parsed.email === "string" ? parsed.email : "",
+        workspaceSetupPending: parsed.workspaceSetupPending === true,
         mailProvider: typeof parsed.mailProvider === "string" ? parsed.mailProvider : "",
       };
     } catch (_) {
@@ -335,12 +337,19 @@
   }
 
   function saveAuthState(state) {
+    if (state.email && (!readAuthState() || readAuthState().workspaceSetupPending)) {
+      try { window.DayflyWorkspace?.initialize(USER_SNAPSHOT_KEYS); }
+      catch (_) { state = {...state, workspaceSetupPending:true}; }
+    }
     try {
-      localStorage.setItem(STORAGE_AUTH, JSON.stringify(state));
-    } catch (_) {
-      /* Auth UI state is non-critical for the static app. */
+      writeStorageChecked(STORAGE_AUTH, JSON.stringify(state));
+    } catch (error) {
+      handleSnapshotFailure(storageFailure(error));
+      window.alert(t('Device storage is unavailable. Free space before signing in.', '本机存储写入失败，请释放空间后重新登录。'));
+      return false;
     }
     window.dispatchEvent(new CustomEvent("daily-space-auth-updated"));
+    return true;
   }
 
   function clearAuthState() {
@@ -372,8 +381,9 @@
 
   function emitUserSnapshotUpdate() {
     const owner = readWorkspaceOwner(), recovery = readSnapshotRecovery();
-    const ready = !snapshotStorageFault && !recovery && owner === currentUserId() && !snapshotPageRefreshPending;
-    const locked = Boolean(recovery || snapshotRendering || (owner && owner !== currentUserId()) ||
+    const setupPending = readAuthState()?.workspaceSetupPending;
+    const ready = !setupPending && !snapshotStorageFault && !recovery && owner === currentUserId() && !snapshotPageRefreshPending;
+    const locked = Boolean(setupPending || recovery || snapshotRendering || (window.DayflyWorkspace?.separated && currentUserId() && owner !== currentUserId()) || (owner && owner !== currentUserId()) ||
       (snapshotPageOwner && snapshotPageOwner !== currentUserId()));
     document.documentElement.dataset.workspaceOwner = owner || "guest";
     document.documentElement.dataset.workspaceReady = String(ready);
@@ -431,8 +441,7 @@
   const DEFAULT_APP_PATH = "/todo.html#today";
 
   function isWelcomePath(pathname) {
-    const path = String(pathname || "/").replace(/\/+$/, "") || "/";
-    return path === "/" || path === "/index.html";
+    return /\/(?:index\.html)?$/.test(pathname || "/");
   }
 
   async function linkMailAccountFromAuth(provider, email, label) {
@@ -470,8 +479,7 @@
     let succeeded = false;
 
     if (status === "success") {
-      succeeded = true;
-      saveAuthState({
+      succeeded = saveAuthState({
         provider,
         label: isWeChat || !email ? label : `${label} (${email})`,
         email,
@@ -483,7 +491,7 @@
               ? "outlook"
               : "",
       });
-      if (!isWeChat) {
+      if (succeeded && !isWeChat) {
         linkMailAccountFromAuth(provider, email, label).catch(function () {
           /* Best-effort sync so sign-in UX remains smooth. */
         });
@@ -515,7 +523,7 @@
     });
     const user = payload?.user;
     if (!user || !user.label) return false;
-    saveAuthState({
+    const stored = saveAuthState({
       label: user.label,
       email: user.email || "",
       provider: user.provider || "Account",
@@ -525,6 +533,7 @@
           ? "outlook"
           : "",
     });
+    if (!stored) return false;
     window.location.replace(DEFAULT_APP_PATH);
     return true;
   }
@@ -568,6 +577,12 @@
         <p class="auth-kicker">dayfly</p>
         <h2 class="auth-title" id="auth-title">Sign in</h2>
         <p class="auth-copy">Sign in with Google to sync your workspace, or continue as guest to keep it on this device.</p>
+        <fieldset class="workspace-switch" data-workspace-controls data-i18n-ignore>
+          <legend></legend><div class="workspace-switch-actions"><button type="button" class="btn" data-device></button><button type="button" class="btn" data-cloud></button></div>
+          <button type="button" class="btn" data-copy-open hidden></button><div data-copy-picker hidden>
+            <select></select><button type="button" class="btn" data-preview></button>
+            <output aria-live="polite"></output><button type="button" class="btn btn-primary" data-confirm hidden></button>
+          </div></fieldset>
         <div class="auth-provider-list">
           <button type="button" class="auth-provider" data-provider="google">
             <span class="auth-provider-icon" aria-hidden="true">
@@ -641,6 +656,161 @@
     const authTitle = modal.querySelector("#auth-title");
     const authCopy = modal.querySelector(".auth-copy");
 
+    const scope = window.DayflyWorkspace;
+    const controls = modal.querySelector('[data-workspace-controls]');
+    const device = controls.querySelector('[data-device]');
+    const cloud = controls.querySelector('[data-cloud]');
+    const copy = controls.querySelector('[data-copy-open]');
+    const picker = controls.querySelector('[data-copy-picker]');
+    const choose = picker.querySelector('select');
+    const preview = picker.querySelector('[data-preview]');
+    const confirm = picker.querySelector('[data-confirm]');
+    const result = picker.querySelector('output');
+    let reviewed = null, committing = false, previewRequest = null, epoch = 0;
+    function resetCopy() {
+      previewRequest?.abort(); previewRequest = null;
+      epoch++; reviewed = null; confirm.hidden = true;
+      result.textContent = ''; picker.hidden = true;
+    }
+    function showError(error) {
+      const messages = {
+        duplicate: ['This ID already exists in the cloud. Nothing was copied.', '云端已有这条记录，没有重复复制。'],
+        currency: ['The ledgers use different base currencies.', '两边账本的本位币不同，无法沿用这笔汇率。'],
+        stale: ['The account or records changed. Preview again.', '账号或记录已变化，请重新预览。'],
+        busy: ['Sync in progress. Preview again in a moment.', '正在同步，稍后请重新预览。'],
+        offline: ['Reconnect to preview and copy.', '联网后可预览并复制。']
+      };
+      result.textContent = t(...(messages[error.message] || ['Copy unavailable. Check sync and preview again.', '暂时无法复制，请检查同步后重新预览。']));
+    }
+    function copyContext() {
+      if (!isBrowserOnline()) throw Error('offline');
+      const owner = currentUserId();
+      if (!owner || scope.local || readWorkspaceOwner() !== owner || snapshotPageOwner !== owner ||
+          userSnapshotStatus !== 'ok' || readSnapshotRecovery() || snapshotPageRefreshPending) throw Error('stale');
+      return owner;
+    }
+    function visibleEntries(unavailable) { return window.DayflyWorkspaceCopy.entries(scope, unavailable); }
+    function entryKey(entry) { return JSON.stringify([entry.store.key,entry.record.id]); }
+    function fillPicker() {
+      resetCopy(); picker.hidden = false; choose.replaceChildren();
+      try {
+        copyContext();
+        scope.initialize(USER_SNAPSHOT_KEYS);
+        const unavailable = [];
+        for (const entry of visibleEntries(unavailable)) {
+          choose.add(new Option(t(...entry.store.label) + ' · ' + entry.title, entryKey(entry)));
+        }
+        if (!choose.length) result.textContent = t('No device tasks, notes or personal expenses to copy.', '本机没有可复制的待办、笔记或个人支出。');
+        if (unavailable.length) result.textContent = t('Could not read: ', '暂时无法读取：') + unavailable.map(label => t(...label)).join('、');
+      } catch (error) { showError(error); }
+      preview.disabled = !choose.length;
+    }
+    copy.addEventListener('click', fillPicker);
+    choose.addEventListener('change', () => { epoch++; reviewed = null; confirm.hidden = true; result.textContent = ''; });
+    preview.addEventListener('click', async () => {
+      if (committing) { showError(Error('busy')); return; }
+      previewRequest?.abort();
+      const controller = new AbortController(); previewRequest = controller;
+      const ticket = ++epoch;
+      reviewed = null; confirm.hidden = true; preview.disabled = true;
+      try {
+        const owner = copyContext(), entry = visibleEntries().find(item => entryKey(item) === choose.value);
+        if (!entry) throw Error('stale');
+        const data = await requestUserSnapshot('GET', undefined, false, undefined, controller.signal);
+        if (ticket !== epoch || owner !== copyContext() || data.userId?.toLowerCase() !== owner) throw Error('stale');
+        window.DayflyWorkspaceCopy.append(entry, data.payload || {});
+        reviewed = {owner, entry, revision:data.revision};
+        const values = Object.entries(entry.record).filter(([key]) => key !== 'id').map(([,v]) =>
+          typeof v === 'boolean' ? (v ? t('Completed','已完成') : t('Open','未完成')) : String(v)).filter(value => value.trim());
+        result.textContent = t('From this device → ','从本机复制到 → ') + owner + '\n' + values.join(' · ') + '\n' +
+          t('Only the details above will be added. The original stays on this device.', '只新增以上内容，原记录保留在本机。');
+        confirm.hidden = false;
+      } catch (error) { if (ticket === epoch) showError(error); }
+      finally { if (previewRequest === controller) { previewRequest = null; preview.disabled = !choose.length; } }
+    });
+    confirm.addEventListener('click', async () => {
+      if (!reviewed || committing) return;
+      if (userSnapshotInFlight || userSnapshotWriteInFlight) {
+        reviewed = null; confirm.hidden = true; showError(Error('busy')); return;
+      }
+      const generation = snapshotGeneration;
+      let accepted = false, refresh = false;
+      userSnapshotInFlight = true; committing = true;
+      const plan = reviewed, ticket = epoch;
+      reviewed = null; confirm.hidden = true;
+      try {
+        if (copyContext() !== plan.owner) throw Error('stale');
+        const data = await requestUserSnapshot('GET');
+        const fresh = visibleEntries().find(item => entryKey(item) === entryKey(plan.entry));
+        if (ticket !== epoch || plan.owner !== copyContext() || data.userId?.toLowerCase() !== plan.owner ||
+            data.revision !== plan.revision || JSON.stringify(fresh) !== JSON.stringify(plan.entry) ||
+            userSnapshotSignature(collectUserSnapshotPayload()) !== userSnapshotBaseline) throw Error('stale');
+        const payload = window.DayflyWorkspaceCopy.append(fresh, data.payload || {});
+        const saved = await requestUserSnapshot('PUT', {payload}, false, data.revision);
+        accepted = true;
+        const before = collectUserSnapshotPayload();
+        if (plan.owner === currentUserId() && readWorkspaceOwner() === plan.owner &&
+            userSnapshotSignature(before) === userSnapshotBaseline &&
+            userSnapshotSignature(data.payload || {}) === userSnapshotBaseline) {
+          // Only materialize the accepted store. A phone edit during the request
+          // stays intact and goes through normal conflict resolution instead.
+          writeStorageChecked(fresh.store.key, payload[fresh.store.key]);
+          writeUserLocalCache(plan.owner, collectUserSnapshotPayload());
+          setSyncedBaseline(plan.owner, payload);
+          userSnapshotLastSyncedAt = saved.updatedAt;
+          snapshotSucceeded(); notifySnapshotApplied(before, collectUserSnapshotPayload());
+        } else refresh = true;
+        if (ticket === epoch) result.textContent = t('Copied to ','已复制到 ') + plan.owner;
+      } catch (error) {
+        if (accepted) {
+          handleSnapshotFailure(storageFailure(error));
+          if (ticket === epoch) result.textContent = t('Copied to the cloud. Refresh to update this device’s cache.', '云端已复制成功，请刷新以更新本机缓存。');
+        } else if (ticket === epoch) showError(error);
+      } finally {
+        committing = false;
+        if (generation === snapshotGeneration) {
+          userSnapshotInFlight = false;
+          if (refresh) void userSnapshotTick(true);
+        }
+      }
+    });
+    function selectWorkspace(mode) {
+      try {
+        resetCopy();
+        scope.switchTo(mode, USER_SNAPSHOT_KEYS);
+      } catch (_) { window.alert(t('Device storage is unavailable. Your workspace is still open.', '本机存储不可用，已保留当前工作区。')); }
+    }
+    device.addEventListener('click', () => selectWorkspace('device'));
+    cloud.addEventListener('click', () => selectWorkspace('cloud'));
+    const homeHeading = document.querySelector('.phone-daily-brand') || document.querySelector('.today-hero-copy, .m-top-copy');
+    const badge = homeHeading && document.createElement('button');
+    if (badge) {
+      badge.type = 'button'; badge.className = 'workspace-location'; badge.dataset.i18nIgnore = '';
+      badge.addEventListener('click', openModal); homeHeading.append(badge);
+    }
+    function renderWorkspace() {
+      controls.hidden = !scope || !window.DayflyWorkspaceCopy;
+      if (controls.hidden) { if (badge) badge.hidden = true; return; }
+      const owner = currentUserId(), account = scope.account();
+      const inCloud = Boolean(owner && owner === readWorkspaceOwner() && !scope.local);
+      const waiting = owner && (readWorkspaceOwner() || scope.separated) && !inCloud;
+      const name = waiting ? t('Switching account…','正在切换账号…') :
+        inCloud ? t('Cloud workspace','云端工作区') : t('Device workspace','本机工作区');
+      if (badge) { badge.textContent = name; badge.title = t('Switch workspace','切换工作区') + (inCloud ? ' · ' + owner : ''); }
+      controls.querySelector('legend').textContent = t('Workspace','工作区');
+      device.textContent = t('This device','本机'); cloud.textContent = t('Cloud','云端'); cloud.title = account;
+      device.setAttribute('aria-pressed', String(!inCloud && !waiting)); cloud.setAttribute('aria-pressed', String(inCloud));
+      copy.textContent = t('Copy from this device…','从本机复制…'); copy.hidden = !inCloud;
+      choose.setAttribute('aria-label', t('Device record','选择本机记录'));
+      preview.textContent = t('Preview copy','预览复制'); confirm.textContent = t('Confirm copy','确认复制');
+      if (scope.local) {
+        providerList.hidden = true; authTitle.textContent = t('Workspace','工作区');
+        authCopy.textContent = t('Changes stay on this device. Open Cloud to sync or copy selected records.', '此处的修改保存在本机。进入云端后，可预览并复制选中的记录。');
+      }
+      if (!inCloud || (reviewed && reviewed.owner !== owner)) resetCopy();
+    }
+    window.addEventListener('dayfly-device-account-changed', renderWorkspace);
+
     function updateInstallHint() {
       if (!installHint) return;
       const standalone =
@@ -704,7 +874,7 @@
       authButton.classList.toggle("is-signed-in", !!state);
       if (logoutButton) logoutButton.hidden = !state;
       if (accountActions) accountActions.hidden = !state;
-      modal.querySelector('.auth-conflict-actions').hidden = userSnapshotStatus !== 'conflict';
+      modal.querySelector('.auth-conflict-actions').hidden = userSnapshotStatus !== 'conflict' || Boolean(scope && !readWorkspaceOwner());
       modal.querySelector('.auth-conflict-actions p').textContent = readWorkspaceOwner()
         ? t("Choose the workspace to keep. You can download the other version here until the next conflict is resolved on this device.", "请选择要保留的工作区。下次在本机处理冲突前，都可在这里下载另一版本。")
         : t("Guest work is backed up on this device. Choose this work or your cloud data.", "访客工作区已在本机备份。请选择保留访客工作区或云端工作区。");
@@ -718,6 +888,7 @@
       }
       if (!modal.hidden) renderConflictBackup();
       updateInstallHint();
+      renderWorkspace();
       renderGreeting();
     }
 
@@ -733,12 +904,13 @@
       renderConflictBackup();
       document.body.classList.add("auth-modal-open");
       const state = readAuthState();
-      const focusTarget = userSnapshotStatus === "conflict" ? modal.querySelector("[data-merge-expenses]")
+      const focusTarget = scope?.local || (scope && !readWorkspaceOwner() && userSnapshotStatus === "conflict") ? device : userSnapshotStatus === "conflict" ? modal.querySelector("[data-merge-expenses]")
         : state ? modal.querySelector(".auth-export") || logoutButton : modal.querySelector(".auth-provider");
       if (focusTarget) focusTarget.focus();
     }
 
     function closeModal() {
+      resetCopy();
       modal.hidden = true;
       document.body.classList.remove("auth-modal-open");
       (authOpener?.isConnected && authOpener !== document.body ? authOpener : authButton).focus();
@@ -853,7 +1025,10 @@
             throw new Error((payload && payload.error) || "Could not delete account.");
           }
           try {
-            if (deletedOwner) localStorage.removeItem(CONFLICT_BACKUP_PREFIX + deletedOwner);
+            if (deletedOwner) {
+              localStorage.removeItem(CONFLICT_BACKUP_PREFIX + deletedOwner);
+              localStorage.removeItem(PAGEHIDE_WRITE_PREFIX + deletedOwner);
+            }
           } catch (_) {
             window.alert(t("Cloud account deleted. Clear this site's data to remove its local conflict backup.", "云端账户已删除。请清除此网站的数据，以移除本机的冲突备份。"));
           }
@@ -1100,7 +1275,7 @@
     return decoded;
   }
 
-  async function requestUserSnapshot(method, payload, keepalive = false, baseRevision = userSnapshotRevision) {
+  async function requestUserSnapshot(method, payload, keepalive = false, baseRevision = userSnapshotRevision, signal) {
     const generation = snapshotGeneration, owner = currentUserId();
     const assertCurrent = () => {
       if (generation !== snapshotGeneration || owner !== currentUserId()) throw Object.assign(new Error("Stale sync request"), { code: "SYNC_STALE" });
@@ -1111,6 +1286,9 @@
     }
     if (writing) userSnapshotWriteInFlight = true;
     const controller = new AbortController();
+    const abort = () => controller.abort();
+    if (signal?.aborted) throw Error('stale');
+    signal?.addEventListener('abort', abort, {once:true});
     snapshotRequests.add(controller);
     let timer, timedOut = false;
     const canceled = new Promise((_, reject) => {
@@ -1124,7 +1302,7 @@
       assertCurrent();
       const response = await fetch("/api/user/snapshot", {
         method,
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-Dayfly-Workspace-Owner": owner },
         body: sent ? JSON.stringify({ ...sent, baseRevision }) : undefined,
         signal: controller.signal,
         keepalive,
@@ -1150,7 +1328,7 @@
       if (writing) userSnapshotRevision = data.revision;
       return data;
     } finally {
-      clearTimeout(timer); snapshotRequests.delete(controller);
+      clearTimeout(timer); snapshotRequests.delete(controller); signal?.removeEventListener('abort', abort);
       if (writing && generation === snapshotGeneration) userSnapshotWriteInFlight = false;
     }
   }
@@ -1589,7 +1767,7 @@
     // has actually been materialized. This also handles failed/offline switches.
     if (!recovery) cacheMaterializedWorkspace();
     if (!isBrowserOnline()) { userSnapshotStatus = "offline"; emitUserSnapshotUpdate(); return; }
-    const baseline = readPersistedBaseline(userId) || (userSnapshotUserId === userId ? userSnapshotBaseline : "");
+    let baseline = readPersistedBaseline(userId) || (userSnapshotUserId === userId ? userSnapshotBaseline : "");
     userSnapshotStatus = "syncing"; emitUserSnapshotUpdate();
     const data = await requestUserSnapshot("GET");
     userSnapshotRevision = data.revision;
@@ -1597,7 +1775,7 @@
     const accountCache = readUserLocalCache(userId);
     const guestPayload = !ownerBefore && !recovery ? collectUserSnapshotPayload() : readUserLocalCache(GUEST_CACHE_OWNER);
     if (!ownerBefore && !recovery) writeUserLocalCache(GUEST_CACHE_OWNER, guestPayload);
-    const importGuest = switched && !ownerBefore && !accountCache && payloadHasAppData(guestPayload);
+    const importGuest = !window.DayflyWorkspace?.separated && switched && !ownerBefore && !accountCache && payloadHasAppData(guestPayload);
     let localPayload;
     if (recovery) localPayload = recovery.ownerBefore === userId ? recovery.payloadBefore
       : accountCache || (importGuest ? guestPayload : {});
@@ -1605,11 +1783,25 @@
     const remotePayload = data.payload || {};
     const localSig = userSnapshotSignature(localPayload);
     const remoteSig = userSnapshotSignature(remotePayload);
-    const localDirty = baseline ? localSig !== baseline : importGuest ||
+    // A keepalive upload can commit after its page unloads. Only an exact echo at
+    // a subsequent revision acknowledges it; edits made since then remain pending.
+    const intentKey = PAGEHIDE_WRITE_PREFIX + userId;
+    const rawIntent = localStorage.getItem(intentKey);
+    if (rawIntent) {
+      let intent;
+      try { intent = JSON.parse(rawIntent); } catch (_) { /* Ignore an incomplete receipt. */ }
+      if (intent && data.revision > intent.revision && remoteSig === intent.signature) {
+        baseline = remoteSig;
+        writePersistedBaseline(userId, baseline);
+      }
+      if ((!intent || data.revision > intent.revision) && localStorage.getItem(intentKey) === rawIntent) localStorage.removeItem(intentKey);
+    }
+    const unbasedWork = window.DayflyWorkspace?.separated && payloadHasAppData(localPayload);
+    const localDirty = baseline ? localSig !== baseline : importGuest || unbasedWork ||
       (!switched && localSig !== userSnapshotSignature(initialPayload));
     const remoteDirty = baseline ? remoteSig !== baseline : Boolean(data.updatedAt);
     if (switched && !snapshotPageRefreshPending && snapshotEditorActive()) { userSnapshotStatus = "remote-pending"; emitUserSnapshotUpdate(); return; }
-    if (localSig !== remoteSig && localDirty && remoteDirty) {
+    if (localSig !== remoteSig && localDirty && (remoteDirty || importGuest)) {
       // For a first Guest sign-in, keep the materialized Guest owner until an
       // explicit choice. The separate Guest backup survives reload and logout.
       const restoredConflict = (switched && !importGuest) || Boolean(recovery) || snapshotStorageFault;
@@ -1644,9 +1836,18 @@
   }
 
   async function userSnapshotTick(force = false) {
-    if (userSnapshotInFlight || userSnapshotWriteInFlight || document.hidden) return;
+    if (window.DayflyWorkspace?.departing || userSnapshotInFlight || userSnapshotWriteInFlight || document.hidden) return;
     const userId = currentUserId();
     if (!userId) return;
+    const auth = readAuthState();
+    if (auth?.workspaceSetupPending) {
+      try {
+        window.DayflyWorkspace.initialize(USER_SNAPSHOT_KEYS);
+        delete auth.workspaceSetupPending;
+        writeStorageChecked(STORAGE_AUTH, JSON.stringify(auth));
+        snapshotStorageFault = false;
+      } catch (error) { handleSnapshotFailure(storageFailure(error)); return; }
+    }
     if (!isBrowserOnline()) {
       if (!tryCacheMaterializedWorkspace()) return;
       userSnapshotStatus = "offline"; emitUserSnapshotUpdate(); return;
@@ -1677,6 +1878,8 @@
   }
 
   function flushUserSnapshotOnPageHide() {
+    if (readAuthState()?.workspaceSetupPending) return;
+    if (window.DayflyWorkspace?.departing) { tryCacheMaterializedWorkspace(); return; }
     const userId = currentUserId();
     if (!userId) { tryCacheMaterializedWorkspace(); return; }
     if (!tryCacheMaterializedWorkspace()) return;
@@ -1688,9 +1891,13 @@
     if (userSnapshotWriteInFlight || userSnapshotInFlight || userSnapshotRevision == null) return;
     if (new Blob([JSON.stringify({ payload, baseRevision: userSnapshotRevision })]).size > 60 * 1024) return;
     const generation = snapshotGeneration;
+    const intentKey = PAGEHIDE_WRITE_PREFIX + userId;
+    const intent = JSON.stringify({revision:userSnapshotRevision,signature:userSnapshotSignature(payload)});
+    try { writeStorageChecked(intentKey, intent); } catch (_) { return; }
     requestUserSnapshot("PUT", { payload }, true).then(data => {
       setSyncedBaseline(userId, payload);
       userSnapshotLastSyncedAt = data.updatedAt;
+      if (localStorage.getItem(intentKey) === intent) localStorage.removeItem(intentKey);
     }).catch(error => { if (generation === snapshotGeneration && userId === currentUserId()) handleSnapshotFailure(error); });
   }
 
@@ -2505,6 +2712,7 @@
   }
 
   function setupGuestSavePrompt() {
+    if (window.DayflyWorkspace?.local) return;
     if (isWelcomePath(window.location.pathname)) return;
     const DISMISS_KEY = "daily-space-guest-save-dismissed-v1";
 

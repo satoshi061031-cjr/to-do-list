@@ -585,3 +585,77 @@ test('conflict backups exclude connection identifiers and other account or Guest
   await g.sync.useCloud();
   assert.equal([...g.values.keys()].some(k => k.startsWith(key)), false);
 });
+
+test('workspace selection preserves legacy Guest data, including when the cloud is empty', async () => {
+  const c = guestClient();
+  c.context.window.DayflyWorkspace = {separated:true};
+  c.changeCloud({});
+  await c.sync.load();
+  assert.equal(c.sync.state().owner, 'alice@example.com');
+  assert.equal(c.requests.filter(r=>r.method==='PUT').length, 0);
+  assert.equal(c.values.get('todo-app-v2'), undefined);
+  assert.equal(JSON.parse(c.values.get('daily-space-user-cache-v1:__guest__'))['todo-app-v2'], 'Guest unsynced work');
+});
+
+test('a previous page upload with lost acknowledgement preserves later edits on reload', async () => {
+  const c = client();
+  await c.sync.load();
+  c.values.set('todo-app-v2','before unloading');
+  const fetch = c.context.fetch;
+  c.context.fetch = async (url,options) => {
+    const reply = await fetch(url,options);
+    if (options.keepalive) throw new Error('Page was unloaded');
+    return reply;
+  };
+  c.sync.flush();
+  await new Promise(resolve=>setImmediate(resolve));
+  c.values.set('todo-app-v2','new offline edit');
+  const reloaded = client(c.values);
+  reloaded.changeCloud({'todo-app-v2':'before unloading'});
+  await reloaded.sync.load();
+  assert.equal(reloaded.sync.state().status,'ok');
+  assert.equal(JSON.parse(reloaded.requests.at(-1).body).payload['todo-app-v2'],'new offline edit');
+});
+
+test('workspace initialization rolls back partial storage writes and preserves damaged legacy metadata', () => {
+  const ownerKey = 'daily-space-workspace-owner-v1';
+  const values = new Map([[ownerKey, '{'], ['todo-app-v2','tasks'], ['tally-book-v1','expenses']]);
+  let fail = true;
+  const disk = {getItem:key => values.get(key) ?? null, removeItem:key => values.delete(key),
+    setItem(key,value) {
+      if (fail && key === 'dayfly-device-store-v1:tally-book-v1') throw Error('quota');
+      values.set(key,value);
+    }};
+  const window = {localStorage:disk,sessionStorage:disk,fetch:()=>{},addEventListener(){}};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../workspace-scope.js'),'utf8'), {window,location:{pathname:'/app/index.html'}});
+  const setup = () => window.DayflyWorkspace.initialize(['todo-app-v2','tally-book-v1']);
+  assert.throws(setup);
+  assert.equal(disk.getItem(ownerKey), '{'); assert.equal(window.DayflyWorkspace.separated,false);
+  disk.setItem(ownerKey, JSON.stringify({owner:''}));
+  assert.throws(setup,/quota/);
+  assert.equal(window.DayflyWorkspace.deviceValue('todo-app-v2'),null);
+  assert.equal(disk.getItem('todo-app-v2'),'tasks');
+  fail = false; setup();
+  assert.equal(window.DayflyWorkspace.deviceValue('tally-book-v1'),'expenses');
+});
+
+test('copy isolates damaged stores, inherits a new ledger currency and preserves existing notes verbatim', () => {
+  const window = {DailySpaceTallyCore:require('../tally-core'),DailySpaceNotesCore:require('../notes-core')};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../workspace-copy.js'),'utf8'), {window});
+  const source = {'todo-app-v2':'broken','tally-book-v1':JSON.stringify({baseCurrency:'CNY',records:[
+    {id:'cny',amount:15,date:'2026-12-09',currency:'CNY',scope:'personal'}]}),
+    'dayfly-notes-v1':JSON.stringify({notes:[{id:'new',body:'field notes',tags:['one'],createdAt:100}]})};
+  const skipped = [], entries = window.DayflyWorkspaceCopy.entries({deviceValue:k=>source[k]},skipped);
+  assert.equal(skipped.length,1); assert.equal(entries.length,2);
+  const expense = entries.find(entry=>entry.record.id==='cny');
+  const book = JSON.parse(window.DayflyWorkspaceCopy.append(expense,{})['tally-book-v1']);
+  assert.equal(book.baseCurrency,'CNY'); assert.equal(book.records[0].amount,15); assert.ok(book.people.length);
+  const old = {id:'old',body:'old note',extraMetadata:'kept'};
+  const notes = JSON.parse(window.DayflyWorkspaceCopy.append(entries.find(entry=>entry.record.id==='new'),
+    {'dayfly-notes-v1':JSON.stringify({version:1,notes:[old],categories:['empty']})})['dayfly-notes-v1']);
+  assert.deepEqual(notes.notes[1],old); assert.deepEqual(notes.categories,['empty']);
+  assert.equal(notes.notes[0].title,'field notes'); assert.equal(notes.notes[0].createdAt,100);
+  const persisted = {'tally-book-v1':JSON.stringify(book)};
+  assert.throws(()=>window.DayflyWorkspaceCopy.append(expense,persisted),/duplicate/);
+  assert.throws(()=>window.DayflyWorkspaceCopy.append(expense,{'tally-book-v1':'{"records":7}'}));
+});

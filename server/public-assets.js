@@ -34,6 +34,8 @@ module.exports = [
   "travel.css",
   "teamwork.css",
   "mail.css",
+  "workspace-scope.js",
+  "workspace-copy.js",
   "theme.js",
   "workbench-preferences.js",
   "workbench.js",

@@ -36,7 +36,10 @@ test('task attachments: guests cannot upload; signed-in uploads save with the ta
       if (sessionStorage.getItem('fixture')) return;
       sessionStorage.setItem('fixture', '1'); sessionStorage.setItem('daily-space-guest-save-dismissed-v1', '1');
       localStorage.setItem('daily-space-language-v1', language);
-      if (signedIn) localStorage.setItem('daily-space-auth-v1', JSON.stringify({ email: 'me@example.com', provider: 'google', label: 'Me' }));
+      if (signedIn) {
+        localStorage.setItem('daily-space-auth-v1', JSON.stringify({ email: 'me@example.com', provider: 'google', label: 'Me' }));
+        localStorage.setItem('daily-space-workspace-owner-v1', JSON.stringify({owner:'me@example.com'}));
+      }
       const now = new Date(), today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
       localStorage.setItem('todo-app-v2', JSON.stringify({ categories: [], todos: [{ id: 'a', text: 'File the tax return', completed: false, dueDate: today, dueTime: null, createdAt: 1 }] }));
     }, { signedIn, language });

@@ -24,7 +24,10 @@
     wordmark.textContent = 'dayfly';
     const add = document.getElementById('m-add-task');
     const addBar = add.parentElement;
-    brand.append(wordmark, add);
+    const workspace = document.querySelector('.workspace-location');
+    brand.append(wordmark);
+    if (workspace) brand.append(workspace);
+    brand.append(add);
     const date = document.createElement('time');
     const completed = document.createElement('span');
     const progress = document.createElement('progress');

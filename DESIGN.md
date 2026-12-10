@@ -344,3 +344,7 @@ Calendar shares its selected week between Schedule and Review. Review places rec
 On desktop the rail ends with Toolbox after six primary destinations. The task filter owns category management. Projects places Personal and Team above the board tabs and keeps workspace membership and invitations within Team. The fourth Workbench card links personal spending and the monthly budget (or month total) to Tally, and unclassified captures to Notes Inbox. Keep configured bookmarks available.
 
 On phone Home the active focus clock sits beside the daily wordmark. On other pages an active focus session appears in the page action cluster with a timestamp-derived clock and, on wide screens, the task title. The Agent indicator marks an existing conversation for this tab and account; opening a page preserves reading focus. Clearing the conversation or changing identity clears its history.
+
+### Device and cloud workspaces
+
+On both workbench layouts, the workspace name beneath the title opens the account panel. The cloud label includes the active account. The selector changes which records are visible. Copying a device task, note or personal expense is a separate action with an item preview, a named destination and an explicit confirmation. Use the standard touch target, muted header text and visible keyboard focus.
