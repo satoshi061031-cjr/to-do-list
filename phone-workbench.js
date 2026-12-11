@@ -14,7 +14,7 @@
     const next = document.createElement('a'); next.className = 'phone-summary-next'; next.dataset.phoneSummary = 'next'; next.href = 'calendar.html#today';
     const nextLabel = document.createElement('span'), nextValue = document.createElement('strong'); next.append(nextLabel,nextValue);
     const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'phone-overview-toggle'; toggle.dataset.phoneOverviewToggle = '';
-    toggle.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+    toggle.classList.add('editorial-month-label');
     const grid = document.createElement('div'); grid.className = 'phone-overview-grid'; grid.id = 'phone-overview-details'; grid.hidden = true;
     toggle.setAttribute('aria-controls',grid.id); toggle.setAttribute('aria-expanded','false');
     const error = document.createElement('p'); error.className = 'phone-overview-error'; error.setAttribute('role','status'); error.hidden = true;
@@ -25,24 +25,62 @@
     const add = document.getElementById('m-add-task');
 
     const workspace = document.querySelector('.workspace-location');
-    brand.append(wordmark);
-    if (workspace) brand.append(workspace);
+    const menu = document.createElement('details'), menuTrigger = document.createElement('summary');
+    menu.className = 'editorial-home-menu';
+    const secondary = document.createElement('div'); secondary.className='editorial-home-options';
+    menuTrigger.append(wordmark); menu.append(menuTrigger,secondary); brand.append(menu);
+    menu.addEventListener('keydown',event => {
+      if (event.key === 'Escape' && menu.open) { menu.open=false; menuTrigger.focus(); }
+    });
+    window.addEventListener('daily-space-auth-updated', () => { menu.open = false; });
+    document.addEventListener('pointerdown',event => {
+      if (menu.open && !menu.contains(event.target) && !event.target.closest('[role=dialog],[data-dialog-root]')) menu.open=false;
+    });
+    const header = document.getElementById('m-top');
+    // Keep the real header and its keyboard actions even when account data is locked.
+    header.prepend(brand);
 
     const date = document.createElement('time');
     const completed = document.createElement('span');
     const progress = document.createElement('progress');
     const progressBlock = document.createElement('div');
     progressBlock.className = 'phone-daily-progress';
-    progressBlock.append(completed, progress);
+    const dawn = document.createElement('span'), night = document.createElement('span');
+    const captions = document.createElement('div'); captions.className = 'editorial-hours';
+    captions.append(dawn, completed, night);
+    progressBlock.append(progress, captions);
     const metrics = document.createElement('div');
     metrics.className = 'phone-daily-metrics';
-    summary.append(today, progressBlock, next, metrics);
-    root.append(brand, date, summary);
+    const hero = document.createElement('div'); hero.className = 'editorial-hero';
+    const copy = document.createElement('div'); copy.className = 'editorial-date-copy';
+    summary.append(today, metrics); copy.append(toggle, summary);
+    hero.append(date, copy); root.append(hero, progressBlock);
+    grid.prepend(next);
     const details = document.createElement('div');
     details.className = 'phone-daily-details';
-    details.append(toggle, grid, error);
+    details.append(grid, error);
     sections.before(details);
-    document.getElementById('m-top').before(root);
+    header.after(root);
+    // Planning and bulk selection install their controls during DOMContentLoaded.
+    window.addEventListener('load', () => {
+      const filter = document.querySelector('.task-filter-content');
+      if (!filter) return;
+      const tools = document.createElement('div'); tools.className = 'editorial-workbench-tools';
+      for (const element of [workspace || document.querySelector('.workspace-location'), document.querySelector('[data-workbench-settings]'),
+        document.querySelector('[data-focus-card-start]'), document.getElementById('notif-root')]) {
+        if (element) secondary.append(element);
+      }
+      const select = document.querySelector('#task-select-mode');
+      const matrix = document.querySelector('[data-planning-mode=matrix]');
+      if (select) tools.append(select);
+      if (matrix) tools.append(matrix);
+      filter.prepend(tools);
+      tools.addEventListener('click', event => {
+        if (!event.target.closest('button')) return;
+        window.DailySpaceTaskPlanning?.closeFilters();
+        document.querySelector('.task-batch-bar button:not(:disabled), [data-task-filters-open]')?.focus();
+      });
+    });
     const tiles = {};
     const destinations = {schedule:'calendar.html#today',projects:'planner.html',spend:'tally.html'};
     for (const id of ['tasks','schedule','projects','spend']) {
@@ -76,6 +114,7 @@
     const labels = {tasks:['Open today’s tasks','打开今日待办'],schedule:['Today’s schedule','今日日程'],projects:['Projects','项目'],spend:['Today’s spending','今日支出']};
     let queued = false;
     function render() {
+      menuTrigger.setAttribute('aria-label',t('Dayfly workspace options','Dayfly 工作台选项'));
       root.hidden = !Preferences.ready();
       details.hidden = root.hidden;
       if (root.hidden) {
@@ -91,11 +130,17 @@
       toggle.setAttribute('aria-label',expanded?t('Hide detailed overview','收起详细概览'):t('Show detailed overview','展开详细概览'));
       toggle.title = expanded?t('Hide detailed overview','收起详细概览'):t('Show detailed overview','展开详细概览');
       date.dateTime = stats.today;
-      date.textContent = new Intl.DateTimeFormat(t('en-US','zh-CN'), {month:'long', day:'numeric', weekday:'short'}).format(new Date());
+      const local = new Date(), locale = t('en-US','zh-CN');
+      date.textContent = String(local.getDate());
+      toggle.textContent = local.toLocaleDateString(locale,{month:'long'}) + ' · ' + local.toLocaleDateString(locale,{weekday:t('short','long')});
       add.setAttribute('aria-label', t('New task','新建任务'));
-      completed.textContent = t('Completed','已完成') + ' ' + stats.dueTodayDone + ' / ' + stats.dueTodayTotal;
-      progress.max = Math.max(1, stats.dueTodayTotal);
-      progress.value = stats.dueTodayDone;
+      const midnight = new Date(local); midnight.setHours(0,0,0,0);
+      const tomorrow = new Date(midnight); tomorrow.setDate(tomorrow.getDate()+1);
+      const elapsed = Math.floor(100 * (local-midnight) / (tomorrow-midnight));
+      progress.max = 100; progress.value = elapsed;
+      progressBlock.style.setProperty('--day-elapsed', elapsed + '%');
+      completed.textContent = t(elapsed+'% of day', '今日已过 '+elapsed+'%');
+      dawn.textContent=t('Dawn','晨'); night.textContent=t('Night','夜');
       progress.setAttribute('aria-label', completed.textContent);
       todayValue.textContent = String(stats.dueTodayOpen);
       todayLabel.textContent = t(stats.dueTodayOpen === 1 ? 'task left' : 'tasks left','件待办');
@@ -108,7 +153,7 @@
       nextLabel.textContent = upcoming ? `${t('Next','接下来')} · ${upcoming.time}` : t('Next up','下一项');
       nextValue.textContent = upcoming?.text || t('No plans','暂无安排');
       next.href = upcoming?.href || 'calendar.html#today'; next.title = [nextLabel.textContent,nextValue.textContent].join(' · '); next.setAttribute('aria-label',next.title);
-      for (const [id,label] of Object.entries(labels)) tiles[id].label.textContent = t(...label);
+      for (const [id,label] of Object.entries(labels)) tiles[id].label.textContent = id === 'spend' ? t('Spent','支出') : t(...label);
       tiles.tasks.value.textContent = String(stats.dueTodayOpen);
       if (stats.plannedMinutes) tiles.tasks.label.textContent += t(` · ${stats.plannedMinutes} min planned`,` · 计划 ${stats.plannedMinutes} 分钟`);
       tiles.schedule.value.textContent = String(stats.remindersToday.filter(reminder => !tasks.some(task => task.sourceReminderId === reminder.id && task.completed)).length);
@@ -119,7 +164,7 @@
       const amount = state.records.filter(record => record.date === stats.today && record.scope !== 'shared').reduce((sum,record) => sum + window.DailySpaceTallyCore.baseAmount(record),0);
       tiles.spend.value.textContent = window.DailySpaceTallyCore.formatAmount(state,amount,state.baseCurrency);
       const notesCore = window.DailySpaceNotesCore;
-      inbox.textContent = t('Notes inbox','待整理速记');
+      inbox.textContent = t('Notes','速记');
       try {
         const notes = notesCore.normalize(JSON.parse(localStorage.getItem(notesCore.KEY))).notes;
         inbox.textContent += ' · ' + notes.filter(note => !note.tags.length).length;

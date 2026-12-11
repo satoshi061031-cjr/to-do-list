@@ -207,3 +207,10 @@ body.has-mobile-dock {
     --material-blur: none;
   }
 }
+
+:root {
+  --editorial-paper:#f7f6f2;
+  --editorial-ink:#161f32;
+  --editorial-midnight:#070b14;
+  --font-editorial: "New York", "Iowan Old Style", "Songti SC", "STSong", Georgia, serif;
+}

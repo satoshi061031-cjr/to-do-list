@@ -11,6 +11,26 @@
     const node = (tag, text = '', cls = '') => { const el = document.createElement(tag); el.textContent = text; el.className = cls; el.dataset.i18nIgnore = ''; return el; };
     const action = (text, run, cls = '') => { const el = node('button', text, cls); el.type = 'button'; el.addEventListener('click', run); return el; };
     const parse = key => { const raw = localStorage.getItem(key); return raw === null ? null : JSON.parse(raw); };
+    const phoneLayout = matchMedia('(max-width: 819px)');
+    function placeDetailedNote() {
+      if (!standalone) return;
+      const page = document.getElementById('notes-page-content');
+      const advanced = page?.querySelector('[data-note-new]');
+      if (!advanced) return;
+      const label = t('Detailed note','详细笔记');
+      if (!phoneLayout.matches) {
+        advanced.classList.remove('editorial-note-full');
+        advanced.removeAttribute('aria-label'); advanced.removeAttribute('title'); advanced.textContent=label;
+        page.querySelector('.stream-filters').append(advanced); return;
+      }
+      advanced.classList.add('editorial-note-full'); advanced.setAttribute('aria-label',label); advanced.title=label;
+      advanced.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 4h11l3 3v13H5zM8 10h8M8 14h6"/></svg>';
+      page.querySelector('.note-capture-bar [type=submit]').before(advanced);
+    }
+    if (standalone) {
+      phoneLayout.addEventListener('change',placeDetailedNote);
+      window.addEventListener('daily-space-locale-changed',placeDetailedNote);
+    }
     function read() { return ready() ? Core.normalize(parse(Core.KEY)) : { version: 1, notes: [] }; }
     function write(value) {
       if (!ready()) throw new Error(t('Workspace is still loading. Try again shortly.', '工作台正在加载，请稍后重试。'));
@@ -275,6 +295,7 @@
       const advanced=action(t('Detailed note','详细笔记'),()=>open());advanced.dataset.noteNew='';
       controls.append(advanced);
       controls.prepend(chips,search);content.append(capture,controls,list);
+      placeDetailedNote();
       function fitCapture() {
         text.style.height='auto';
         text.style.height=text.scrollHeight + (text.offsetHeight-text.clientHeight) + 'px';

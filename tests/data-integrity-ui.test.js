@@ -277,7 +277,7 @@ test('data integrity and recovery workflows', { timeout: 120000 }, async t => {
   });
   await t.test('another tab changing the account cannot leave writable controls for the old workspace',async()=>{
     const page=await pageFor({viewport:{width:1280,height:900}});
-    const date=new Date().toISOString().slice(0,10);
+    const date=await page.evaluate(() => new Intl.DateTimeFormat('sv-SE').format(new Date()));
     const alice={categories:[],todos:[{id:'alice-private',text:'Alice private task',completed:false,dueDate:date}]};
     const bob={categories:[],todos:[{id:'bob-private',text:'Bob private task',completed:false,dueDate:date}]};
     await page.addInitScript(data=>{

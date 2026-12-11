@@ -1,0 +1,195 @@
+/* The runtime sets has-mobile-dock before paint. Explicit phone workbenches
+   share the same treatment at preview widths. Desktop never enters this scope. */
+body:is(.has-mobile-dock,.todo-mobile) {
+  --bg: var(--editorial-paper);
+  --text: var(--editorial-ink);
+  --editorial-point: #6943d4;
+  --editorial-blue: #3254a4;
+  --editorial-haze: rgb(144 158 202 / 10%);
+  isolation:isolate;
+  color: var(--text);
+
+  :root[data-theme] &.has-bento-rail::before {
+    content: ""; display: block; position: fixed; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse 88% 38% at 78% -6%, var(--editorial-haze), transparent), var(--bg);
+    opacity: 1; z-index: -1;
+  }
+  & :is(.layout,.main-area,.phone-swipe-preview) {background-color: transparent}
+  & .phone-swipe-preview {background-color: var(--bg)}
+  & :is(.editorial-hero,.phone-swipe-home .editorial-hero) {
+    display: flex; align-items: center; gap: 18px; min-width: 0;
+  }
+  & .editorial-hero :is(time,.editorial-numeral),
+  & #tally-today-total {
+    display: block; font: 300 clamp(62px,18vw,74px)/1.04 var(--font-editorial);
+    letter-spacing: -.05em; font-variant-numeric: lining-nums tabular-nums;
+    color: var(--text); padding: 0; overflow-wrap: anywhere;
+  }
+  & :is(.phone-daily-brand strong,#calendar-title,.tally-heading) {
+    font: 600 12px/1.2 var(--font-ui); letter-spacing: .18em; text-transform: uppercase; color: var(--text-muted);
+  }
+  & .phone-daily-brand { margin: 0; min-height: 44px; display: flex; align-items: center }
+  & #m-top {display:flex; flex-wrap:nowrap; align-items:center; justify-content:space-between; margin:0; padding-block:0; min-height:44px}
+  & #m-top .m-top-copy {display:none}
+  & .editorial-date-copy {min-width:0; flex:1}
+  & .editorial-date-copy .editorial-month-label {
+    display:block; text-align:start; min-width:44px; min-height:44px; padding:0; border:0; background:none; color:var(--text); font:600 15px/1.3 var(--font-ui);
+  }
+  &.phone-widget-home .phone-overview-summary,
+  & .phone-daily-metrics {display:flex; align-items:center; flex-direction:row; flex-wrap:wrap; gap:0 8px; border:0; margin:0; padding:0}
+  &.phone-widget-home .phone-summary-tasks,
+  &.phone-widget-home .phone-daily-metrics [data-phone-overview=spend],
+  & .phone-notes-inbox {display:inline-flex; align-items:center; min-width:44px; min-height:44px; width:auto; margin:0; padding:0; gap:3px; color:var(--text-muted); border:0; background:none; text-decoration:none}
+  & .phone-summary-tasks :is(strong,span), & .phone-notes-inbox,
+  & .phone-daily-metrics [data-phone-overview=spend] :is(.phone-overview-label,.phone-overview-value) {font:500 12px/1.25 var(--font-ui);color:var(--text-muted);letter-spacing:0}
+  & .phone-daily-details:has(.phone-overview-grid[hidden]):not(:has(.phone-overview-error:not([hidden]))) {display:none}
+  & .phone-daily-progress {display:block; position:relative; margin:14px 0 6px; padding-top:1px; color:var(--text-muted); font:500 11px/1.4 var(--font-ui)}
+  & .phone-daily-progress progress {appearance:none;display:block;position:absolute;inset:0 0 auto;width:100%;height:1px;border:0;background:var(--quiet-line)}
+  & .phone-daily-progress progress::-webkit-progress-bar {background:var(--quiet-line)}
+  & .phone-daily-progress progress::-webkit-progress-value {background:linear-gradient(90deg,color-mix(in srgb,var(--editorial-blue) 25%,transparent),var(--editorial-point))}
+  & .phone-daily-progress::after {content:"";position:absolute;top:-2.5px;left:clamp(3px,var(--day-elapsed),calc(100% - 3px));width:6px;height:6px;transform:translateX(-50%);border-radius:50%;background:var(--editorial-point)}
+  & .editorial-hours {display:flex;justify-content:space-between;padding-top:8px;font-variant-numeric:tabular-nums}
+  & .editorial-workbench-tools {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  & .editorial-workbench-tools button {min-height:44px;min-width:44px}
+  & :is(.task-planning-bar .task-planning-tabs,.cal-mode-switch,.tally-view-switch,.tally-layout-switch) {border:0;border-radius:0;background:none;box-shadow:none;padding:0;gap:2px}
+  & :is(.task-planning-tabs,.cal-mode-switch,.tally-view-switch,.tally-layout-switch) > button {
+    position:relative; background:transparent; border:0; box-shadow:none; color:var(--text-muted);min-height:44px;min-width:44px;padding-inline:6px
+  }
+  & :is(.task-planning-tabs,.cal-mode-switch,.tally-view-switch,.tally-layout-switch) > :is([aria-pressed=true],.is-active,[aria-selected=true]) {color:var(--text);background:transparent;box-shadow:none}
+  & :is(.task-planning-tabs,.cal-mode-switch,.tally-view-switch,.tally-layout-switch) > :is([aria-pressed=true],.is-active,[aria-selected=true])::after {
+    content:"";position:absolute;bottom:2px;left:calc(50% - 2px);width:4px;height:4px;background:var(--editorial-point);border-radius:50%;
+  }
+  & #todo-list .todo-item, & .cal-shell .cal-composer .todo-item, & .cal-shell .calendar-list-item,
+  & .tally-record-list .tally-record, & .note-stream .note-card, & #calendar-review :is(.review-metrics > div,.cal-review-section) {
+    border:0;border-bottom:1px solid var(--quiet-line);border-radius:0;background:transparent;box-shadow:none;margin:0;padding-block:8px
+  }
+  & #todo-list .todo-item .task-planning-badge {position:absolute;inset-inline-end:12px;top:50%;height:6px;width:6px;padding:0;overflow:hidden;font-size:0;border:0;border-radius:50%;background:var(--editorial-point)}
+  & #todo-list .todo-item:has(.task-planning-badge) .todo-main {padding-inline-end:12px}
+  & #todo-list .todo-item:has(.is-overdue) .todo-check {border-color:var(--danger)}
+  & :is(#m-add-task,#calendar-capture,#tally-add-open):not(.is-inline) {
+    display:grid;place-items:center;position:relative;min-width:52px;width:52px;height:52px;min-height:52px;
+    padding:0;border-radius:50%;border:1px solid var(--quiet-line); background:color-mix(in srgb,var(--surface) 78%,transparent);
+    backdrop-filter:blur(12px);color:var(--text);box-shadow:0 3px 14px rgb(12 22 49 / 10%);font-size:0;
+  }
+  & :is(#m-add-task,#calendar-capture,#tally-add-open)::before {content:"";width:18px;height:18px;background:linear-gradient(currentColor,currentColor) center/18px 1.5px no-repeat,linear-gradient(currentColor,currentColor) center/1.5px 18px no-repeat}
+  & :is(#m-add-task,#tally-add-open)>span {display:none}
+  & :is(.calendar-capture-bar,.m-add-bar), & #tally-add-open:not(.is-inline) {left:auto;right:max(18px,env(safe-area-inset-right));bottom:calc(var(--safe-bottom) + 6rem);width:auto}
+  & #tally-add-open:not(.is-inline) {position:fixed;width:52px}
+  &.tally-sheet-open #tally-add-open {display:none}
+  & .editorial-year {font:500 12px var(--font-ui);white-space:nowrap;color:var(--text-muted)}
+  & .cal-top-copy {display:flex;align-items:center;min-width:0}
+  & .cal-top-main {align-items:center;gap:4px;display:flex}
+  & .cal-top-main .cal-mode-switch {margin-left:auto;display:flex}
+  & :is(#calendar-meta,#cal-upcoming,.tally-intro-copy #tally-page-meta) {display:none}
+  & .editorial-calendar-hero {margin:10px 0 2px}
+  & .editorial-calendar-hero :is(strong,span:not(.editorial-numeral)) {display:block;font:500 14px/1.6 var(--font-ui)}
+  & .editorial-calendar-hero div > span {color:var(--text-muted)}
+  &.calendar-page .cal-toolbar .cal-range {border:0;background:none;box-shadow:none}
+  & .phone-calendar-search > summary {min-height:44px;min-width:44px;display:grid;place-items:center;color:var(--text-muted);cursor:pointer}
+  & .phone-calendar-search[open] {flex:1 0 100%}
+  &.calendar-page .cal-week-day {position:relative;min-width:44px;border:0}
+  &.calendar-page .cal-week-day.has-items::after {content:"";position:absolute;bottom:1px;left:calc(50% - 2px);width:4px;height:4px;border-radius:50%;background:var(--editorial-point)}
+  &.calendar-page .cal-week-day.is-today .cal-week-day-num {background:var(--text);color:var(--bg);border-radius:50%}
+  & .cal-composer .todo-delete {display:none}
+  & .editorial-reminder-actions summary {display:grid;place-items:center;cursor:pointer;min-width:44px;min-height:44px}
+  &.tally-page #editorial-ledger-caption {display:block;color:var(--text-muted);font:500 13px/1.5 var(--font-ui);margin:8px 0}
+  & .editorial-fraction {color:var(--text-muted)}
+  & #tally-today-total .editorial-fraction {font-size:.56em}
+  & .tally-today-strip {background:none;box-shadow:none;border:0;padding-inline:0}
+  & .tally-records-title #tally-list-total {display:none}
+  & .tally-period-switcher {background:none;border:0;box-shadow:none}
+  & .editorial-note-full {display:inline-grid;place-items:center;width:44px;height:44px}
+  & :is(.note-capture,.notes-workbench,.note-stream) {box-shadow:none}
+}
+:root[data-theme=dark] body:is(.todo-mobile,.has-mobile-dock) {
+  --bg:var(--editorial-midnight); --text:#edf1fb; --editorial-haze:rgb(111 93 194 / 15%);
+  --editorial-point:#9e82ff; --editorial-blue:#95b1ff;
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-theme] body:is(.has-mobile-dock,.todo-mobile).has-bento-rail::before {background:var(--bg)}
+  body:is(.has-mobile-dock,.todo-mobile) :is(#m-add-task,#calendar-capture,#tally-add-open):not(.is-inline) {background:var(--surface);backdrop-filter:none}
+}
+body:is(.todo-mobile,.has-mobile-dock) {
+  &.todo-mobile:not(.task-selecting) .task-selection-head {display:none}
+  & .task-planning-bar .task-planning-tabs button[data-planning-mode],
+  & #tally-view-switch button, & #tally-layout-switch button {background:none;border:0;box-shadow:none}
+  & .cal-toolbar {display:flex;align-items:center;justify-content:end}
+  & .editorial-calendar-hero .cal-range {display:flex;align-items:center;width:100%;border:0;background:none}
+  & .editorial-calendar-hero #calendar-range {display:flex;flex:1;align-items:center;justify-content:flex-start;gap:16px;text-align:start;background:none;border:0;box-shadow:none}
+  & .editorial-calendar-hero .editorial-numeral {font:300 clamp(62px,18vw,74px)/1.04 var(--font-editorial)}
+  & .editorial-calendar-hero #calendar-range-label {display:none}
+  & .cal-top .phone-calendar-search {min-width:44px;margin:0}
+  & .cal-top .cal-toolbar {margin:0;min-height:0;gap:6px}
+  &.tally-page .tally-intro {display:flex;align-items:center;justify-content:space-between;gap:2px}
+  & .tally-intro-copy {display:flex;align-items:center;gap:2px;min-width:0}
+  & .tally-intro #tally-view-switch {width:auto;display:flex;flex-wrap:nowrap;padding:0;background:none;box-shadow:none;border:0}
+  & .tally-topbar:empty {display:none}
+  & .editorial-period {position:relative}
+  & .editorial-period summary {display:flex;align-items:center;min-height:44px;min-width:44px;font:500 12px var(--font-ui);color:var(--text-muted);cursor:pointer}
+  & .editorial-period summary::before {content:'·';margin-inline:4px}
+  & .editorial-period[open] .tally-period-switcher {position:absolute;top:100%;left:0;z-index:12;min-width:200px;background:var(--surface);border:1px solid var(--quiet-line);border-radius:12px;box-shadow:var(--panel-shadow)}
+  & .tally-intro-actions {gap:0}
+  & .tally-intro-actions :is(button,summary) {min-width:44px;min-height:44px}
+  & .tally-intro #tally-view-switch button {width:auto;padding-inline:3px;min-width:44px;font-size:12px}
+  & .tally-record-list .tally-record-icon {background:none}
+  & .note-capture {border:0;border-bottom:1px solid var(--quiet-line);border-radius:0;background:transparent}
+}
+body:is(.has-mobile-dock,.todo-mobile) {
+  & .editorial-home-menu {position:relative}
+  & .editorial-home-menu > summary {min-width:44px; min-height:44px;display:flex;align-items:center;cursor:pointer}
+  & .editorial-home-options {position:absolute;z-index:48;top:100%;inset-inline-start:0;min-width:190px;display:grid;gap:4px;padding:8px;background:var(--surface);border:1px solid var(--quiet-line);border-radius:12px}
+  & .editorial-home-options button {width:100%;min-height:44px;color:var(--text);background:none;border:0;text-align:start}
+  & .editorial-home-options .workbench-settings-toggle {display:flex;align-items:center;gap:8px}
+  & .editorial-home-options .workbench-settings-toggle::after {content:attr(aria-label)}
+  & .phone-swipe-home {padding-top:calc(env(safe-area-inset-top,0px) + var(--space-md))}
+  & .phone-swipe-home .editorial-hero {padding-top:24px}
+  & .editorial-hero time {align-self:center}
+}
+body.has-mobile-dock.calendar-page .editorial-calendar-hero {gap:4px}
+body.has-mobile-dock.calendar-page .editorial-calendar-hero #calendar-today {flex:0 0 auto;width:auto;min-width:44px;padding-inline:3px;background:none;color:var(--text-muted)}
+body.has-mobile-dock.calendar-page .editorial-calendar-hero .cal-range {flex:1;min-width:0}
+body.has-mobile-dock.calendar-page .editorial-calendar-hero #calendar-range {gap:8px;min-width:0;padding-inline:0}
+body.has-mobile-dock.calendar-page .editorial-calendar-hero .editorial-numeral {flex:none;white-space:nowrap}
+body.has-mobile-dock.calendar-page .editorial-calendar-hero #calendar-range > div {min-width:0;overflow-wrap:normal}
+body.has-mobile-dock.calendar-page .cal-top .cal-toolbar:has(.phone-calendar-search:not([open])) {justify-content:flex-end}
+body.todo-mobile #m-top .m-top-copy {
+  display:block;position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;
+}
+body.todo-mobile .editorial-workbench-tools [data-planning-mode=matrix]::after {content:attr(aria-label);padding-inline:6px}
+@media (max-width: 380px) {
+  body.has-mobile-dock :is(.cal-top-main,.tally-intro) {
+    display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;
+  }
+  body.has-mobile-dock :is(.cal-top-main,.tally-intro) > .page-action-cluster {grid-area:1/2;justify-self:end}
+  body.has-mobile-dock :is(.cal-top-main,.tally-intro) > :is(.cal-mode-switch,#tally-view-switch) {grid-column:1/-1;margin:0;justify-self:end}
+}
+body.has-mobile-dock.calendar-page .cal-top-copy .phone-calendar-search {
+  position:relative;display:block;flex:none;margin:0;
+}
+body.has-mobile-dock.calendar-page .phone-calendar-search > summary {display:flex;align-items:center;justify-content:start;gap:4px}
+body.has-mobile-dock.calendar-page .editorial-calendar-filters {position:absolute;z-index:55;inset-inline-start:0;top:100%;width:min(290px,calc(100vw - 42px));padding:12px;background:var(--surface);border:1px solid var(--quiet-line);border-radius:12px}
+body.has-mobile-dock.calendar-page.is-calendar-review .editorial-calendar-filters form {display:none}
+body.has-mobile-dock.calendar-page .cal-top .cal-toolbar:not(:has(:is(button,details):not([hidden]):not(#calendar-add-event):not(#calendar-search-options))) {display:none}
+body.has-mobile-dock .editorial-calendar-filters [data-workspace-search]::after,
+body.has-mobile-dock #tally-tools [data-workspace-search]::after {content:attr(aria-label)}
+body.has-mobile-dock :is(.editorial-calendar-filters,#tally-tools) [data-workspace-search] {width:auto;gap:6px;min-height:44px}
+body.todo-mobile .editorial-home-options .notif-root {position:relative}
+body.todo-mobile .editorial-home-options .notif-panel {inset-inline:0 auto;max-width:calc(100vw - 50px)}
+
+body.has-mobile-dock :is(.editorial-calendar-hero .cal-range-nav, .editorial-calendar-hero #calendar-today,
+    .editorial-reminder-actions .calendar-item-delete, .editorial-period .tally-nav-btn) {
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
+}
+body.has-mobile-dock .phone-calendar-search > summary::after {
+  content: "";
+  width: 5px;
+  height: 5px;
+  margin: 0 3px 3px;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: rotate(45deg);
+}
+body.has-mobile-dock .phone-calendar-search[open] > summary::after {
+  transform: rotate(225deg);
+}

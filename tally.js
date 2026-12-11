@@ -80,6 +80,39 @@
     place();
     wide.addEventListener?.("change", place);
   })();
+  // Move the original controls so a resize never duplicates selection state.
+  const periodMenu = document.createElement("details");
+  periodMenu.className = "editorial-period";
+  const periodLabel = document.createElement("summary");
+  periodLabel.dataset.i18nIgnore = "";
+  periodMenu.append(periodLabel);
+  const mobileLedger = matchMedia("(max-width: 819px)");
+  function placeLedgerHeader() {
+    const header = document.querySelector(".tally-intro"), bar = document.querySelector(".tally-topbar");
+    const modes = $("tally-view-switch"), period = document.querySelector(".tally-period-switcher");
+    if (mobileLedger.matches) {
+      header.querySelector(".tally-intro-copy").append(periodMenu); periodMenu.append(period);
+      header.insertBefore(modes, header.querySelector(".page-action-cluster"));
+    } else {
+      bar.append(period,modes); periodMenu.open = false; periodMenu.remove();
+    }
+  }
+  placeLedgerHeader();
+  mobileLedger.addEventListener("change", () => {
+    placeLedgerHeader();
+    for (const amount of document.querySelectorAll("#tally-today-total,.tally-record-amount")) {
+      const fraction = amount.querySelector(".editorial-fraction");
+      if (fraction) { fraction.replaceWith(fraction.textContent); amount.normalize(); }
+      softenFraction(amount);
+    }
+  });
+  window.addEventListener("daily-space-auth-updated", () => { periodMenu.open = false; });
+  periodMenu.addEventListener("keydown",event => {
+    if (event.key === "Escape") { periodMenu.open=false; periodLabel.focus(); }
+  });
+  document.addEventListener("pointerdown",event => {
+    if (periodMenu.open && !periodMenu.contains(event.target)) periodMenu.open=false;
+  });
   const addSheet = $("tally-add-sheet");
   const addCloseBtn = $("tally-add-close");
   const addBackdrop = $("tally-add-backdrop");
@@ -200,6 +233,17 @@
     return records.reduce((sum, record) => sum + Core.baseAmount(record), 0);
   }
 
+  function softenFraction(container) {
+    if (!mobileLedger.matches) return;
+    const first = container.firstChild;
+    if (first?.nodeType !== Node.TEXT_NODE) return;
+    // Only the fractional part of the original currency, preserving sign, FX and suffix.
+    const part = /[.,]\d{2}(?=\D*$)/u.exec(first.data);
+    if (!part) return;
+    const rest = first.splitText(part.index); rest.splitText(part[0].length);
+    const fraction = document.createElement("span"); fraction.className = "editorial-fraction";
+    rest.replaceWith(fraction); fraction.append(rest);
+  }
   function baseMoney(value) {
     return Core.formatAmount(state, value, state.baseCurrency);
   }
@@ -327,6 +371,7 @@
       year: "numeric",
       month: "long",
     });
+    periodLabel.textContent = new Date(viewYear, viewMonth-1, 1).toLocaleDateString(uiLocale(),{month:"short"});
     metaEl.textContent =
       viewMode === "shared"
         ? `${monthRecords.length} shared records · converted to ${state.baseCurrency}`
@@ -336,6 +381,10 @@
     monthTotalEl.textContent = baseMoney(monthTotal);
     weekTotalEl.textContent = baseMoney(spentThisWeek);
     todayTotalEl.textContent = baseMoney(spentToday);
+    softenFraction(todayTotalEl);
+    const caption = $("editorial-ledger-caption");
+    caption.textContent = (isZh() ? "本月累计" : "This month") + " · " + baseMoney(monthTotal);
+    if (viewMode === "personal" && state.budgetConfigured && state.budget > 0) caption.textContent += " · " + (isZh() ? "预算已用" : "Budget") + " " + Math.round(personalMonthTotal/state.budget*100) + "%";
     renderDesktopAnalysis(monthRecords, monthTotal, spentToday, percent);
     budgetInput.placeholder = String(state.budget);
     budgetInput.value = state.budgetConfigured ? String(state.budget) : '';
@@ -483,6 +532,7 @@
           <div class="tally-record-amount">${originalMoney(record)}${converted}</div>
           <button type="button" class="tally-record-delete" aria-label="Delete record">${deleteIcon}</button>
         `;
+        softenFraction(row.querySelector(".tally-record-amount"));
         row.querySelector(".tally-record-delete").addEventListener("click", (event) => {
           event.stopPropagation();
           const index = state.records.findIndex((item) => item.id === record.id);

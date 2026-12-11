@@ -28,6 +28,7 @@ module.exports = [
   "visual-refinement.css",
   "todo-mobile.css",
   "m-dock.css",
+  "quiet-editorial.css",
   "planner.css",
   "calendar.css",
   "tally.css",

@@ -2032,13 +2032,21 @@
     search.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>';
     search.addEventListener("click", () => window.DailySpaceSearchUi?.open());
     actions.prepend(search);
+    const ledgerTools = header.querySelector("#tally-tools .workspace-menu-panel");
+    if (ledgerTools) {
+      const home = document.createComment("Ledger search"); search.before(home);
+      const media = matchMedia("(max-width: 819px)");
+      const place = () => { if (media.matches) ledgerTools.prepend(search); else home.after(search); };
+      place(); media.addEventListener("change",place);
+    }
     document.addEventListener("click", event => {
       for (const menu of document.querySelectorAll("[data-page-menu][open]")) {
+        if (menu.querySelector('[data-workspace-search]') && event.target.closest('.command-palette')) continue;
         if (!menu.contains(event.target)) menu.open = false;
       }
     });
     document.addEventListener("keydown", event => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || event.target.closest(".command-palette")) return;
       for (const menu of document.querySelectorAll("[data-page-menu][open]")) {
         const returnFocus = menu.contains(document.activeElement);
         menu.open = false;
@@ -2219,6 +2227,14 @@
       renderList();
       refresh();
     }
+
+    root.addEventListener("keydown", function (event) {
+      if (event.key !== "Escape" || !open || !root.closest(".editorial-home-menu")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      closePanel();
+      bell.focus({ preventScroll: true });
+    });
 
     function closePanel() {
       open = false;

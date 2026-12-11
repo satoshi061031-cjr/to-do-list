@@ -45,6 +45,7 @@
     <link rel="stylesheet" href="workspace-command.css" />
     <link rel="stylesheet" href="interaction-surfaces.css" />
     <link rel="stylesheet" href="interaction-feedback.css" />
+    <link rel="stylesheet" href="quiet-editorial.css" />
   </head>
   <body class="calendar-page calendar-week-workspace">
     <script>/* Apply the page-shell classes bento-rail.js will add, before first paint, so nothing jumps. */(function(b){b.classList.add("has-bento-rail");b.classList.toggle("has-mobile-dock",b.classList.contains("todo-mobile")||matchMedia("(max-width: 819px)").matches)})(document.body)</script>
@@ -214,7 +215,7 @@
       </main>
     </div>
 
-    <div class="calendar-capture-bar"><button type="button" class="btn btn-primary" id="calendar-capture">Add to this day</button></div>
+    <div class="calendar-capture-bar"><button type="button" class="btn btn-primary" id="calendar-capture" aria-label="Add to this day">Add to this day</button></div>
     <div class="calendar-editor-sheet" id="calendar-editor-sheet" data-dialog-root hidden>
       <button type="button" class="calendar-editor-backdrop" id="calendar-editor-backdrop" aria-label="Close calendar editor"></button>
       <section class="calendar-editor-panel" role="dialog" aria-modal="true" aria-labelledby="calendar-editor-title">

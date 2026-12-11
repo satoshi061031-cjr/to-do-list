@@ -57,7 +57,9 @@ test('personal workbench settings and existing daily workflows', { timeout: 90_0
     return page;
   }
   async function openSettings(page) {
-    await page.locator('[data-workbench-settings]').click();
+    const settingsButton = page.locator('[data-workbench-settings]');
+    if (!await settingsButton.isVisible()) await page.locator('.editorial-home-menu summary').click();
+    await settingsButton.click();
     const settings = page.locator('#workbench-settings');
     await settings.waitFor({ state: 'visible' });
     return settings;

@@ -1027,6 +1027,7 @@
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "cal-week-day";
+      btn.dataset.date = iso;
       if (iso === today) btn.classList.add("is-today");
       if (iso === selectedDate) btn.classList.add("is-selected");
       const wd = day.toLocaleDateString(uiLocale(), { weekday: "short" });
@@ -1440,7 +1441,12 @@
     del.setAttribute("aria-label", "Delete reminder");
     del.addEventListener("click", () => removeReminder(reminder.id));
 
-    li.append(main, del);
+    if (matchMedia("(max-width: 819px)").matches) {
+      const options = document.createElement("details"), label = document.createElement("summary");
+      options.className = "editorial-reminder-actions"; label.textContent = "⋯";
+      label.setAttribute("aria-label", t("Reminder actions","提醒操作"));
+      options.append(label,del); li.append(main,options);
+    } else li.append(main, del);
     return li;
   }
 

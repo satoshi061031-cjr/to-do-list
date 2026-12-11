@@ -354,3 +354,7 @@ The workspace name beside the desktop date or phone wordmark opens the account p
 Home, Calendar, Tally and Projects share a segmented track with a quiet outline, surface fill, 3px inset and distinct selected pill. Desktop Workbench groups its overview in lightly bordered 16px cards and uses a line calendar icon for an empty agenda. Phone Home places the task count and completion progress above the next plan, personal spending and Notes Inbox. Keep task controls and the first actionable task visible at normal text size, with one floating New task button.
 
 From 960px, desktop Tally uses a centered canvas up to 1380px wide. Records lead on the left. Monthly totals, budget and category shares use the active ledger in the right column. Smaller screens keep the single-column flow.
+
+### Quiet Editorial on phones
+
+With the mobile Dock, the canvas is paper white (#f7f6f2) with ink (#161f32), or midnight (#070b14) with a faint violet wash. Reduced transparency uses a solid canvas and solid capture buttons. The local day, selected month and today's expense use the editorial serif role. Other numbers keep UI typography and tabular figures. Hairlines separate records, small violet dots mark day progress, priority, active views and scheduled dates. Circular capture controls sit above the four-destination Dock. The workbench Filter holds batch selection. The DAYFLY eyebrow opens workspace, customization and focus actions. Calendar’s schedule search opens on demand.

@@ -25,7 +25,9 @@ test('grouped search commands preserve records, safe entry flows and owner bound
   await page.goto(`${base}/${mobile?'todo-m.html':'todo.html'}`,{waitUntil:'load'});await page.waitForFunction(()=>window.DailySpaceSearch?.ready()&&window.DailySpaceSearchUi);return page;
  }
  async function search(page,query=''){
-  await page.locator('[data-workspace-search]').click();const root=page.locator('.workspace-command');await root.waitFor({state:'visible'});
+  const trigger=page.locator('[data-workspace-search]');
+  if (!await trigger.isVisible()) await trigger.locator('xpath=ancestor::details[1]/summary').click();
+  await trigger.click();const root=page.locator('.workspace-command');await root.waitFor({state:'visible'});
   await root.locator('input[role=combobox]').fill(query);return root;
  }
  async function action(page,id,query){const root=await search(page,query);await root.locator(`[data-command-id="action:${id}"]`).click();await root.waitFor({state:'hidden'});}
@@ -54,7 +56,7 @@ test('grouped search commands preserve records, safe entry flows and owner bound
   await page.locator('#tally-add-sheet').waitFor({state:'visible'});assert.equal(new URL(page.url()).searchParams.has('command'),false);
   assert.equal(await page.evaluate(()=>window.DailySpaceTallyCore.readState().records.length),0);
   await page.goBack();await page.locator('#tally-add-sheet').waitFor({state:'hidden'});assert.equal(new URL(page.url()).searchParams.has('command'),false);
-  await page.reload();await page.locator('[data-workspace-search]').waitFor();assert.equal(await page.locator('#tally-add-sheet').isVisible(),false);
+  await page.reload();await page.locator('#tally-tools summary').waitFor();assert.equal(await page.locator('#tally-add-sheet').isVisible(),false);
   await page.goto(`${base}/tally.html?command=add-expense`,{waitUntil:'load'});await page.waitForURL('**/tally.html');assert.equal(await page.locator('#tally-add-sheet').isVisible(),false,'A stale command URL without this owner’s pending intent does not reopen entry');
  });
  await t.test('Ctrl K opens above an existing sheet and Escape restores its prior focus',async()=>{

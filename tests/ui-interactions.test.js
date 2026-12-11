@@ -1864,7 +1864,9 @@ test("browser interactions on desktop and touch screens", async t => {
     }
   }
   async function openWorkspaceSearch(page, text) {
-    await page.locator("[data-workspace-search]").click();
+    const trigger=page.locator("[data-workspace-search]");
+    if (!await trigger.isVisible()) await trigger.locator("xpath=ancestor::details[1]/summary").click();
+    await trigger.click();
     const palette = page.locator(".command-palette:visible");
     await palette.locator("input[type=search]").fill(text);
     return palette;
@@ -2103,7 +2105,7 @@ test("browser interactions on desktop and touch screens", async t => {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto(`${base}/${route}`, { waitUntil: "load" });
       const header = page.locator("[data-page-header]").first();
-      await header.locator("[data-workspace-search]").waitFor();
+      await header.locator("[data-workspace-search]").waitFor({state:"attached"});
       assert.equal(await page.locator("[data-workspace-agent]").count(), 1, route);
       assert.equal(await page.locator(".bento-rail .todo-agent-fab").count(), 0, route);
       const agent = header.locator("[data-workspace-agent]");
@@ -2119,7 +2121,7 @@ test("browser interactions on desktop and touch screens", async t => {
         const controls = await header.locator(".page-action-cluster > button, .page-action-cluster > details > summary, #notif-bell").evaluateAll(nodes => nodes.filter(node => node.getClientRects().length).map(node => {
           const box = node.getBoundingClientRect(); return { x: box.x, y: box.y, width: box.width, height: box.height };
         }));
-        for (const rect of controls) assert.ok(rect.width >= 44 && rect.height >= 44 && rect.x >= 0 && rect.x + rect.width <= width, `${route} ${width}px`);
+        for (const rect of controls) assert.ok(rect.width >= 44 && rect.height >= 44 && rect.x >= 0 && rect.x + rect.width <= width, `${route} ${width}px: ${JSON.stringify(rect)}`);
         for (let a = 0; a < controls.length; a++) for (let b = a + 1; b < controls.length; b++) {
           const first = controls[a], second = controls[b];
           assert.ok(first.x + first.width <= second.x || second.x + second.width <= first.x || first.y + first.height <= second.y || second.y + second.height <= first.y, route);
@@ -2128,15 +2130,30 @@ test("browser interactions on desktop and touch screens", async t => {
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${route} ${width}px overflow`);
       }
       await page.setViewportSize({ width: 390, height: 844 });
-      await header.locator("[data-workspace-search]").click();
+      // The same control moves back into its phone menu on the media-query change.
+      if (route === "calendar.html" || route === "tally.html") {
+        await header.locator("details [data-workspace-search]").waitFor({state:"attached"});
+      }
+      const search = header.locator("[data-workspace-search]");
+      if (!await search.isVisible()) await search.locator("xpath=ancestor::details[1]/summary").click();
+      await search.click();
       await trapped(page, ".command-palette:visible");
       await page.keyboard.press("Escape");
       await page.locator(".command-palette:visible").waitFor({ state: "hidden" });
-      assert.ok(await header.locator("[data-workspace-search]").evaluate(node => node === document.activeElement));
-      await page.locator("#notif-bell").click();
+      assert.ok(await search.evaluate(node => node === document.activeElement), route + " restores search focus");
+      const bell = page.locator("#notif-bell");
+      if (!await bell.isVisible()) await bell.locator("xpath=ancestor::details[1]/summary").click();
+      await bell.click();
       const panel = await page.locator(".notif-panel").boundingBox();
       assert.ok(panel.x >= 0 && panel.x + panel.width <= 390, route);
       await page.keyboard.press("Escape");
+      if (route === "todo-m.html") {
+        assert.ok(await page.locator(".notif-panel").isHidden());
+        assert.ok(await page.locator(".editorial-home-menu").evaluate(el => el.open));
+        assert.ok(await bell.evaluate(el => el === document.activeElement));
+        await page.keyboard.press("Escape");
+        assert.ok(await page.locator(".editorial-home-menu summary").evaluate(el => el === document.activeElement));
+      }
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), route);
     }
   });
@@ -2149,7 +2166,10 @@ test("browser interactions on desktop and touch screens", async t => {
     assert.ok(await page.locator("#task-list").isVisible());
     assert.ok(!(await page.locator("#day-task-form").isVisible()));
     assert.ok(!(await page.locator("#reminder-form").isVisible()));
+    assert.equal(await page.locator("#cal-search-input").isVisible(), false);
+    await page.locator("[data-mobile-calendar-search] summary").click();
     assert.ok(await page.locator("[data-mobile-calendar-search] #cal-search-input").isVisible());
+    await page.locator("[data-mobile-calendar-search] summary").click();
     const capture = await page.locator("#calendar-capture").boundingBox();
     const dock = await page.locator(".bento-rail").boundingBox();
     assert.ok(capture.y + capture.height <= dock.y);
@@ -2187,7 +2207,7 @@ test("browser interactions on desktop and touch screens", async t => {
     await page.locator("#calendar-editor-save").click();
     await page.waitForFunction(() => !history.state?.workspaceSheet);
     assert.ok(await page.evaluate(() => JSON.parse(localStorage.getItem("todo-app-v2")).todos.some(item => item.text === "Task from Calendar")));
-    if (!await page.locator("#cal-search-input").isVisible()) await page.locator("#calendar-search-options > summary").click();
+    if (!await page.locator("#cal-search-input").isVisible()) await page.locator("[data-mobile-calendar-search] > summary").click();
     await page.locator("#cal-search-input").fill("Draft appointment");
     await page.reload({ waitUntil: "load" });
     assert.equal(await page.locator("#cal-search-input").inputValue(), "Draft appointment");
@@ -2241,7 +2261,7 @@ test("browser interactions on desktop and touch screens", async t => {
     await page.locator("#tally-submit").tap(); await page.locator("#tally-add-sheet").waitFor({ state: "hidden" });
     assert.equal(await page.locator('[data-tally-day="2024-03-01"]').getAttribute("aria-pressed"), "true");
     assert.equal(await page.locator("#tally-calendar-total").textContent(), "CN¥512.50");
-    await page.locator('[data-tally-day="2024-03-31"]').tap(); await page.locator("#tally-prev").tap();
+    await page.locator('[data-tally-day="2024-03-31"]').tap(); await page.locator(".editorial-period summary").tap(); await page.locator("#tally-prev").tap();
     assert.equal(await page.locator('[data-tally-day="2024-02-29"]').getAttribute("aria-pressed"), "true");
     await page.locator('[data-tally-view="shared"]').tap();
     assert.equal(await page.locator("#tally-calendar-total").textContent(), "CN¥90.00");
@@ -2477,6 +2497,7 @@ test("browser interactions on desktop and touch screens", async t => {
     const download = page.waitForEvent("download");
     await page.locator("#tally-export").click();
     assert.match((await download).suggestedFilename(), /\.csv$/);
+    await page.locator(".editorial-period summary").click();
     await page.locator("#tally-prev").click();
     const month = await page.locator("#tally-month-title").textContent();
     await page.reload({ waitUntil: "load" });
@@ -2623,13 +2644,13 @@ test("browser interactions on desktop and touch screens", async t => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await page.addInitScript(() => { const state = JSON.parse(localStorage.getItem('todo-app-v2')); state.categories = [{ id: 'work', name: '工作' }]; state.todos[0].repeat = 'weekly'; state.todos.push({ id: 'hidden-future', text: 'Future', dueDate: '2027-02-01', completed: false }); localStorage.setItem('todo-app-v2', JSON.stringify(state)); });
     await page.goto(`${base}/todo-m.html`, { waitUntil: 'load' });
-    await page.locator('#task-select-mode').click(); await page.locator('#task-select-all').click();
+    await page.locator('[data-task-filters-open]').click(); await page.locator('#task-select-mode').click(); await page.locator('#task-select-all').click();
     assert.equal(await page.locator('.task-batch-check input:checked').count(), 3);
     await page.locator('.task-batch-options summary').click(); await page.locator('.task-batch-bar select').selectOption('work');
     await page.locator('.task-batch-choices button').nth(1).click();
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('todo-app-v2')).todos.filter(task => task.categoryId === 'work').length), 3);
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('todo-app-v2')).todos.find(task => task.id === 'hidden-future').categoryId), null);
-    await page.locator('#task-select-mode').click(); await page.locator('#task-select-all').click();
+    await page.locator('[data-task-filters-open]').click(); await page.locator('#task-select-mode').click(); await page.locator('#task-select-all').click();
     await page.evaluate(() => document.documentElement.dataset.theme = 'dark'); await captureMail(page, 'task-batch-390-dark.png');
     const bar = await page.locator('.task-batch-bar').boundingBox(); const dock = await page.locator('.bento-rail').boundingBox();
     assert.ok(bar.y + bar.height <= dock.y, 'batch bar must clear the dock');
@@ -2637,11 +2658,11 @@ test("browser interactions on desktop and touch screens", async t => {
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('todo-app-v2')).todos.filter(task => task.completed).length), 3);
     await page.locator('#undo-bar button').click();
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('todo-app-v2')).todos.length), 4);
-    await page.locator('#task-select-mode').click(); await page.locator('#todo-list [data-id="b"] .todo-main').click();
+    await page.locator('[data-task-filters-open]').click(); await page.locator('#task-select-mode').click(); await page.locator('#todo-list [data-id="b"] .todo-main').click();
     assert.equal(await page.locator('#task-select-all').evaluate(input => input.indeterminate), true);
     await page.locator('.task-batch-primary button').nth(1).click();
     assert.ok(await page.evaluate(() => { const value = new Date(); value.setDate(value.getDate()+1); const task = JSON.parse(localStorage.getItem('todo-app-v2')).todos.find(task => task.id === 'b'); return task.dueDate === `${value.getFullYear()}-${String(value.getMonth()+1).padStart(2,'0')}-${String(value.getDate()).padStart(2,'0')}`; }));
-    await page.setViewportSize({ width: 320, height: 568 }); await page.locator('#task-select-mode').click(); await page.locator('#task-select-all').click(); await page.locator('.task-batch-options summary').click();
+    await page.setViewportSize({ width: 320, height: 568 }); await page.locator('[data-task-filters-open]').click(); await page.locator('#task-select-mode').click(); await page.locator('#task-select-all').click(); await page.locator('.task-batch-options summary').click();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.locator('.task-batch-choices input').fill('2026-11-01'); await page.locator('.task-batch-choices button').first().click();
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('todo-app-v2')).todos.filter(task => task.dueDate === '2026-11-01').length), 2);
@@ -2733,6 +2754,7 @@ test("browser interactions on desktop and touch screens", async t => {
     assert.equal(created.dueDate,'2026-12-31');assert.equal(created.subtasks.length,3);assert.equal(created.subtasks.every(task=>!task.completed),true);
     await page.locator('#undo-bar button').click();assert.equal(await page.evaluate(()=>window.DailySpaceTodo.getTasks().length),3);
     await page.evaluate(()=>window.DailySpaceTodo.selectDueDay(window.DailySpaceLoop.todayIso()));
+    await page.locator('[data-task-filters-open]').click();
     await page.locator('#task-select-mode').click();await page.locator('#task-select-all').click();await page.locator('.task-batch-options summary').click();await page.locator('[data-save-template]').click();
     await page.locator('[data-template-name]').fill('Morning routine');
     await page.goBack();await page.locator('#workspace-tools-sheet').waitFor({state:'hidden'});

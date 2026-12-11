@@ -130,8 +130,9 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
           const dashboard = document.querySelector('.phone-workbench-overview:not([hidden])');
           if (dashboard) {
             const position = el => Math.round(el.getBoundingClientRect().top);
-            window.liveDashboard = ['.phone-daily-brand strong', '.phone-summary-tasks strong'].map((selector, i) =>
-              position(dashboard.querySelector(selector)) - position(pane.querySelector(i ? '.phone-swipe-total strong' : selector)));
+            window.liveDashboard = ['.phone-daily-brand strong','.editorial-hero time'].map(selector =>
+              position(document.querySelector('main '+selector)) - position(pane.querySelector(selector)));
+
           }
         }
       }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
@@ -163,7 +164,7 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
     const commit = await flick(175);
     await page.waitForURL('**/todo-m.html#today');
     await page.waitForFunction(() => window.liveDashboard);
-    assert.ok((await page.evaluate(() => window.liveDashboard)).every(offset => Math.abs(offset) <= 1), 'Preview title and count line up with the live overview');
+    assert.ok((await page.evaluate(() => window.liveDashboard)).every(offset => Math.abs(offset) <= 1), 'Preview wordmark and date offsets: '+JSON.stringify(await page.evaluate(() => window.liveDashboard)));
     assert.deepEqual(await page.evaluate(() => window.returnPane), {
       text: commit.text, beforeReady: true, inert: true, ignoresTouches: true,
     });
@@ -187,9 +188,15 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
       const x = delta > 0 ? 215 : 95;
       const y = await heading.evaluate((el, x) => {
         const top = Math.max(8, Math.round(el.getBoundingClientRect().top));
-        for (let y = top; y < innerHeight - 180; y += 6) {
-          const hit = document.elementFromPoint(x, y);
-          if (hit?.closest('main') && !hit.closest('a,button,form,input,select,details,.page-action-cluster,.phone-calendar-month,.tally-topbar,.tally-month-grid,.tally-record')) return y;
+        const interactive = 'a,button,summary,form,input,select,details,.page-action-cluster,.phone-calendar-month,.tally-topbar,.tally-view-switch,.tally-month-grid,.tally-record';
+        // Chromium can retarget a fingertip grazing a nearby button. Start
+        // with the entire touch footprint on a free page surface.
+        for (let y = top + 12; y < innerHeight - 180; y += 6) {
+          const clear = [-12,0,12].every(dy => [-12,0,12].every(dx => {
+            const hit = document.elementFromPoint(x+dx,y+dy);
+            return hit?.closest('main') && !hit.closest(interactive);
+          }));
+          if (clear) return y;
         }
         throw new Error('Expected an open swipe surface near the page heading');
       }, x);
@@ -326,6 +333,51 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
     assert.equal(await page.locator('html[data-swipe-arrival]').count(), 0);
   });
 
+  await t.test('editorial day follows local time and capture controls clear the dock in both themes', async () => {
+    const page = await pageFor(); await openPhone(page);
+    const expected = await page.evaluate(() => {
+      const now = new Date(), start = new Date(now), end = new Date(now);
+      start.setHours(0,0,0,0); end.setHours(24,0,0,0);
+      return { day:String(now.getDate()), percent:Math.floor(100*(now-start)/(end-start)) };
+    });
+    assert.equal(await page.locator('.editorial-hero time').textContent(),expected.day);
+    assert.equal(await page.locator('.phone-daily-progress progress').evaluate(el=>el.value),expected.percent);
+    for (const [route,button] of [['todo-m','#m-add-task'],['calendar','#calendar-capture'],['tally','#tally-add-open']]) {
+      await page.goto(base+'/'+route+'.html');
+      if (route === 'calendar') {
+        const month = page.locator('.editorial-calendar-hero .editorial-numeral');
+        const singleLine = await month.evaluate(el => {
+          const bounds = el.getBoundingClientRect();
+          return bounds.height <= Math.ceil(parseFloat(getComputedStyle(el).lineHeight));
+        });
+        assert.ok(singleLine, 'month numeral fits one line');
+        assert.ok((await page.locator('#calendar-range > div').boundingBox()).width >= 70, 'week and event summary has reading width');
+      }
+      if (route === 'calendar' || route === 'tally') {
+        const menu = page.locator(route === 'calendar' ? '.editorial-reminder-actions' : '.editorial-period').first();
+        await menu.locator('summary').click();
+        const controls = route === 'calendar'
+          ? ['#calendar-prev', '#calendar-next', '#calendar-today', '.editorial-reminder-actions[open] .calendar-item-delete']
+          : ['#tally-prev', '#tally-next'];
+        for (const selector of controls) {
+          const target = await page.locator(selector).first().boundingBox();
+          assert.ok(target && target.width >= 44 && target.height >= 44, selector + ' touch target');
+        }
+        await menu.locator('summary').click();
+      }
+      for (const theme of ['light','dark']) {
+        await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);
+        const box = await page.locator(button).boundingBox(), dock = await page.locator('.bento-rail').boundingBox();
+        assert.ok(box && box.width===box.height && box.width>=44 && box.y+box.height<dock.y,route+' '+theme);
+        assert.equal(await page.locator(button).evaluate(el=>getComputedStyle(el).borderRadius),'50%');
+      }
+    }
+    const media = await page.context().newCDPSession(page);
+    await media.send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-transparency',value:'reduce'}]});
+    assert.equal(await page.locator('#tally-add-open').evaluate(el=>getComputedStyle(el).backdropFilter),'none');
+    assert.equal(await page.evaluate(()=>getComputedStyle(document.body,'::before').backgroundImage),'none');
+  });
+
   await t.test('daily dashboard shows live totals and the next plan above the dock',async()=>{
     const page=await pageFor();await openPhone(page);
     const glance=page.locator('.phone-overview-summary'),toggle=page.locator('[data-phone-overview-toggle]');
@@ -333,7 +385,7 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
     assert.match(await page.locator('[data-phone-summary=tasks]').textContent(),/3.*tasks left/);
     assert.match(await page.locator('[data-phone-summary=next]').textContent(),/11:00.*Prepare the design review/);
     assert.equal(await page.locator('[data-workbench-section=agenda]').isVisible(),false,'The compact summary is the only phone next-arrangement card, including when a future timed task exists');
-    for (const selector of ['[data-phone-summary=next]', '[data-phone-overview=spend]', '.phone-notes-inbox']) {
+    for (const selector of ['[data-phone-summary=tasks]', '[data-phone-overview=spend]', '.phone-notes-inbox']) {
       const metric = glance.locator(selector);
       assert.ok(await metric.isVisible());
       const box = await metric.boundingBox();
@@ -341,7 +393,7 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
     }
     const firstTask = await page.locator('#todo-list .todo-check').first().boundingBox();
     assert.ok(firstTask && firstTask.y + firstTask.height < 730, 'First task is actionable above the dock on entry');
-    assert.ok(await glance.locator('progress').isVisible());
+    assert.ok(await page.locator('.phone-daily-progress progress').isVisible());
     await toggle.click();assert.equal(await page.locator('.phone-overview-grid').isVisible(),true);assert.equal(await page.locator('[data-phone-overview=projects] .phone-overview-value').textContent(),'0');
     assert.ok(await page.locator('[data-phone-overview=projects]').isVisible());
     await page.reload();assert.equal(await toggle.getAttribute('aria-expanded'),'true');
@@ -369,7 +421,7 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
   });
 
   await t.test('Customize keeps the overview draft and desktop promotes focus while details remain usable',async()=>{
-    const page=await pageFor();await openPhone(page);await page.locator('[data-workbench-settings]').click();const settings=page.locator('#workbench-settings');await settings.locator('[data-phone-overview-preference]').selectOption('expanded');await page.goBack();await settings.waitFor({state:'hidden'});await page.locator('[data-workbench-settings]').click();assert.equal(await settings.locator('[data-phone-overview-preference]').inputValue(),'expanded');await settings.locator('button[type=submit]').click();await settings.waitFor({state:'hidden'});assert.equal(await page.locator('[data-phone-overview-toggle]').getAttribute('aria-expanded'),'true');
+    const page=await pageFor();await openPhone(page);await page.locator('.editorial-home-menu summary').click();await page.locator('[data-workbench-settings]').click();const settings=page.locator('#workbench-settings');await settings.locator('[data-phone-overview-preference]').selectOption('expanded');await page.goBack();await settings.waitFor({state:'hidden'});await page.locator('[data-workbench-settings]').click();assert.equal(await settings.locator('[data-phone-overview-preference]').inputValue(),'expanded');await settings.locator('button[type=submit]').click();await settings.waitFor({state:'hidden'});assert.equal(await page.locator('[data-phone-overview-toggle]').getAttribute('aria-expanded'),'true');
     const desktop=await pageFor({isMobile:false,hasTouch:false,viewport:{width:1280,height:768}});await desktop.goto(`${base}/todo.html`,{waitUntil:'load'});
     const primary=await desktop.locator('[data-focus-card-start]').evaluate(el=>({background:getComputedStyle(el).backgroundColor,token:getComputedStyle(document.documentElement).getPropertyValue('--primary').trim(),color:getComputedStyle(el).color}));
     assert.notEqual(primary.background,'rgba(0, 0, 0, 0)');assert.notEqual(await desktop.locator('.overview-focus-open').evaluate(el=>getComputedStyle(el).backgroundColor),primary.background);

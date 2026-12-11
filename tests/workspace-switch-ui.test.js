@@ -25,8 +25,12 @@ test('device and cloud workspaces isolate edits, require a reviewed copy and bin
   const snap = () => f.api('/api/user/snapshot');
   const names = async () => require('../server/snapshot-values').readStore((await snap()).payload,'todo-app-v2').todos.map(task => task.text);
   const badge = page.locator('.workspace-location');
+  async function openWorkspace() {
+    if (!await badge.isVisible()) await page.locator('.editorial-home-menu summary').click();
+    await badge.click();
+  }
   const switchTo = async where => {
-    await badge.click(); await page.locator('[data-'+where+']').click();
+    await openWorkspace(); await page.locator('[data-'+where+']').click();
     await page.waitForFunction(local => Boolean(window.DayflyWorkspace?.local) === local && document.querySelector('.workspace-location'), where === 'device');
   };
   async function capture(name) {
@@ -71,7 +75,7 @@ test('device and cloud workspaces isolate edits, require a reviewed copy and bin
   await page.waitForFunction(()=>document.querySelector('.workspace-save-status')?.textContent.includes('已同步'));
   assert.ok((await names()).includes('离线云端待办'));
   assert.ok(!(await names()).includes('离线本机待办'));
-  await badge.click(); await page.locator('[data-copy-open]').click();
+  await openWorkspace(); await page.locator('[data-copy-open]').click();
   const choice = page.locator('[data-copy-picker] select');
   await choice.selectOption({label:'待办 · 本机草稿'});
   const prior = await snap();
@@ -80,7 +84,7 @@ test('device and cloud workspaces isolate edits, require a reviewed copy and bin
   assert.equal((await snap()).revision, prior.revision);
   await page.locator('.auth-close').click();
   assert.ok(!(await names()).includes('本机草稿'));
-  await badge.click(); await page.locator('[data-copy-open]').click();
+  await openWorkspace(); await page.locator('[data-copy-open]').click();
   await choice.selectOption({label:'待办 · 本机草稿'});
   await page.locator('[data-preview]').click(); await page.locator('[data-confirm]').waitFor();
   await capture('preview-copy');

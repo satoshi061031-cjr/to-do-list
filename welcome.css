@@ -288,3 +288,8 @@
 @media (forced-colors: active) {
   .welcome-wordmark { color: CanvasText; }
 }
+
+@media (max-width:819px) {
+  .welcome-screen {--bg:var(--editorial-paper);--text:var(--editorial-ink)}
+  :root[data-theme=dark] .welcome-screen {--bg:var(--editorial-midnight);--text:var(--on-dark,#edf1fb)}
+}

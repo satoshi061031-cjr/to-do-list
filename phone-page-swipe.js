@@ -97,7 +97,7 @@
         wordmark.textContent = 'dayfly';
         brand.append(wordmark);
       }
-      line('time', new Intl.DateTimeFormat(locale, { weekday: showCalendar ? 'long' : 'short', month: 'long', day: 'numeric' }).format(new Date()));
+      if (showCalendar) line('time', new Intl.DateTimeFormat(locale, { weekday: showCalendar ? 'long' : 'short', month: 'long', day: 'numeric' }).format(new Date()));
       if (showCalendar) {
         const strip = line('div', '');
         strip.className = 'phone-swipe-week';
@@ -117,17 +117,14 @@
         line('p', t('Tasks', '待办') + ' · ' + stats.dueTodayTotal);
         for (let i = 0; i < 2; i++) line('div', '').className = 'phone-swipe-record';
       } else {
-        const total = line('div', '');
-        total.className = 'phone-swipe-total';
-        const number = document.createElement('strong');
-        number.textContent = stats.dueTodayOpen;
-        total.append(number, ' ' + t(stats.dueTodayOpen === 1 ? 'task left' : 'tasks left', '件待办'));
-        const completion = line('div', '');
-        completion.className = 'phone-daily-progress';
-        const progress = document.createElement('progress');
-        completion.append(t('Completed', '已完成') + ' ' + stats.dueTodayDone + ' / ' + stats.dueTodayTotal, progress);
-        progress.max = Math.max(1, stats.dueTodayTotal);
-        progress.value = stats.dueTodayDone;
+        const hero = line('div', '');
+        hero.className = 'editorial-hero';
+        const date = document.createElement('time');
+        date.textContent = String(new Date().getDate());
+        const caption = document.createElement('span');
+        caption.textContent = new Date().toLocaleDateString(locale,{month:'long',weekday:'short'});
+        hero.append(date, caption);
+
       }
     }
     const frame = document.createElement('div');

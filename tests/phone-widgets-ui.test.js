@@ -145,6 +145,8 @@ test('phone overview and calendar widgets preserve real personal workflows', { t
     assert.equal(await toggle.evaluate(el => el === document.activeElement), true);
     assert.ok(await page.locator('#cal-composer').getByText('December kickoff', { exact: true }).isVisible());
     assert.equal(await page.locator('#cal-search-input').count(), 1, 'The permanent phone search uses the original input');
+    assert.equal(await page.locator('#cal-search-input').isVisible(),false);
+    await page.locator('[data-mobile-calendar-search] summary').click();
     assert.ok(await page.locator('[data-mobile-calendar-search] #cal-search-input').isVisible());
     await page.locator('#cal-search-input').fill('kickoff');
     await page.waitForFunction(() => ![...document.querySelectorAll('#cal-composer .calendar-item-text')].some(el => el.textContent === 'Visa appointment' && el.getClientRects().length));
