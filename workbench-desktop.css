@@ -32,7 +32,7 @@
     margin: 0;
     padding: var(--space-md);
     border: 1px solid var(--quiet-line);
-    border-radius: var(--radius-lg);
+    border-radius: 16px;
     color: var(--text);
   }
   body.personal-workbench:not(.has-mobile-dock) .workbench-overview-grid h2 {
@@ -241,7 +241,7 @@
 
 @media (min-width: 820px) and (max-width: 1099px) {
   body.personal-workbench:not(.has-mobile-dock) .workbench-overview-grid { gap: var(--space-sm); }
-  body.personal-workbench:not(.has-mobile-dock) .workbench-overview-grid > section { padding: var(--space-sm); border-radius: var(--radius-md); }
+  body.personal-workbench:not(.has-mobile-dock) .workbench-overview-grid > section { padding: var(--space-sm); border-radius: 16px; }
   body.personal-workbench:not(.has-mobile-dock) .overview-focus-card { grid-template-columns: minmax(0, 1fr) var(--space-xl); }
   body.personal-workbench:not(.has-mobile-dock) .overview-focus-ghost { width: var(--space-xl); }
   body.personal-workbench:not(.has-mobile-dock) .overview-detail-band { gap: var(--space-sm); }
@@ -281,7 +281,7 @@
     grid-auto-rows: auto;
     gap: var(--space-sm);
   }
-  body.personal-workbench:not(.has-mobile-dock) .workbench-desktop-overview:is([data-custom-layout='true'], [data-custom-layout='false']) .workbench-overview-grid > section { grid-area: auto; grid-column: auto; padding: var(--space-sm); border-radius: var(--radius-md); }
+  body.personal-workbench:not(.has-mobile-dock) .workbench-desktop-overview:is([data-custom-layout='true'], [data-custom-layout='false']) .workbench-overview-grid > section { grid-area: auto; grid-column: auto; padding: var(--space-sm); border-radius: 16px; }
   body.personal-workbench:not(.has-mobile-dock) .workbench-desktop-overview:is([data-custom-layout='true'], [data-custom-layout='false']) .workbench-overview-grid > [data-wide-widget='true'] { grid-column: auto; }
   body.personal-workbench:not(.has-mobile-dock) .overview-task-card { align-content: start; }
   body.personal-workbench:not(.has-mobile-dock) .overview-agenda-card { gap: var(--space-xs); }
@@ -317,7 +317,8 @@
 @media (min-width: 820px) {
   body.personal-workbench:not(.has-mobile-dock) .workbench-overview-grid > section {
     background: var(--panel-fill);
-    box-shadow: 0 2px 8px color-mix(in srgb, var(--text) 6%, transparent);
+    border: 1px solid var(--quiet-line);
+    box-shadow: 0 2px 6px color-mix(in srgb, var(--text) 4%, transparent);
   }
   body.personal-workbench:not(.has-mobile-dock) .workbench-overview-grid .overview-focus-card:not([hidden]) {
     display: flex;

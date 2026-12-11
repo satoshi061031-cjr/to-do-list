@@ -75,7 +75,7 @@
           <div class="planner-shell">
             <header class="planner-header">
               <div class="planner-heading-row workspace-page-header" data-page-header>
-                <div><h1 class="workspace-page-title">Projects</h1><p class="workspace-page-meta" id="planner-month-title" data-i18n-ignore>Landing Page</p></div>
+                <div><h1 class="workspace-page-title">Projects</h1><p class="workspace-page-meta" hidden id="planner-month-title" data-i18n-ignore>Landing Page</p></div>
                 <div class="planner-heading-actions page-action-cluster">
                   <details class="workspace-page-menu" id="planner-tools" data-page-menu>
                     <summary class="workspace-icon-button" aria-label="More options"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></summary>
@@ -89,7 +89,8 @@
               <p class="planner-mode-badge" id="planner-mode-badge" hidden>Personal</p>
               <span id="planner-crumb-board" hidden>Planner</span>
 
-              <div class="workspace-modes" role="group" aria-label="Projects">
+              <div class="project-command-bar">
+              <div class="workspace-modes segmented-control" role="group" aria-label="Projects">
                 <button type="button" data-project-mode="personal">Personal</button>
                 <button type="button" data-project-mode="team">Team</button>
               </div>
@@ -262,6 +263,7 @@
                     Clear completed
                   </button>
                 </div>
+              </div>
               </div>
               <nav class="planner-status-strip" id="planner-status-strip" aria-label="Board columns" hidden></nav>
             </header>

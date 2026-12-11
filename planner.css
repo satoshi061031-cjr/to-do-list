@@ -1204,3 +1204,17 @@ body.planner-page.has-bento-rail .main-area {
 @media(max-width:819px) {
   #teamwork-personal-draft:not([open]) { padding-block:0; margin-block:var(--space-xs); min-height:var(--touch-target) }
 }
+
+.project-command-bar { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-sm); min-width:0; }
+.project-command-bar .workspace-modes { margin:0; flex:none; }
+.project-command-bar .planner-toolbar { margin:0; margin-inline-start:auto; }
+.project-command-bar .board-controls .sidebar-actions { margin:0; padding:0; border:0; }
+.project-command-bar .board-controls { min-width:0; }
+.project-command-bar .board-controls .category-list { width:auto; }
+.project-command-bar #team-controls:not([hidden]),
+.project-command-bar .teamwork-workspace-signed-in:not([hidden]) { display:contents; }
+.project-command-bar #teamwork-workspace-panel { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-sm); margin:0; padding:0; background:transparent; border:0; box-shadow:none; }
+.project-command-bar #teamwork-workspace-panel > .teamwork-kicker,
+.project-command-bar #teamwork-workspace-status:empty { display:none; }
+.project-command-bar #teamwork-personal-draft { order:1; flex-basis:100%; }
+.project-command-bar .planner-search { min-width:0; }

@@ -64,7 +64,7 @@
           changed();
         } catch (error) { report(error); }
       };
-      const today = button(t('Today', '今天'), () => schedule(window.DailySpaceFocusCore.localDate()));
+      const today = button(t('Move to today', '移到今天'), () => schedule(window.DailySpaceFocusCore.localDate()));
       today.dataset.reviewToday = task.id;
       const apply = button(t('Schedule', '安排到所选日'), () => {
         if (window.DailySpaceTaskFields.validDate(date.value)) schedule(date.value);
@@ -73,7 +73,21 @@
       const skip = button(t('Leave unscheduled', '暂不安排'), () => schedule(null));
       const state = document.createElement('small');
       state.textContent = [t('Due', '截止') + ' ' + task.dueDate, task.plannedDate || (task.planDeferred ? t('Unscheduled', '暂不安排') : '')].filter(Boolean).join(' · ');
-      wrap.append(state,date,apply,today,skip);
+      function disclosure(label, glyph, ...controls) {
+        const details = document.createElement('details'), toggle = document.createElement('summary');
+        toggle.setAttribute('aria-label', label); toggle.title = label;
+        const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+        svg.setAttribute('viewBox','0 0 24 24'); svg.setAttribute('aria-hidden','true');
+        const path = document.createElementNS(svg.namespaceURI,'path'); path.setAttribute('d',glyph);
+        svg.append(path); toggle.append(svg); details.append(toggle,...controls);
+        details.addEventListener('keydown', event => {
+          if (event.key === 'Escape') { details.open = false; toggle.focus(); }
+        });
+        return details;
+      }
+      wrap.append(state,today,
+        disclosure(t('Reschedule','改期'),'M4 6h16v15H4z M4 11h16 M8 3v5m8-5v5',date,apply),
+        disclosure(t('More actions','更多操作'),'M4 12h1m6 0h1m6 0h1',skip));
       return wrap;
     },
   };

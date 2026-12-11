@@ -137,3 +137,23 @@
 }
 .note-category-new input {min-width:0;flex:1}
 .note-category-new button {flex:none;white-space:nowrap}
+
+.toolbox-card .tool-description {display:block;font-size:12.5px;line-height:1.45;color:var(--text-muted);margin-top:var(--space-xs)}
+
+.notes-page .note-capture textarea {resize:none;min-height:4.5rem;max-height:min(16rem,40dvh);overflow:auto;box-sizing:border-box}
+.notes-page .note-stream {display:block;column-count:3;column-gap:var(--space-md)}
+.notes-page .note-stream > li {break-inside:avoid;margin:0 0 var(--space-md)}
+.notes-page .note-card-head .note-stamp {display:inline-flex;width:auto;flex:0 1 auto;text-align:start;box-shadow:none;background:transparent;border:0}
+.notes-page .note-card-head small {color:var(--text-muted);font-size:var(--type-meta-size)}
+.notes-page .note-card-head .note-pin {margin-inline-start:auto;display:grid;place-items:center;min-width:var(--touch-target);min-height:var(--touch-target);border:0;box-shadow:none;background:transparent}
+.notes-page .note-card-head .note-pin[aria-pressed=true] {border:0;color:var(--primary);background:transparent}
+.note-pin[aria-pressed=true] svg {box-sizing:content-box;padding:6px;border-radius:50%;background:color-mix(in srgb,var(--primary) 13%,transparent)}
+.note-more {text-align:end}
+.note-more summary {display:inline-grid;place-items:center;width:var(--touch-target);height:var(--touch-target);cursor:pointer;list-style:none}
+.note-more summary::-webkit-details-marker {display:none}
+.note-more[open] button {display:block;margin-inline-start:auto}
+.notes-panel .note-category-menu[popover] {position:fixed;inset:auto;margin:0;box-sizing:border-box;color:var(--text)}
+.notes-panel .note-category-menu[popover]:not(:popover-open) {display:none}
+.notes-page .note-operations .note-icon {display:inline-flex;align-items:center;width:auto;gap:var(--space-xs);padding-inline:var(--space-xs);font-size:var(--type-meta-size)}
+@media(max-width:1150px){.notes-page .note-stream{column-count:2}}
+@media(max-width:819px){.notes-page .note-stream{column-count:1}}

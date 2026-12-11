@@ -93,7 +93,7 @@
               </button>
               <button type="button" class="tally-nav-btn" id="tally-next" aria-label="Next month">›</button>
             </div>
-            <div class="tally-view-switch" id="tally-view-switch" aria-label="Ledger view">
+            <div class="tally-view-switch segmented-control" id="tally-view-switch" aria-label="Ledger view">
               <button type="button" class="is-active" data-tally-view="personal" aria-pressed="true">Personal</button>
               <button type="button" data-tally-view="shared" aria-pressed="false">Shared expenses</button>
             </div>
@@ -155,14 +155,16 @@
 
           <button type="button" class="btn" id="tally-merge-open" hidden>Review and merge expenses</button>
           <p id="tally-merge-result" role="status" hidden></p>
+          <div class="ledger-layout">
           <section class="tally-today-strip" id="tally-today-strip" aria-label="Spent today">
             <p class="tally-overview-label">Spent today</p>
             <strong class="tally-today-total" id="tally-today-total">¥0.00</strong>
           </section>
+          <div class="ledger-flow">
           <section class="tally-transactions" aria-label="Expense records">
             <div class="tally-records-head">
               <div class="tally-records-title"><h2>Transactions</h2><span id="tally-list-total"><b id="tally-month-total">¥0.00</b> this month</span></div>
-              <div class="tally-layout-switch" id="tally-layout-switch" role="group" aria-label="Transactions view" data-i18n-ignore>
+              <div class="tally-layout-switch segmented-control" id="tally-layout-switch" role="group" aria-label="Transactions view" data-i18n-ignore>
                 <button type="button" data-tally-layout="list" aria-pressed="true">List</button>
                 <button type="button" data-tally-layout="month" aria-pressed="false" aria-controls="tally-month-view">Month</button>
               </div>
@@ -231,6 +233,14 @@
           </details>
 
 
+          </div>
+          <aside class="ledger-analysis" data-i18n-ignore>
+            <section><h2 id="ledger-month-heading"></h2>
+              <dl class="ledger-kpis"><div><dt id="ledger-today-label"></dt><dd id="ledger-today-value"></dd></div><div><dt id="ledger-month-label"></dt><dd id="ledger-month-value"></dd></div></dl>
+              <div id="ledger-budget" hidden><label for="ledger-budget-progress"></label><progress id="ledger-budget-progress" max="100"></progress></div>
+            </section>
+            <section><h2 id="ledger-category-heading"></h2><ul id="ledger-category-rows"></ul><p id="ledger-category-empty"></p></section>
+          </aside></div>
           <div data-dialog-root class="tally-sheet" id="tally-add-sheet" hidden>
             <button type="button" class="tally-sheet-backdrop" id="tally-add-backdrop" aria-label="Close add expense"></button>
             <section class="tally-sheet-panel" role="dialog" aria-modal="true" aria-labelledby="tally-add-title">

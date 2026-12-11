@@ -782,7 +782,7 @@
     }
     device.addEventListener('click', () => selectWorkspace('device'));
     cloud.addEventListener('click', () => selectWorkspace('cloud'));
-    const homeHeading = document.querySelector('.phone-daily-brand') || document.querySelector('.today-hero-copy, .m-top-copy');
+    const homeHeading = document.querySelector('.phone-daily-brand, .workbench-header-context') || document.querySelector('.today-hero-copy, .m-top-copy');
     const badge = homeHeading && document.createElement('button');
     if (badge) {
       badge.type = 'button'; badge.className = 'workspace-location'; badge.dataset.i18nIgnore = '';

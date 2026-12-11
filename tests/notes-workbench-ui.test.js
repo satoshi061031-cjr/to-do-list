@@ -156,6 +156,11 @@ test('private notes capture, relations and explicit Agent context on phone', { t
     await view.goto(base+'/notes.html');
     await view.locator('[data-rail-page=notes][aria-current=page]').waitFor();
     const body=view.locator('.note-capture textarea');
+    const compactHeight = (await body.boundingBox()).height;
+    await body.fill(Array.from({length: 20}, () => 'Quick capture').join('\n'));
+    assert.ok((await body.boundingBox()).height > compactHeight);
+    assert.equal(await body.evaluate(el => getComputedStyle(el).resize), 'none');
+    await body.fill('');
     await body.focus(); await body.dispatchEvent('compositionstart');
     await view.evaluate(()=>window.DailySpaceNotes.save({id:'external-draft',body:'Another note',tags:['filed']}));
     assert.equal(await body.evaluate(el=>document.activeElement===el),true);
@@ -169,6 +174,7 @@ test('private notes capture, relations and explicit Agent context on phone', { t
     assert.equal(await card.count(),1);
     await card.locator('input[type=checkbox]').check();
     await card.getByRole('button',{name:'+ Categorize…'}).click();
+    assert.ok(await view.locator('.note-category-menu:popover-open').isVisible());
     await view.getByRole('textbox',{name:'Category name'}).fill('Research');
     await view.locator('.note-category-menu').getByRole('button',{name:'Create',exact:true}).click();
     assert.equal(await card.count(),0);

@@ -336,6 +336,7 @@
     monthTotalEl.textContent = baseMoney(monthTotal);
     weekTotalEl.textContent = baseMoney(spentThisWeek);
     todayTotalEl.textContent = baseMoney(spentToday);
+    renderDesktopAnalysis(monthRecords, monthTotal, spentToday, percent);
     budgetInput.placeholder = String(state.budget);
     budgetInput.value = state.budgetConfigured ? String(state.budget) : '';
     currencyInput.value = state.baseCurrency;
@@ -353,6 +354,30 @@
       ? `${baseMoney(Math.abs(remaining))} over · ${baseMoney(personalMonthTotal)} spent`
       : `${baseMoney(Math.max(0, remaining))} remaining · ${baseMoney(personalMonthTotal)} spent`;
     budgetNoteEl.classList.toggle("is-over", overBudget);
+  }
+
+  function renderDesktopAnalysis(records, month, today, budgetPercent) {
+    const label = (en, zh) => isZh() ? zh : en;
+    $("ledger-month-heading").textContent = label("Monthly overview", "本月概览");
+    $("ledger-today-label").textContent = label("Today", "今日支出");
+    $("ledger-month-label").textContent = label("Month total", "本月累计");
+    $("ledger-today-value").textContent = baseMoney(today);
+    $("ledger-month-value").textContent = baseMoney(month);
+    const budget = $("ledger-budget");
+    budget.hidden = viewMode !== "personal" || !state.budgetConfigured;
+    budget.querySelector("label").textContent = label("Monthly budget", "月度预算") + " · " + Math.round(budgetPercent) + "%";
+    $("ledger-budget-progress").value = budgetPercent;
+    $("ledger-category-heading").textContent = label("Spending by category", "本月支出分类");
+    const amounts = new Map();
+    for (const record of records) amounts.set(record.category, (amounts.get(record.category) || 0) + Core.baseAmount(record));
+    const rows = Array.from(amounts).sort((a,b) => b[1]-a[1]).map(([name, amount]) => {
+      const row = document.createElement("li"), title = document.createElement("span"), value = document.createElement("strong"), bar = document.createElement("progress");
+      title.textContent = name; value.textContent = baseMoney(amount);
+      bar.max = 100; bar.value = month > 0 ? 100 * amount / month : 0;
+      bar.setAttribute("aria-label", name); row.append(title,value,bar); return row;
+    });
+    $("ledger-category-rows").replaceChildren(...rows);
+    $("ledger-category-empty").textContent = rows.length ? "" : label("No expenses this month.", "本月暂无支出。");
   }
 
   function renderBars() {

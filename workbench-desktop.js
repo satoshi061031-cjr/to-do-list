@@ -20,6 +20,9 @@
     const progress = node('div', 'overview-progress'), fill = node('span'); progress.append(fill); progress.setAttribute('role','progressbar'); progress.setAttribute('aria-valuemin','0'); progress.setAttribute('aria-valuemax','100');
     taskCard.append(taskTitle,taskCount,taskCaption,taskMeta,progress);
     const agendaCard = node('section', 'overview-agenda-card'), agendaTitle = node('h2'), agendaTime = node('time', 'overview-agenda-time'), agendaLink = node('a','overview-agenda-link'), agendaNote = node('p','overview-agenda-note');
+    const calendarIcon = document.createElementNS('http://www.w3.org/2000/svg','svg');
+    calendarIcon.setAttribute('viewBox','0 0 24 24'); calendarIcon.setAttribute('aria-hidden','true');
+    calendarIcon.innerHTML = '<path d="M4 7h16v14H4z M4 11h16 M8 3v6m8-6v6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>';
     agendaCard.append(agendaTitle,agendaTime,agendaLink,agendaNote);
     const focusCard = node('section','overview-focus-card'), focusKicker = node('p','overview-focus-kicker'), focusTitle = node('h2','overview-focus-title'), focusMeta = node('p','overview-focus-meta'), focusOpen = node('button','overview-focus-open');
     focusOpen.type = 'button'; focusCard.append(focusKicker,focusTitle,focusMeta,focusOpen);
@@ -72,7 +75,8 @@
       // With nothing left, say so before offering the calendar link.
       agendaNote.hidden = Boolean(next);
       if (!next) agendaCard.insertBefore(agendaNote, agendaLink); else agendaCard.append(agendaNote);
-      agendaNote.textContent = next ? new Date().toLocaleDateString(window.DailySpaceI18n?.localeTag() || 'en-US',{weekday:'long',month:'short',day:'numeric'}) : t('Nothing else scheduled today 🎉','今天没有其他安排了 🎉');
+      agendaNote.textContent = next ? new Date().toLocaleDateString(window.DailySpaceI18n?.localeTag() || 'en-US',{weekday:'long',month:'short',day:'numeric'}) : t('Nothing else scheduled today','今天没有其他安排了');
+      if (!next) agendaNote.prepend(calendarIcon);
       const priority = {high:0,normal:1,low:2};
       const activeId = readOverviewStore(window.DailySpaceFocusCore).active?.taskId;
       const candidate = tasks.find(task => task.id === activeId) || tasks.filter(task => !task.completed && !task.inbox && (task.todayPinDate === stats.today || task.plannedDate === stats.today || !task.dueDate || task.dueDate <= stats.today)).sort((a,b) =>

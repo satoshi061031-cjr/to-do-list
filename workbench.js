@@ -51,6 +51,8 @@
       const context = node('div', '', 'workbench-header-context');
       desktopDate = node('time', '', 'workbench-date'); desktopDate.dataset.i18nIgnore = '';
       progress.before(context); context.append(desktopDate, progress);
+      const badge = shell.querySelector(".workspace-location");
+      if (badge) context.append(badge);
     }
     const sections = node('div', '', 'workbench-sections');
     const taskSection = shell.querySelector('[data-module-id=tasks]');

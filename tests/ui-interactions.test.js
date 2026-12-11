@@ -181,7 +181,7 @@ test("browser interactions on desktop and touch screens", async t => {
     await page.waitForFunction(() => document.documentElement.dataset.theme === "dark");
     assert.equal(await page.evaluate(() => localStorage.getItem("todo-theme")), "dark");
     assert.equal(await toggle.getAttribute("aria-pressed"), "true");
-    assert.equal(await toggle.textContent(), "Dark appearance");
+    assert.equal(await toggle.textContent(), "Appearance · Dark");
     assert.notEqual(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), initialBackground);
     await toggle.tap();
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "light");
@@ -194,7 +194,7 @@ test("browser interactions on desktop and touch screens", async t => {
       assert.equal(await page.locator("#theme-toggle").count(), 1, file);
       await page.locator("#bento-menu-toggle").tap();
       assert.equal(await toggle.getAttribute("aria-pressed"), "true", file);
-      assert.equal(await toggle.textContent(), "Dark appearance", file);
+      assert.equal(await toggle.textContent(), "Appearance · Dark", file);
       await toggle.tap();
       assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "light", file);
       await toggle.tap();
@@ -204,7 +204,7 @@ test("browser interactions on desktop and touch screens", async t => {
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "dark");
     await page.locator("#bento-menu-toggle").tap();
     assert.equal(await toggle.getAttribute("aria-pressed"), "true");
-    assert.equal(await toggle.textContent(), "Dark appearance");
+    assert.equal(await toggle.textContent(), "Appearance · Dark");
     await page.keyboard.press("Escape");
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(`${base}/todo.html?device=desktop`, { waitUntil: "load" });
@@ -2713,8 +2713,8 @@ test("browser interactions on desktop and touch screens", async t => {
     assert.equal(await page.locator('.task-selection-head .workspace-task-shortcuts').count(),0);
     assert.equal(await page.locator('.m-add-bar .workspace-task-shortcuts button').count(),0,'Templates is secondary inside Tools');
     const newTask = page.locator('#m-add-task');
-    assert.equal(await newTask.count(),1,'Both positions share one New task button');
-    await page.locator('.phone-daily-brand #m-add-task').click();
+    assert.equal(await newTask.count(),1,'The floating New task action has one instance');
+    await newTask.click();
     await page.locator('#m-task-editor').waitFor({state:'visible'});
     await page.locator('#m-task-close').click();
     await page.locator('#m-task-editor').waitFor({state:'hidden'});

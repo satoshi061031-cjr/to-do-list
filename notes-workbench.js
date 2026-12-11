@@ -175,7 +175,7 @@
     function closeCategory(focus = false) {
       if (!categoryMenu) return;
       const { popup, toggle } = categoryMenu;
-      categoryMenu = null; popup.remove(); toggle.setAttribute('aria-expanded', 'false');
+      categoryMenu.controller?.abort(); categoryMenu = null; popup.remove(); toggle.setAttribute('aria-expanded', 'false');
       if (focus && toggle.isConnected) toggle.focus({ preventScroll:true });
     }
     document.addEventListener('pointerdown', event => {
@@ -204,14 +204,24 @@
       function submit() { const [name] = Core.labels([input.value]); if (name) run(name,true); else input.focus(); }
       input.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); submit(); } });
       const row = node('div','','note-category-new'); row.append(input,add); popup.append(row);
-      toggle.setAttribute('aria-expanded','true'); toggle.after(popup); categoryMenu = { popup, toggle };
-      const bounds = popup.getBoundingClientRect();
-      const dx = Math.min(0, document.documentElement.clientWidth - bounds.right - 8);
-      if (dx) popup.style.transform = 'translateX(' + dx + 'px)';
-      const floor = document.querySelector('body.has-mobile-dock .bento-rail')?.getBoundingClientRect().top || innerHeight;
-      if (bounds.bottom > floor && toggle.getBoundingClientRect().top >= bounds.height) {
-        popup.style.top = 'auto'; popup.style.bottom = '100%';
+      toggle.setAttribute('aria-expanded','true');
+      popup.setAttribute('popover','manual');
+      toggle.after(popup);
+      popup.showPopover();
+      categoryMenu = { popup, toggle };
+      function place() {
+        if (!popup.isConnected) return;
+        const anchor = toggle.getBoundingClientRect();
+        const floor = Math.min(innerHeight, document.querySelector('body.has-mobile-dock .bento-rail')?.getBoundingClientRect().top || innerHeight);
+        const bounds = popup.getBoundingClientRect();
+        popup.style.left = Math.max(8, Math.min(anchor.left, document.documentElement.clientWidth-bounds.width-8))+'px';
+        popup.style.top = Math.max(8, anchor.bottom+bounds.height+4 <= floor ? anchor.bottom+4 : Math.min(floor,anchor.top)-bounds.height-4)+'px';
       }
+      place();
+      const controller = new AbortController();
+      categoryMenu.controller = controller;
+      window.addEventListener('resize',place,{signal:controller.signal});
+      document.addEventListener('scroll',place,{capture:true,signal:controller.signal});
       if (createOnly) input.focus(); else (popup.querySelector('button') || input).focus({preventScroll:true});
     }
     function stream() {
@@ -262,9 +272,15 @@
       const controls=node('div','','notes-controls stream-filters'),chips=node('div','','note-filter-chips'),search=node('input');
       search.type='search';search.placeholder=t('Search notes','搜索笔记'); search.setAttribute('aria-label',search.placeholder);search.value=query;
       const list=node('ul','','notes-list note-stream');list.id='notes-list';
-      const advanced=iconButton('more',t('New note with details','新建详细笔记'),()=>open());advanced.dataset.noteNew='';
-      bar.insertBefore(advanced,send);
-      controls.append(chips,search);content.append(capture,controls,list);
+      const advanced=action(t('Detailed note','详细笔记'),()=>open());advanced.dataset.noteNew='';
+      controls.append(advanced);
+      controls.prepend(chips,search);content.append(capture,controls,list);
+      function fitCapture() {
+        text.style.height='auto';
+        text.style.height=text.scrollHeight + (text.offsetHeight-text.clientHeight) + 'px';
+      }
+      text.addEventListener('input',fitCapture);
+      requestAnimationFrame(fitCapture);
       function update(note, patch, category) {
         if(!current())return;
         const state=read(),latest=state.notes.find(n=>n.id===note.id);
@@ -278,8 +294,17 @@
         const item=node('li','','note-card'); item.dataset.cardId=note.id;
         const head=node('div','','note-card-head'), stamp=node('time');
         if(note.updatedAt || note.createdAt){const date=new Date(note.updatedAt||note.createdAt);stamp.dateTime=date.toISOString();stamp.textContent=date.toLocaleString(window.DailySpaceI18n?.localeTag?.(),{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});}
-        const edit=iconButton('more',t('Edit note','编辑笔记')+' · '+note.title,()=>open(note.id));edit.dataset.noteId=note.id;edit.classList.add('notes-list-open');
-        const pin=iconButton('pin',t('Pin note','置顶笔记'),()=>{try{update(note,{pinned:!note.pinned});}catch(e){message(e);}});pin.setAttribute('aria-pressed',String(note.pinned));head.append(stamp,pin,edit);item.append(head);
+        const edit=action('',()=>open(note.id),'notes-list-open note-stamp');
+        edit.dataset.noteId=note.id;edit.title=t('Edit note','编辑笔记')+' · '+note.title;
+        edit.setAttribute('aria-label',edit.title);
+        edit.append(stamp.textContent ? stamp : t('Edit note','编辑笔记'));
+        const pin=iconButton('pin',t('Pin note','置顶笔记'),()=>{try{update(note,{pinned:!note.pinned});}catch(e){message(e);}});
+        pin.classList.add('note-pin');pin.setAttribute('aria-pressed',String(note.pinned));
+        const more=node('details','','note-more'), toggle=node('summary','⋯');
+        toggle.setAttribute('aria-label',t('More note actions','更多笔记操作'));
+        more.append(toggle,action(t('Edit note','编辑笔记'),()=>open(note.id)),action(t('Ask Agent','询问 Agent'),()=>{if(current())askAgent(note);}));
+        head.append(edit);if(note.pinned)head.append(node('small',t('Pinned','已置顶')));
+        head.append(pin,more);item.append(head);
         if(note.title!==note.body.split('\n')[0].trim().slice(0,80))item.append(node('strong',note.title));
         const body=node('div','','note-card-text'),lines=note.body.split('\n');
         for(const [index,line] of lines.entries()){
@@ -310,7 +335,8 @@
         const task=iconButton('task',t('Create task','生成今日任务'),()=>{if(current())createTask(note);});
         const context=iconButton('context',t('Agent context','Agent 资料'),()=>{if(!current())return;try{selectNote(note.id,!selectedIds().includes(note.id));context.setAttribute('aria-pressed',String(selectedIds().includes(note.id)));}catch(e){message(e);}});
         context.setAttribute('aria-pressed',String(selectedIds().includes(note.id)));
-        actions.append(task,context,iconButton('agent',t('Ask Agent','询问 Agent'),()=>{if(current())askAgent(note);}));foot.append(actions);item.append(foot);return item;
+        task.append(node('span',t('Create task','转为任务')));context.append(node('span',t('Agent context','Agent 资料')));
+        actions.append(task,context);foot.append(actions);item.append(foot);return item;
       }
       function renderCards(){
         const state=read();

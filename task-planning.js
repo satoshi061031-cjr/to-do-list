@@ -16,7 +16,7 @@
     root.classList.add('task-planning-unified'); root.dataset.consolidatedFilters = '';
     document.body.classList.add('has-consolidated-filters');
     root.setAttribute('aria-label', t('Task planning', '任务规划'));
-    const tabs = node('div', 'task-planning-tabs'); tabs.setAttribute('role', 'group');
+    const tabs = node('div', 'task-planning-tabs segmented-control'); tabs.setAttribute('role', 'group');
     const bar = node('div', 'task-planning-bar'), chips = node('div', 'task-filter-chips'); chips.setAttribute('aria-label', t('Active filters', '当前筛选'));
     const tabButtons = {};
     for (const mode of ['tasks', 'inbox', 'top', 'matrix']) {

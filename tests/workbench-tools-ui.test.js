@@ -264,9 +264,12 @@ test('toolbox routes expose real tools and preserve the original records', { tim
     const before = await page.evaluate(() => JSON.parse(localStorage.getItem('todo-app-v2')));
     await page.locator('[data-review-today=unfinished]').click(); assert.equal(await page.locator('[data-review-metric=overdue]').textContent(), '1');
     const controls = page.locator('.review-plan-actions');
+    assert.equal(await controls.locator('input').isVisible(), false);
+    await controls.locator('summary[aria-label="Reschedule"]').press('Enter');
     await controls.locator('input').fill('2030-01-08'); await controls.getByRole('button',{name:'Schedule',exact:true}).click();
     const planned = await page.evaluate(()=>JSON.parse(localStorage.getItem('todo-app-v2')).todos[0]);
     assert.equal(planned.plannedDate,'2030-01-08'); assert.equal(planned.dueDate,before.todos[0].dueDate);
+    await controls.locator('summary[aria-label="More actions"]').press('Enter');
     await controls.getByRole('button',{name:'Leave unscheduled'}).click();
     const after = await page.evaluate(() => JSON.parse(localStorage.getItem('todo-app-v2')));
     assert.equal(after.todos[0].notes, before.todos[0].notes); assert.equal(after.todos[0].sourceMailId, before.todos[0].sourceMailId); assert.deepEqual(after.todos[1], before.todos[1]); assert.deepEqual(after.categories, before.categories); assert.equal(after.custom, 'keep');

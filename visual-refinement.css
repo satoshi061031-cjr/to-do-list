@@ -1633,3 +1633,38 @@ body :is(.m-greet, .travel-companion h2, .workspace-tool-panel h2, .task-desktop
   body.tally-page .tally-topbar { flex-direction: column; align-items: flex-start; }
   body.tally-page .tally-record-list:not([hidden]):not(:empty) { padding-bottom: var(--space-md); }
 }
+
+/* The same track and selection treatment across primary view controls. */
+body :is(.task-planning-bar,.cal-toolbar,.project-command-bar,.tally-topbar,.tally-records-head) .segmented-control {
+  display:inline-flex;flex-wrap:nowrap;align-items:center;gap:0;min-width:0;
+  padding:3px;border:1px solid var(--quiet-line);border-radius:var(--radius-pill);background:var(--surface);box-shadow:none;
+}
+body :is(.task-planning-bar,.cal-toolbar,.project-command-bar,.tally-topbar,.tally-records-head) .segmented-control > button {
+  min-width:var(--touch-target);min-height:var(--touch-target);border:0;border-radius:var(--radius-pill);color:var(--text-muted);background:transparent;box-shadow:none;
+}
+body :is(.task-planning-bar,.cal-toolbar,.project-command-bar,.tally-topbar,.tally-records-head) .segmented-control > button:is([aria-pressed=true],.is-active) {
+  color:var(--primary);background:var(--surface-muted);
+}
+.ledger-layout,.ledger-flow {display:contents}
+.ledger-analysis {display:none}
+@media (min-width:960px) {
+  body.tally-page.has-bento-rail:not(.has-mobile-dock) .tally-app {width:100%;max-width:1380px;margin-inline:auto}
+  body.tally-page:not(.has-mobile-dock) .ledger-layout {display:grid;grid-template-columns:minmax(0,1.38fr) minmax(320px,.92fr);gap:24px;align-items:start}
+  body.tally-page:not(.has-mobile-dock) .ledger-flow,body.tally-page:not(.has-mobile-dock) .ledger-analysis {display:grid;min-width:0;gap:var(--space-md)}
+  body.tally-page:not(.has-mobile-dock) .ledger-layout > .tally-today-strip,body.tally-page:not(.has-mobile-dock) #tally-list-total {display:none}
+  body.tally-page:not(.has-mobile-dock) :is(.ledger-analysis section,.ledger-flow .tally-transactions) {padding:var(--space-lg);background:var(--surface);border:1px solid var(--quiet-line);border-radius:16px}
+  .ledger-analysis h2 {margin:0 0 var(--space-md);font-size:var(--type-title-size)}
+  .ledger-analysis dl {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-sm);margin:0}
+  .ledger-analysis dl div {padding:var(--space-sm);border-radius:var(--radius-md);background:var(--surface-muted)}
+  .ledger-analysis dt,.ledger-analysis label {color:var(--text-muted);font-size:var(--type-meta-size)}
+  .ledger-analysis dd {margin:var(--space-xs) 0 0;font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+  .ledger-analysis ul {list-style:none;margin:0;padding:0}
+  .ledger-analysis li {display:grid;grid-template-columns:1fr auto;align-items:center;gap:var(--space-xs);margin-block:var(--space-md)}
+  .ledger-analysis progress {grid-column:1/-1;width:100%;display:block;height:5px;accent-color:var(--primary);margin:var(--space-xs) 0}
+  #ledger-budget {margin-top:var(--space-md)}
+}
+@media(min-width:820px) {
+ body.has-bento-rail:not(.has-mobile-dock) .bento-rail-divider { background:color-mix(in srgb,var(--text-muted) 28%,transparent); }
+ .workbench-header-context .workspace-location::before {content:'·';margin-inline-end:var(--space-xs)}
+ .overview-agenda-note svg {width:17px;height:17px;vertical-align:text-bottom;margin-inline-end:var(--space-xs)}
+}

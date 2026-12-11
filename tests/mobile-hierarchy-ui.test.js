@@ -333,12 +333,14 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
     assert.match(await page.locator('[data-phone-summary=tasks]').textContent(),/3.*tasks left/);
     assert.match(await page.locator('[data-phone-summary=next]').textContent(),/11:00.*Prepare the design review/);
     assert.equal(await page.locator('[data-workbench-section=agenda]').isVisible(),false,'The compact summary is the only phone next-arrangement card, including when a future timed task exists');
-    for (const id of ['schedule', 'spend']) {
-      const metric = glance.locator('[data-phone-overview=' + id + ']');
+    for (const selector of ['[data-phone-summary=next]', '[data-phone-overview=spend]', '.phone-notes-inbox']) {
+      const metric = glance.locator(selector);
       assert.ok(await metric.isVisible());
       const box = await metric.boundingBox();
       assert.ok(box.y + box.height < 724);
     }
+    const firstTask = await page.locator('#todo-list .todo-check').first().boundingBox();
+    assert.ok(firstTask && firstTask.y + firstTask.height < 730, 'First task is actionable above the dock on entry');
     assert.ok(await glance.locator('progress').isVisible());
     await toggle.click();assert.equal(await page.locator('.phone-overview-grid').isVisible(),true);assert.equal(await page.locator('[data-phone-overview=projects] .phone-overview-value').textContent(),'0');
     assert.ok(await page.locator('[data-phone-overview=projects]').isVisible());

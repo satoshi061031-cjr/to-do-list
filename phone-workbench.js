@@ -23,11 +23,11 @@
     const wordmark = document.createElement('strong');
     wordmark.textContent = 'dayfly';
     const add = document.getElementById('m-add-task');
-    const addBar = add.parentElement;
+
     const workspace = document.querySelector('.workspace-location');
     brand.append(wordmark);
     if (workspace) brand.append(workspace);
-    brand.append(add);
+
     const date = document.createElement('time');
     const completed = document.createElement('span');
     const progress = document.createElement('progress');
@@ -43,10 +43,6 @@
     details.append(toggle, grid, error);
     sections.before(details);
     document.getElementById('m-top').before(root);
-    new IntersectionObserver(([entry]) => {
-      document.body.classList.toggle('daily-add-visible', entry.isIntersecting);
-      (entry.isIntersecting ? brand : addBar).append(add);
-    }).observe(brand);
     const tiles = {};
     const destinations = {schedule:'calendar.html#today',projects:'planner.html',spend:'tally.html'};
     for (const id of ['tasks','schedule','projects','spend']) {
@@ -54,9 +50,11 @@
       tile.className = 'phone-overview-tile'; tile.dataset.phoneOverview = id;
       if (id === 'tasks') tile.type = 'button'; else tile.href = destinations[id];
       const value = document.createElement('strong'), label = document.createElement('span');
-      value.className = 'phone-overview-value'; label.className = 'phone-overview-label'; tile.append(value,label); (id === 'schedule' || id === 'spend' ? metrics : grid).append(tile);
+      value.className = 'phone-overview-value'; label.className = 'phone-overview-label'; tile.append(value,label); (id === 'spend' ? metrics : grid).append(tile);
       tiles[id] = {tile,value,label};
     }
+    const inbox = document.createElement('a');
+    inbox.className = 'phone-notes-inbox'; inbox.href = 'notes.html?filter=inbox'; metrics.append(inbox);
     function showToday() {
       if (!Preferences.ready()) return;
       api.showToday();
@@ -81,7 +79,7 @@
       root.hidden = !Preferences.ready();
       details.hidden = root.hidden;
       if (root.hidden) {
-        renderOwner = ''; todayValue.textContent = ''; todayLabel.textContent = ''; nextLabel.textContent = ''; nextValue.textContent = ''; next.href = 'calendar.html#today'; next.removeAttribute('title'); next.removeAttribute('aria-label'); error.hidden = true;
+        renderOwner = ''; inbox.textContent=''; todayValue.textContent = ''; todayLabel.textContent = ''; nextLabel.textContent = ''; nextValue.textContent = ''; next.href = 'calendar.html#today'; next.removeAttribute('title'); next.removeAttribute('aria-label'); error.hidden = true;
         for (const tile of Object.values(tiles)) tile.value.textContent = ''; return;
       }
       if (renderOwner !== window.DailySpaceView?.owner()) error.hidden = true;
@@ -120,13 +118,19 @@
       const state = window.DailySpaceTallyCore.readState();
       const amount = state.records.filter(record => record.date === stats.today && record.scope !== 'shared').reduce((sum,record) => sum + window.DailySpaceTallyCore.baseAmount(record),0);
       tiles.spend.value.textContent = window.DailySpaceTallyCore.formatAmount(state,amount,state.baseCurrency);
+      const notesCore = window.DailySpaceNotesCore;
+      inbox.textContent = t('Notes inbox','待整理速记');
+      try {
+        const notes = notesCore.normalize(JSON.parse(localStorage.getItem(notesCore.KEY))).notes;
+        inbox.textContent += ' · ' + notes.filter(note => !note.tags.length).length;
+      } catch (_) { /* The inbox link stays usable if local storage is unavailable. */ }
       tiles.tasks.tile.hidden = false;
       tiles.schedule.tile.hidden = config.hidden.includes('agenda');
       tiles.spend.tile.hidden = config.hidden.includes('spend');
       tiles.projects.tile.hidden = config.hidden.includes('shortcuts') || !config.shortcuts.includes('planner');
     }
     function schedule() { if (queued) return; queued = true; queueMicrotask(() => { queued = false; render(); }); }
-    for (const event of ['daily-space-workbench-updated','daily-space-agent-data-updated','daily-space-todo-view-updated','daily-space-user-sync-updated','daily-space-auth-updated','daily-space-locale-changed','storage']) window.addEventListener(event,schedule);
+    for (const event of ['daily-space-notes-updated','daily-space-workbench-updated','daily-space-agent-data-updated','daily-space-todo-view-updated','daily-space-user-sync-updated','daily-space-auth-updated','daily-space-locale-changed','storage']) window.addEventListener(event,schedule);
     document.addEventListener('visibilitychange',() => { if (!document.hidden) schedule(); });
     setInterval(() => { if (!document.hidden) schedule(); },60000);
     render();

@@ -1601,3 +1601,13 @@ body.is-calendar-review :is(#week-grid,#cal-composer,#calendar-search-options,.p
   #calendar-review .review-columns { grid-template-columns:1fr; }
   #calendar-review .review-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
+
+#calendar-review :is(.review-metrics > div,.cal-review-section) { border:1px solid var(--quiet-line);border-radius:16px; background:var(--surface); }
+#calendar-review .cal-review-section { padding:var(--space-md); }
+#calendar-review .review-plan-actions { align-items:center; justify-content:flex-end; }
+#calendar-review .review-plan-actions > small { flex:1 1 8rem; width:auto; }
+#calendar-review .review-plan-actions > button { background:color-mix(in srgb,var(--primary) 10%,var(--surface)); color:var(--primary); border:0; border-radius:var(--radius-pill); }
+.review-plan-actions details { display:flex; align-items:center; flex-wrap:wrap; }
+.review-plan-actions summary { display:inline-grid;place-items:center;min-width:var(--touch-target);min-height:var(--touch-target);color:var(--text-muted);cursor:pointer;list-style:none }
+.review-plan-actions summary::-webkit-details-marker { display:none }
+.review-plan-actions summary svg { width:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round }
