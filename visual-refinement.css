@@ -313,13 +313,10 @@ body.todo-bento .today-kicker { color: var(--text-muted); }
   .mail-manage-panel { padding: var(--space-md) 0; }
 }
 @media (max-width: 819px) {
-  body.has-bento-rail .bento-rail { border: 0; }
   .tally-page .app-greeting,
   .planner-page .app-greeting,
   .mail-page .app-greeting,
   .teamwork-page .app-greeting { display: none; }
-  body.has-bento-rail .bento-rail-link svg { width: 20px; height: 20px; }
-  body.has-bento-rail .bento-rail-sr { font-size: var(--type-meta-size); }
   body.calendar-page .calendar-list-item { background: transparent; border-color: transparent; border-radius: 0; box-shadow: none; backdrop-filter: none; }
   body.calendar-page .cal-composer { background: transparent; border-radius: 0; }
   body.calendar-page .cal-range { background: var(--surface); color: var(--text); }
@@ -337,79 +334,6 @@ body.todo-bento .today-kicker { color: var(--text-muted); }
 }
 @media (hover: none) {
   body.todo-mobile .todo-item:hover { background: transparent; }
-}
-
-/* Luma-inspired frosted dock, including the explicit phone shell on wide screens. */
-/* Keep the tint and blur on the same fixed surface. */
-body.has-mobile-dock.has-bento-rail .bento-rail {
-  height: auto;
-  max-height: none;
-  pointer-events: auto;
-  touch-action: pan-y pinch-zoom;
-  background: linear-gradient(180deg, var(--dock-tint), transparent), var(--dock-fill);
-  border: 1px solid var(--dock-edge);
-  border-radius: var(--radius-pill);
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--text) 8%, transparent),
-    0 8px 24px color-mix(in srgb, var(--on-tertiary) 12%, transparent);
-  backdrop-filter: var(--dock-blur);
-  -webkit-backdrop-filter: var(--dock-blur);
-}
-body.has-mobile-dock.has-bento-rail .bento-rail-nav {
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  padding: var(--space-xs);
-  touch-action: pan-y pinch-zoom;
-  user-select: none;
-  -webkit-user-select: none;
-}
-body.has-mobile-dock.has-bento-rail .bento-rail-link {
-  flex: 1 1 0;
-  width: auto;
-  -webkit-touch-callout: none;
-  -webkit-user-drag: none;
-  color: var(--dock-muted);
-}
-body.has-mobile-dock.has-bento-rail .bento-rail-link.is-current,
-body.has-mobile-dock.has-bento-rail .bento-rail-link[aria-current="page"],
-body.has-mobile-dock.has-bento-rail .bento-rail-link[aria-expanded="true"],
-body.has-mobile-dock.has-bento-rail .bento-rail-link:focus-visible {
-  color: var(--text);
-  background: var(--dock-selection);
-}
-body.has-mobile-dock.has-bento-rail .bento-rail-nav.dock-ready .bento-rail-link {
-  background: transparent;
-  color: var(--dock-muted);
-  -webkit-user-drag: none;
-}
-body.has-mobile-dock.has-bento-rail .bento-rail-nav.dock-ready .bento-rail-link[data-dock-active] {
-  color: var(--text);
-}
-body.has-mobile-dock.has-bento-rail .bento-rail-lens {
-  display: block;
-  left: 0;
-  top: var(--dock-active-y, 0px);
-  width: var(--dock-active-width, 0px);
-  height: var(--dock-active-height, 0px);
-  transform: translate3d(var(--dock-active-x, 0px), 0, 0);
-  opacity: var(--dock-active-visible, 0);
-  background: var(--dock-selection);
-  border-radius: var(--radius-pill);
-  box-shadow: none;
-  transition: transform var(--motion-slow) var(--ease-out), width var(--motion-slow) ease, height var(--motion-slow) ease;
-  /* Its size comes from variables, so resizing it never re-lays out or repaints the rest of the dock. */
-  contain: strict;
-}
-body.has-mobile-dock.has-bento-rail .is-dragging .bento-rail-lens,
-body.has-mobile-dock.has-bento-rail .dock-instant .bento-rail-lens { transition: none; }
-@media (prefers-reduced-motion: reduce) {
-  body.has-mobile-dock.has-bento-rail .bento-rail-lens { transition: none; }
-}
-@media (prefers-reduced-transparency: reduce) {
-  body.has-mobile-dock.has-bento-rail .bento-rail { background: var(--dock-fill); }
 }
 
 /* Mail: open inbox rows, optional selection, and a thumb-friendly reader. */
@@ -1072,7 +996,6 @@ body.travel-page .travel-stop-delete { min-width: var(--touch-target); min-heigh
 body.calendar-page .cal-shell .cal-range-nav { font: var(--type-title-weight) var(--type-title-size)/var(--type-title-lh) var(--font-ui); }
 body.calendar-page .calendar-todo-link { font: var(--type-meta-weight) var(--type-meta-size)/var(--type-meta-lh) var(--font-ui); }
 body.has-bento-rail .bento-rail :is(.bento-rail-theme, .bento-rail-lang) { font: var(--type-action-weight) var(--type-action-size)/var(--type-action-lh) var(--font-ui); }
-body.has-mobile-dock.has-bento-rail .bento-rail-link { min-width: var(--touch-target); min-height: var(--touch-target); }
 body.travel-page .travel-map .leaflet-control-attribution { background: var(--surface); color: var(--text-muted); font: var(--type-meta-weight) var(--type-meta-size)/var(--type-meta-lh) var(--font-ui); }
 body.travel-page .travel-map .leaflet-control-attribution a { display: inline-flex; align-items: center; min-height: var(--touch-target); min-width: var(--touch-target); color: var(--text); }
 

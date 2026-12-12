@@ -378,6 +378,59 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
     assert.equal(await page.evaluate(()=>getComputedStyle(document.body,'::before').backgroundImage),'none');
   });
 
+  await t.test('borderless dock keeps four named targets and a single inset lens in both themes', async () => {
+    const page = await pageFor({viewport:{width:320,height:660}});
+    await openPhone(page);
+    const nav = page.locator('.bento-rail-nav.dock-ready');
+    await nav.waitFor();
+    assert.equal(await nav.getByRole('link').count(), 4);
+    assert.equal(await nav.locator('#bento-menu-toggle svg rect').count(), 4);
+    for (const [theme, locale, names] of [
+      ['light', 'en', ['Home', 'Calendar', 'Tally', 'More']],
+      ['dark', 'zh', ['工作台', '日历', '记账', '更多']],
+    ]) {
+      await page.evaluate(([theme, locale]) => {
+        window.DailySpaceI18n.setLocale(locale);
+        document.documentElement.dataset.theme = theme;
+      }, [theme, locale]);
+      await settled(page);
+      for (const name of names) {
+        const tab = nav.getByRole('link', { name, exact: true });
+        const box = await tab.boundingBox();
+        assert.ok(box.width >= 44 && box.height === 48, name);
+        assert.equal((await tab.locator('svg').boundingBox()).width, 26);
+        assert.equal((await tab.locator('.bento-rail-sr').boundingBox()).width, 1);
+      }
+      const surfaces = await page.locator('.bento-rail, .bento-rail-nav').evaluateAll(nodes =>
+        nodes.map(node => {
+          const css = getComputedStyle(node);
+          return [css.backgroundColor, css.backgroundImage, css.borderTopWidth, css.boxShadow, css.backdropFilter];
+        }));
+      for (const surface of surfaces) {
+        assert.deepEqual(surface, ['rgba(0, 0, 0, 0)', 'none', '0px', 'none', 'none']);
+      }
+      const current = nav.locator('[aria-current="page"][data-dock-active]');
+      assert.equal(await current.getAttribute('data-rail-page'), 'todo');
+      const lens = await nav.locator('.bento-rail-lens').evaluate(node => {
+        const rect = node.getBoundingClientRect(), pill = getComputedStyle(node, '::before');
+        return {center: rect.x + rect.width / 2, width: parseFloat(pill.width),
+          height: parseFloat(pill.height), fill: pill.backgroundColor, opacity: getComputedStyle(node).opacity};
+      });
+      const target = await current.boundingBox();
+      assert.ok(Math.abs(lens.center - target.x - target.width / 2) < 1);
+      assert.ok(lens.width > 0 && lens.width < target.width && lens.height === 44);
+      assert.notEqual(lens.fill, 'rgba(0, 0, 0, 0)');
+      assert.equal(lens.opacity, '1');
+    }
+    await nav.locator('[data-rail-page=todo]').focus();
+    await page.keyboard.press('Tab');
+    const focused = nav.locator('[data-rail-page=calendar]:focus-visible');
+    assert.equal(await focused.evaluate(el => getComputedStyle(el).outlineStyle), 'solid');
+    await page.keyboard.press('Enter');
+    await page.waitForURL('**/calendar.html');
+    await nav.locator('[data-rail-page=calendar][data-dock-active]').waitFor();
+  });
+
   await t.test('Quiet Hours follows a real touch drag without changing the workspace or switching pages', async () => {
     const page = await pageFor();
     await openPhone(page);
@@ -386,7 +439,7 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
     const read = () => page.evaluate(() => ['todo-app-v2', 'calendar-app-v1', 'tally-book-v1', 'todo-theme'].map(k => localStorage.getItem(k)));
     const baseline = await read();
     const dock = page.locator('.bento-rail');
-    assert.match(await dock.evaluate(node => getComputedStyle(node).backdropFilter), /blur\(27px\)/);
+    assert.equal(await dock.evaluate(node => getComputedStyle(node).backdropFilter), 'none');
     const box = await thumb.boundingBox(), bar = await page.locator('.phone-daily-progress').boundingBox();
     assert.ok(box.width >= 44 && box.height >= 44);
     const cdp = await page.context().newCDPSession(page);

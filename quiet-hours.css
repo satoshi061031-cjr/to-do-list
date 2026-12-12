@@ -26,12 +26,6 @@ body.has-bento-rail {
   body.has-bento-rail { --hours-sky: var(--bg); }
 }
 
-/* A · light frost. Only material changes here. Geometry and motion live in m-dock. */
-body.has-mobile-dock.has-bento-rail .bento-rail {
-  background: var(--dock-fill);
-  box-shadow: var(--dock-shadow);
-}
-body.has-mobile-dock.has-bento-rail .bento-rail-lens { box-shadow: var(--dock-rim); }
 @media (prefers-reduced-motion: no-preference) {
   .todo-agent-portrait circle, .workspace-agent-button .todo-agent-fab-ghost circle {
     transform-box: fill-box;

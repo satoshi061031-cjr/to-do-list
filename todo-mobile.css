@@ -525,72 +525,6 @@ body.todo-mobile.has-bento-rail .layout {
   max-width: none;
 }
 
-body.todo-mobile.has-bento-rail .bento-rail {
-  position: fixed;
-  left: 50%;
-  right: auto;
-  top: auto;
-  bottom: calc(var(--safe-bottom) + 1.25rem);
-  z-index: 230;
-  flex-direction: row;
-  flex-wrap: nowrap;
-  align-items: center;
-  justify-content: center;
-  gap: 0.35rem;
-  width: min(22.5rem, calc(100vw - 1.5rem));
-  max-width: none;
-  transform: translate3d(-50%, 0, 0);
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  pointer-events: none;
-}
-
-body.todo-mobile.has-bento-rail .bento-rail-nav {
-  --dock-px: 50%;
-  --dock-py: 50%;
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  pointer-events: auto;
-  background:
-    radial-gradient(
-      circle at var(--dock-px) var(--dock-py),
-      var(--liquid-spot, color-mix(in srgb, var(--on-primary) 42%, transparent)),
-      color-mix(in srgb, var(--tertiary) 16%, transparent) 28%,
-      transparent 58%
-    ),
-    var(--liquid-sheen),
-    var(--liquid-fill-strong);
-  box-shadow: var(--liquid-shadow);
-  border: 1px solid var(--liquid-edge);
-}
-
-body.todo-mobile.has-bento-rail .bento-rail-lens {
-  position: absolute;
-  z-index: 0;
-  top: 50%;
-  left: var(--dock-px);
-  width: 4.4rem;
-  height: 2.55rem;
-  border-radius: var(--radius-pill);
-  background: var(--liquid-spot, color-mix(in srgb, var(--on-primary) 36%, transparent));
-  pointer-events: none;
-  opacity: 0;
-  transform: translate(-50%, -50%);
-}
-
-body.todo-mobile.has-bento-rail .bento-rail-nav.is-tracking .bento-rail-lens {
-  opacity: 1;
-}
-
-body.todo-mobile.has-bento-rail .bento-rail-link {
-  position: relative;
-  z-index: 1;
-}
-
 body.todo-mobile .theme-toggle {
   display: none !important;
 }
@@ -600,34 +534,6 @@ body.todo-mobile .sidebar-chrome .language-toggle {
   display: inline-flex !important;
   position: static;
   inset: auto;
-}
-
-body.todo-mobile.has-bento-rail .bento-rail-brand {
-  display: none !important;
-}
-
-body.todo-mobile.has-bento-rail .bento-rail-nav {
-  flex-direction: row;
-  margin-top: 0;
-  flex: 1 1 auto;
-  gap: 0.08rem;
-  width: auto;
-  min-width: 0;
-}
-
-body.todo-mobile.has-bento-rail .bento-rail-sr {
-  position: static;
-  width: auto;
-  height: auto;
-  margin: 0;
-  overflow: hidden;
-  clip: auto;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  max-width: 100%;
-  font-size: var(--type-meta-size);
-  letter-spacing: var(--type-label-tracking);
-  font-family: var(--font-ui);
 }
 
 body.todo-mobile.has-bento-rail .theme-toggle.bento-rail-theme,

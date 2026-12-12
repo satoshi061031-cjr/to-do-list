@@ -24,119 +24,115 @@
   display: none;
 }
 
+/* The explicit phone home keeps this dock even in wide preview windows. */
+body.has-mobile-dock.has-bento-rail .bento-rail {
+  position: fixed;
+  inset: auto auto calc(var(--safe-bottom) + 1.25rem) 50%;
+  z-index: 230;
+  width: min(22.5rem, calc(100vw - 1.5rem));
+  height: auto;
+  max-height: none;
+  transform: translate3d(-50%, 0, 0);
+  flex-direction: row;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  touch-action: pan-y pinch-zoom;
+}
+
+/* Fade into the page across the entire safe area, outside the hit surface. */
+body.has-mobile-dock .bento-rail::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  inset: calc(-1 * var(--space-xl)) calc(50% - 50vw) calc(-1 * (var(--safe-bottom) + 1.25rem));
+  background: linear-gradient(to top, var(--bg) calc(100% - var(--space-xl)), transparent);
+}
+@media (prefers-reduced-transparency: reduce) {
+  body.has-mobile-dock .bento-rail::before {
+    top: 0;
+    background: var(--bg);
+  }
+}
+body.has-mobile-dock.has-bento-rail .bento-rail-brand { display: none; }
+body.has-mobile-dock.has-bento-rail .bento-rail-nav {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  flex-direction: row;
+  gap: 0.08rem;
+  margin-top: 0;
+  min-width: 0;
+  padding: calc(var(--space-xs) + 1px);
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
+}
+body.has-mobile-dock.has-bento-rail .bento-rail-link {
+  flex: 1 1 0;
+  z-index: 1;
+  width: auto;
+  height: 48px;
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
+  padding: 0;
+  border-radius: var(--radius-pill);
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
+}
+body.has-mobile-dock.has-bento-rail .bento-rail-link svg {
+  width: 26px;
+  height: 26px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+body.has-mobile-dock .bento-rail-nav.dock-ready .bento-rail-link {
+  background: transparent;
+  color: var(--dock-muted);
+}
+body.has-mobile-dock .bento-rail-nav.dock-ready .bento-rail-link[data-dock-active] {
+  color: var(--text);
+}
+body.has-mobile-dock .bento-rail-link[data-dock-active] svg { stroke-width: 2.1; }
+body.has-mobile-dock #bento-menu-toggle[data-dock-active] svg {
+  fill: currentColor;
+  stroke-width: 1;
+}
+
+/* Keep the gesture engine's full tab geometry. Only inset the painted pill. */
+body.has-mobile-dock.has-bento-rail .bento-rail-lens {
+  display: block;
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  left: 0;
+  top: var(--dock-active-y, 0px);
+  width: var(--dock-active-width, 0px);
+  height: var(--dock-active-height, 0px);
+  transform: translate3d(var(--dock-active-x, 0px), 0, 0);
+  opacity: var(--dock-active-visible, 0);
+  transition: transform var(--motion-slow) var(--ease-out), width var(--motion-slow) ease, height var(--motion-slow) ease;
+  /* Its size comes from variables, so resizing it never re-lays out or repaints the rest of the dock. */
+  contain: strict;
+}
+body.has-mobile-dock.has-bento-rail .is-dragging .bento-rail-lens,
+body.has-mobile-dock.has-bento-rail .dock-instant .bento-rail-lens { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  body.has-mobile-dock.has-bento-rail .bento-rail-lens { transition: none; }
+}
+body.has-mobile-dock .bento-rail-lens::before {
+  content: "";
+  position: absolute;
+  inset: 2px var(--space-sm);
+  border-radius: var(--radius-pill);
+  background: var(--dock-selection);
+}
+
 @media (max-width: 819px) {
-  body.has-bento-rail .bento-rail {
-    position: fixed;
-    left: 50%;
-    bottom: calc(var(--safe-bottom) + 1.25rem);
-    z-index: 230;
-    flex-direction: row;
-    flex-wrap: nowrap;
-    align-items: center;
-    justify-content: center;
-    gap: 0.35rem;
-    width: min(22.5rem, calc(100vw - 1.5rem));
-    max-width: none;
-    transform: translate3d(-50%, 0, 0);
-    padding: 0;
-    border-radius: 0;
-    background: transparent;
-    color: var(--text-muted);
-    pointer-events: none;
-  }
-
-  body.has-bento-rail .bento-rail-brand {
-    display: none !important;
-  }
-
-  body.has-bento-rail .bento-rail-nav {
-    flex-direction: row;
-    margin-top: 0;
-    flex: 1 1 auto;
-    gap: 0.08rem;
-    width: auto;
-    min-width: 0;
-    --dock-px: 50%;
-    --dock-py: 50%;
-    position: relative;
-    isolation: isolate;
-    overflow: hidden;
-    padding: 0.35rem 0.28rem;
-    border-radius: var(--radius-pill);
-    background:
-      radial-gradient(
-        circle at var(--dock-px) var(--dock-py),
-        var(--liquid-spot),
-        color-mix(in srgb, var(--tertiary) 16%, transparent) 28%,
-        transparent 58%
-      ),
-      var(--liquid-sheen),
-      var(--liquid-fill-strong);
-    backdrop-filter: var(--liquid-blur);
-    -webkit-backdrop-filter: var(--liquid-blur);
-    box-shadow: var(--liquid-shadow);
-    border: 1px solid var(--liquid-edge);
-    pointer-events: auto;
-  }
-
-  body.has-bento-rail .bento-rail-lens {
-    position: absolute;
-    z-index: 0;
-    top: 50%;
-    left: var(--dock-px);
-    width: 4.4rem;
-    height: 2.55rem;
-    border-radius: var(--radius-pill);
-    background: var(--liquid-spot);
-    box-shadow:
-      inset 0 1px 0 color-mix(in srgb, var(--on-primary) 70%, transparent),
-      0 8px 20px color-mix(in srgb, var(--primary) 10%, transparent);
-    pointer-events: none;
-    opacity: 0;
-    transform: translate(-50%, -50%);
-    transition: opacity 0.2s ease;
-  }
-
-  body.has-bento-rail .bento-rail-nav.is-tracking .bento-rail-lens {
-    opacity: 1;
-  }
-
-  body.has-bento-rail .bento-rail-link {
-    flex: 1;
-    display: inline-flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 0.1rem;
-    width: auto;
-    height: auto;
-    min-height: 2.85rem;
-    min-width: 0;
-    padding: 0.28rem 0.12rem;
-    position: relative;
-    z-index: 1;
-    border-radius: var(--radius-pill);
-    background: transparent;
-  }
-
-  body.has-bento-rail .bento-rail-sr {
-    position: static;
-    width: auto;
-    height: auto;
-    margin: 0;
-    overflow: hidden;
-    clip: auto;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    max-width: 100%;
-    letter-spacing: var(--type-label-tracking);
-    font-family: var(--font-ui);
-  }
-
-  body.has-bento-rail .bento-rail-link svg {
-    flex-shrink: 0;
-  }
-
   body.has-bento-rail .sidebar-trigger {
     display: none !important;
   }
@@ -253,17 +249,20 @@
     --dock-fade-height: 5.25rem;
     --dock-fade-fill: linear-gradient(to top, var(--bg), transparent);
   }
-  body.todo-mobile:not(.daily-add-visible, .task-selecting, .m-task-editor-open, .todo-source-assigned) {
-    --dock-fade-height: 10.5rem;
-    --dock-fade-fill: linear-gradient(to top, var(--bg) 0 82%, transparent);
+  body.todo-mobile:not(.daily-add-visible, .task-selecting, .m-task-editor-open, .todo-source-assigned),
+  body:is(.tally-page, .calendar-page).has-mobile-dock {
+    --dock-fade-height: clamp(10rem, 28vh, 12.25rem);
+    --dock-fade-fill: linear-gradient(to top, var(--bg) calc(var(--safe-bottom) + var(--dock-fade-height) - 4.25rem),
+      color-mix(in srgb, var(--bg) 84%, transparent) calc(var(--safe-bottom) + var(--dock-fade-height) - 3.25rem),
+      color-mix(in srgb, var(--bg) 25%, transparent) calc(var(--safe-bottom) + var(--dock-fade-height) - 1.25rem), transparent);
   }
-  body:is(.travel-page, .toolbox-page).has-mobile-dock {
+  body.travel-page.has-mobile-dock {
     --dock-fade-height: 7.75rem;
     --dock-fade-fill: linear-gradient(to top, var(--bg) 0 calc(var(--safe-bottom) + 5rem), transparent);
   }
-  body.tally-page.has-mobile-dock {
-    --dock-fade-height: 11rem;
-    --dock-fade-fill: linear-gradient(to top, var(--bg) 0 82%, transparent);
+  body.toolbox-page.has-mobile-dock {
+    --dock-fade-height: 9rem;
+    --dock-fade-fill: linear-gradient(to top, var(--bg) calc(var(--safe-bottom) + 5.75rem), transparent);
   }
   body.has-mobile-dock:is(.todo-mobile, .travel-page, .toolbox-page, .calendar-page, .tally-page):not(:where(
     .travel-map-view, .travel-sheet-open, .calendar-editor-open, .tally-sheet-open

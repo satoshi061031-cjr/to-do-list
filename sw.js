@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dayfly-v362-quiet-hours';
+const CACHE_NAME = 'dayfly-v364-borderless-dock';
 const SCOPE_PATH = new URL(self.registration.scope).pathname.replace(/\/$/, '');
 const withScope = (path) => `${SCOPE_PATH}${path}`;
 const urlsToCache = [
