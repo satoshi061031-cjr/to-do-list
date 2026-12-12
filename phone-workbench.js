@@ -41,21 +41,14 @@
     header.prepend(brand);
 
     const date = document.createElement('time');
-    const completed = document.createElement('span');
-    const progress = document.createElement('progress');
-    const progressBlock = document.createElement('div');
-    progressBlock.className = 'phone-daily-progress';
-    const dawn = document.createElement('span'), night = document.createElement('span');
-    const captions = document.createElement('div'); captions.className = 'editorial-hours';
-    captions.append(dawn, completed, night);
-    progressBlock.append(progress, captions);
+    const progressBlock = document.createElement("div"); progressBlock.className = "phone-daily-progress";
+    progressBlock.innerHTML = '<progress max="100"></progress><div class="editorial-hours"><span></span><span></span><span></span></div>';
     const metrics = document.createElement('div');
     metrics.className = 'phone-daily-metrics';
     const hero = document.createElement('div'); hero.className = 'editorial-hero';
     const copy = document.createElement('div'); copy.className = 'editorial-date-copy';
-    summary.append(today, metrics); copy.append(toggle, summary);
-    hero.append(date, copy); root.append(hero, progressBlock);
-    grid.prepend(next);
+    summary.append(next, metrics, today); copy.append(toggle);
+    hero.append(date, copy); root.append(hero, progressBlock, summary);
     const details = document.createElement('div');
     details.className = 'phone-daily-details';
     details.append(grid, error);
@@ -113,6 +106,17 @@
     });
     const labels = {tasks:['Open today’s tasks','打开今日待办'],schedule:['Today’s schedule','今日日程'],projects:['Projects','项目'],spend:['Today’s spending','今日支出']};
     let queued = false;
+    const hours = window.DayflyQuietHours.attach(root, () => renderAgenda(hours.time()));
+    function renderAgenda(hm, stats, tasks) {
+      if (root.hidden || !Preferences.ready() || renderOwner !== window.DailySpaceView.owner()) return;
+      const { item, active } = window.DayflyQuietHours.upcoming(hm, stats, tasks);
+      const label = active ? t('In progress','正在进行') : t('Next today','接下来');
+      nextLabel.textContent = item ? label + ' · ' + item.time : t('Next up','下一项');
+      nextValue.textContent = item?.text || t('No plans','暂无安排');
+      next.href = item?.href || 'calendar.html#today';
+      next.title = [nextLabel.textContent,nextValue.textContent].join(' · ');
+      next.setAttribute('aria-label',next.title);
+    }
     function render() {
       menuTrigger.setAttribute('aria-label',t('Dayfly workspace options','Dayfly 工作台选项'));
       root.hidden = !Preferences.ready();
@@ -129,30 +133,13 @@
       grid.hidden = !expanded; root.dataset.expanded = String(expanded); toggle.setAttribute('aria-expanded',String(expanded));
       toggle.setAttribute('aria-label',expanded?t('Hide detailed overview','收起详细概览'):t('Show detailed overview','展开详细概览'));
       toggle.title = expanded?t('Hide detailed overview','收起详细概览'):t('Show detailed overview','展开详细概览');
-      date.dateTime = stats.today;
-      const local = new Date(), locale = t('en-US','zh-CN');
-      date.textContent = String(local.getDate());
-      toggle.textContent = local.toLocaleDateString(locale,{month:'long'}) + ' · ' + local.toLocaleDateString(locale,{weekday:t('short','long')});
       add.setAttribute('aria-label', t('New task','新建任务'));
-      const midnight = new Date(local); midnight.setHours(0,0,0,0);
-      const tomorrow = new Date(midnight); tomorrow.setDate(tomorrow.getDate()+1);
-      const elapsed = Math.floor(100 * (local-midnight) / (tomorrow-midnight));
-      progress.max = 100; progress.value = elapsed;
-      progressBlock.style.setProperty('--day-elapsed', elapsed + '%');
-      completed.textContent = t(elapsed+'% of day', '今日已过 '+elapsed+'%');
-      dawn.textContent=t('Dawn','晨'); night.textContent=t('Night','夜');
-      progress.setAttribute('aria-label', completed.textContent);
       todayValue.textContent = String(stats.dueTodayOpen);
       todayLabel.textContent = t(stats.dueTodayOpen === 1 ? 'task left' : 'tasks left','件待办');
       today.setAttribute('aria-label',stats.dueTodayOpen?t(`${stats.dueTodayOpen} tasks left today. Open today.`, `今天剩余 ${stats.dueTodayOpen} 项待办，打开今天。`):t('No unfinished tasks today. Open today.','今天暂无未完成任务，打开今天。'));
-      const now = new Date(), hm = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
-      const arrangements = stats.remindersToday.filter(item => item.startTime && !tasks.some(task => task.sourceReminderId === item.id && task.completed)).map(item => ({ text:item.text,time:item.startTime,end:item.endTime,href:`calendar.html?focus=reminder&id=${encodeURIComponent(item.id)}` }));
-      tasks.filter(task => !task.completed && !task.inbox && !task.sourceReminderId && (task.plannedDate || task.dueDate) === stats.today && (task.plannedDate ? task.plannedTime : task.dueTime)).forEach(task => arrangements.push({text:task.text,time:task.plannedDate ? task.plannedTime : task.dueTime,href:`todo.html?focus=todo&id=${encodeURIComponent(task.id)}`}));
-      const upcoming = arrangements.filter(item => (item.end || item.time) >= hm).sort((a,b) => a.time.localeCompare(b.time))[0];
-      next.hidden = config.hidden.includes('agenda'); summary.classList.toggle('has-no-agenda',next.hidden);
-      nextLabel.textContent = upcoming ? `${t('Next','接下来')} · ${upcoming.time}` : t('Next up','下一项');
-      nextValue.textContent = upcoming?.text || t('No plans','暂无安排');
-      next.href = upcoming?.href || 'calendar.html#today'; next.title = [nextLabel.textContent,nextValue.textContent].join(' · '); next.setAttribute('aria-label',next.title);
+      next.hidden = config.hidden.includes('agenda');
+      summary.classList.toggle('has-no-agenda',next.hidden);
+      renderAgenda(hours.refresh(), stats, tasks);
       for (const [id,label] of Object.entries(labels)) tiles[id].label.textContent = id === 'spend' ? t('Spent','支出') : t(...label);
       tiles.tasks.value.textContent = String(stats.dueTodayOpen);
       if (stats.plannedMinutes) tiles.tasks.label.textContent += t(` · ${stats.plannedMinutes} min planned`,` · 计划 ${stats.plannedMinutes} 分钟`);
@@ -162,7 +149,7 @@
       tiles.projects.value.textContent = String(planners.filter(item => item && typeof item.id === 'string' && typeof item.name === 'string').length);
       const state = window.DailySpaceTallyCore.readState();
       const amount = state.records.filter(record => record.date === stats.today && record.scope !== 'shared').reduce((sum,record) => sum + window.DailySpaceTallyCore.baseAmount(record),0);
-      tiles.spend.value.textContent = window.DailySpaceTallyCore.formatAmount(state,amount,state.baseCurrency);
+      window.DayflyQuietHours.amount(tiles.spend.value, window.DailySpaceTallyCore.formatAmount(state,amount,state.baseCurrency));
       const notesCore = window.DailySpaceNotesCore;
       inbox.textContent = t('Notes','速记');
       try {

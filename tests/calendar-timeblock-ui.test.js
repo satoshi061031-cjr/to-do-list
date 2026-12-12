@@ -39,6 +39,18 @@ test('calendar week grid: drag tasks and reminders into time slots, with keyboar
       { id: 'r1', date: today, text: 'Standup', startTime: '09:00', endTime: '09:30', priority: 'medium' }] }));
   }, today);
   await page.goto(`${base}/calendar.html`, { waitUntil: 'load' });
+  assert.deepEqual(await page.locator('#task-list > li').evaluateAll(rows => rows.map(row => row.dataset.id || row.dataset.reminderId)),
+    ['r1', 't1', 'u1'], 'Tasks and reminders share the timeline in time order, then anytime tasks');
+  const selected = page.locator('#week-head [aria-pressed=true]');
+  assert.equal(await selected.getAttribute('data-date'), today);
+  const initial = await page.locator('#week-head').evaluate(el => el.style.getPropertyValue('--cal-index'));
+  await page.locator('#week-head [aria-pressed=false]').first().click();
+  assert.notEqual(await selected.getAttribute('data-date'),today);
+  assert.notEqual(await page.locator('#week-head').evaluate(el => el.style.getPropertyValue('--cal-index')), initial);
+  assert.ok(await page.locator('#task-empty').isVisible());
+  await page.locator('#calendar-today').click();
+  assert.equal(await selected.getAttribute('data-date'), today);
+  await page.locator('#calendar-grid-toggle').click();
   const stored = id => page.evaluate(id => JSON.parse(localStorage.getItem('todo-app-v2')).todos.find(task => task.id === id), id);
   const column = page.locator(`.cal-col[data-date="${today}"]`);
   const chip = page.locator('.cal-allday[data-task-id="u1"]');

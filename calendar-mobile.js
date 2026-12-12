@@ -49,6 +49,21 @@
     const toolbar = document.querySelector('.cal-toolbar'); toolbar.after(month);
     const range = toggle.parentElement;
     const rangeHome = document.createComment('Week navigation'); range.before(rangeHome);
+    const monthRow = document.querySelector('.cal-month-row');
+    const addButton = document.getElementById('calendar-add-event'), addHome = document.createComment('Add reminder');
+    addButton.before(addHome);
+    function desktopRange() {
+      const timeline = !media.matches && document.body.classList.contains('cal-timeline');
+      if (timeline && !monthRow.contains(range)) {
+        monthRow.append(range);
+        toggle.after(todayButton);
+        document.querySelector('.selected-day-head').append(addButton);
+      } else if (!timeline && monthRow.contains(range)) {
+        rangeHome.after(range);
+        todayHome.after(todayButton);
+        addHome.after(addButton);
+      }
+    }
     toolbar.before(hero);
     toolbar.append(search);
     let openScroll = null;
@@ -112,6 +127,7 @@
     prev.addEventListener('click',() => { viewMonth.setMonth(viewMonth.getMonth()-1); renderMonth(); });
     next.addEventListener('click',() => { viewMonth.setMonth(viewMonth.getMonth()+1); renderMonth(); });
     function syncLayout() {
+      desktopRange();
       const focused = form.contains(document.activeElement) ? document.activeElement : null;
       if (media.matches) {
         if (!mounted) { previousOpen = disclosure.open; searchPanel.append(form); header.insertBefore(modes,header.lastElementChild); mounted = true; }
@@ -125,9 +141,11 @@
         if (mounted) { search.open=false; titleHome.after(title,year); toolbar.append(search); mountSearch(); todayHome.after(todayButton); rangeHome.after(range); hero.append(numeral,copy); modesHome.after(modes); formHome.after(form); disclosure.open = previousOpen || Boolean(focused); mounted = false; }
         toggle.removeAttribute('data-phone-calendar-month-toggle'); toggle.removeAttribute('aria-controls'); toggle.removeAttribute('aria-expanded');
       }
+      desktopRange();
       if (focused?.isConnected) focused.focus({preventScroll:true});
     }
     function refresh() {
+      desktopRange();
       if (document.body.classList.contains('is-calendar-review') && !month.hidden) close();
       const selected = api.getView().selectedDate;
       if (media.matches) {

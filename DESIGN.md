@@ -29,6 +29,20 @@ colors:
   accent-soft: "#e7edf7"
   danger: "#a64b45"
   success: "#5a6b58"
+  hours-paper: "#f9f8f4"
+  hours-ink: "#172336"
+  hours-muted: "#56657a"
+  hours-violet: "#5a54a0"
+  hours-lilac: "#b4a5e4"
+  hours-midnight: "#080e19"
+  hours-twilight: "#363047"
+  hours-dawn: "#e3edf3"
+  hours-sunset: "#f6e7d5"
+  dock-light: "#f4f6f9"
+  dock-dark: "#172336"
+  dock-active: "#41536a"
+  dock-muted: "#49586e"
+  dock-muted-dark: "#becada"
 typography:
   display:
     fontFamily: '"Daily Space Gotham", "Gotham", "Montserrat", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif'
@@ -172,6 +186,30 @@ components:
     textColor: "{colors.neutral-dark}"
   danger-action-dark:
     textColor: "{colors.danger-dark}"
+  quiet-day:
+    backgroundColor: "{colors.hours-paper}"
+    textColor: "{colors.hours-ink}"
+  quiet-evening:
+    backgroundColor: "{colors.hours-twilight}"
+    textColor: "{colors.hours-lilac}"
+  quiet-dawn:
+    backgroundColor: "{colors.hours-dawn}"
+    textColor: "{colors.hours-muted}"
+  quiet-sunset:
+    backgroundColor: "{colors.hours-sunset}"
+    textColor: "{colors.hours-violet}"
+  quiet-night:
+    backgroundColor: "{colors.hours-midnight}"
+    textColor: "{colors.hours-lilac}"
+  dock-lens:
+    backgroundColor: "{colors.dock-active}"
+    textColor: "{colors.text-dark}"
+  dock-plate:
+    backgroundColor: "{colors.dock-light}"
+    textColor: "{colors.dock-muted}"
+  dock-plate-dark:
+    backgroundColor: "{colors.dock-dark}"
+    textColor: "{colors.dock-muted-dark}"
   success-badge-dark:
     textColor: "{colors.success-dark}"
 ---
@@ -228,7 +266,7 @@ On phone Workbench, give the remaining-task count, completion line and next appo
 
 Map the existing light and dark tokens through the same CSS roles. Keep solid panel and surface colors as the fallbacks. On desktop, the workspace paint layer uses panel at 72% opacity in light mode and panel-dark at 60% in dark mode, with 28px backdrop blur and 1.05 saturation. The light phone shell uses 82% panel opacity and 20px blur for readability. The dark phone shell uses neutral-dark at 36% opacity with the same blur, allowing the navy-to-near-black background to remain visible; its editors stay opaque panel-dark. Its paint layer stays fixed to the viewport so a long list does not create a full-document blur surface. Put blur on a separate noninteractive pseudo-element, never on a container of fixed dialogs or navigation; do not isolate the workspace into a stacking context that traps its drawer beneath the shared backdrop. Light mode uses a fixed 165-degree tonal gradient from neutral at 0% to panel at 100%, keeping colored imagery out of the reading surface. Use text for navy reading content, primary for main actions and accent links, surface for quiet secondary controls and accent-soft for selection backgrounds. The light metadata role mixes text-muted 88% with text 12% to maintain readable contrast on tinted controls and the frosted dock. Primary buttons use on-primary text and primary-hover on hover. Dark mode replaces the image with a fixed 165-degree gradient from horizon-dark at 0%, through neutral-dark at 58%, to depth-dark at 100%. Use neutral-dark for the solid fallback, surface-dark for quiet controls and panel-dark for opaque editors. Dark primary actions use primary-dark with neutral-dark text, and primary-hover-dark on hover. Keep main reading text text-dark, metadata a muted-dark/text-dark mix, and reserve blue for primary actions and the existing accent roles. Dark danger and success use danger-dark and success-dark. Keep one background paint layer with no animated gradients or additional per-row blur. Thin window borders derive from text at 12% in light mode and 13% in dark mode. Compact secondary controls use surface at 48% opacity. Dark metadata mixes muted-dark 76% with text-dark 24% to stay readable on the material. Content rows remain open, without individual backdrop blur or shadows. Editors stay opaque panel or panel-dark; modal backdrops remain overlay-ink and unblurred.
 
-The phone dock retains its Luma-inspired frosted surface: 72% surface opacity, 28px backdrop blur with 1.15 saturation, a subtle monochrome 6% top tint, a 14% text-derived border, and one quiet shadow. Its active capsule uses neutral at 56% opacity; inactive dark labels mix the metadata role 70% with text-dark 30%. Success and danger remain semantic, accompanied by checked state, strikethrough, or explicit labels.
+The phone dock uses light frost A with 79% dock-light or 81% dock-dark, 27px backdrop blur, 1.12 saturation and a softly rimmed active lens. Reduced transparency uses solid surfaces. Success and danger remain semantic, accompanied by checked state, strikethrough, or explicit labels.
 
 ## Typography
 
@@ -358,3 +396,11 @@ From 960px, desktop Tally uses a centered canvas up to 1380px wide. Records lead
 ### Quiet Editorial on phones
 
 With the mobile Dock, the canvas is paper white (#f7f6f2) with ink (#161f32), or midnight (#070b14) with a faint violet wash. Reduced transparency uses a solid canvas and solid capture buttons. The local day, selected month and today's expense use the editorial serif role. Other numbers keep UI typography and tabular figures. Hairlines separate records, small violet dots mark day progress, priority, active views and scheduled dates. Circular capture controls sit above the four-destination Dock. The workbench Filter holds batch selection. The DAYFLY eyebrow opens workspace, customization and focus actions. Calendar’s schedule search opens on demand.
+
+### Quiet Hours
+
+Use paper, ink and a dawn wash above the existing work surfaces. Honor the saved theme. The Home clock uses device time. The 44px dot target previews a minute, daylight and the next active arrangement without changing task times, totals, the selected day or stored appearance. Escape or the time button restores now. The water rests after 2.7 seconds and is still with reduced motion or transparency. The outline assistant keeps its original actions and blinks only with motion enabled.
+
+Default desktop Home pairs an open task list with the agenda, personal spending, Focus and Today. Saved custom widget layouts keep their order and widths. On phones the same overview keeps its real links, expand preference and four-place dock. Only the dot claims a touch drag along the ruler. Keep task and navigation swipes separate.
+
+Calendar pairs the selected day with a timeline and preserves the editable weekly grid. Tally previews and filters the active ledger by local calendar day. Projects uses a six-dot handle for direct moves, with keyboard and menu alternatives. All gestures operate on the same underlying records as the corresponding controls.

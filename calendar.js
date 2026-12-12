@@ -147,7 +147,7 @@
   const reminderEndInput = document.getElementById("reminder-end-time");
   const reminderPriorityInput = document.getElementById("reminder-priority");
   const reminderListEl = document.getElementById("reminder-list");
-  const reminderEmptyEl = document.getElementById("reminder-empty");
+  const gridToggle = document.getElementById("calendar-grid-toggle");
   const taskListEl = document.getElementById("task-list");
   const taskEmptyEl = document.getElementById("task-empty");
   const dayTaskForm = document.getElementById("day-task-form");
@@ -383,8 +383,8 @@
     const start = startTime ? formatClockTime(startTime) : "";
     const end = endTime ? formatClockTime(endTime) : "";
     if (start && end) return `${start}–${end}`;
-    if (start) return `Starts ${start}`;
-    if (end) return `Due ${end}`;
+    if (start) return t(`Starts ${start}`, `${start} 开始`);
+    if (end) return t(`Due ${end}`, `${end} 截止`);
     return "";
   }
 
@@ -393,9 +393,9 @@
   }
 
   function formatPriorityLabel(priority) {
-    if (priority === "high") return "High priority";
-    if (priority === "low") return "Low priority";
-    return "Medium priority";
+    if (priority === "high") return t("High priority", "高优先级");
+    if (priority === "low") return t("Low priority", "低优先级");
+    return t("Medium priority", "中优先级");
   }
 
   /** @param {unknown} raw */
@@ -1021,24 +1021,35 @@
     if (weekGrid) weekGrid.classList.toggle("is-empty", weekIsEmpty);
     if (weekEmptyEl) weekEmptyEl.hidden = !weekIsEmpty;
 
+    const refocusDay = weekHeadEl.contains(document.activeElement);
     weekHeadEl.innerHTML = `<div class="cal-week-corner" aria-hidden="true"></div>`;
-    days.forEach((day) => {
+    days.forEach((day, index) => {
       const iso = dateToIso(day);
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "cal-week-day";
       btn.dataset.date = iso;
       if (iso === today) btn.classList.add("is-today");
-      if (iso === selectedDate) btn.classList.add("is-selected");
+      if (iso === selectedDate) {
+        btn.classList.add("is-selected");
+        weekHeadEl.style.setProperty("--cal-index", String(index));
+      }
+      btn.setAttribute("aria-pressed", String(iso === selectedDate));
+      if (iso === today) btn.setAttribute("aria-current", "date");
+      const count = window.DailySpaceCalendar.getDateCounts(iso).total;
+      btn.classList.toggle("has-items", count > 0);
+      btn.setAttribute("aria-label", day.toLocaleDateString(uiLocale(), { dateStyle: "full" }) +
+        (count ? t(`, ${count} scheduled`, `，${count} 项安排`) : ""));
       const wd = day.toLocaleDateString(uiLocale(), { weekday: "short" });
       if (isWeekend(day)) btn.dataset.weekend = "true";
       btn.innerHTML =
         `<span class="cal-week-day-wd">${wd}</span>` +
         `<span class="cal-week-day-num">${day.getDate()}</span>`;
-      btn.addEventListener("click", () => selectDate(iso));
+      btn.addEventListener("click", () => window.DailySpaceCalendar.selectDate(iso));
       weekHeadEl.appendChild(btn);
     });
     const selectedDayBtn = weekHeadEl.querySelector(".cal-week-day.is-selected");
+    if (refocusDay) selectedDayBtn?.focus({preventScroll: true});
     if (selectedDayBtn && typeof selectedDayBtn.scrollIntoView === "function") {
       selectedDayBtn.scrollIntoView({ inline: "center", block: "nearest", behavior: "instant" });
     }
@@ -1240,12 +1251,6 @@
     weekGrid.style.setProperty("--cal-max-lanes", String(weekLanes));
   }
 
-  function fillTodoList(listEl, items) {
-    if (!listEl) return;
-    listEl.innerHTML = "";
-    items.forEach((todo) => listEl.appendChild(buildTodoItem(todo)));
-  }
-
   function renderTodosPanel() {
     // Side Todos rail removed — selected-day tasks render in the composer.
   }
@@ -1293,51 +1298,98 @@
     render();
   }
 
+  // Keep keyboard order identical to the visible timeline, including linked calendar entries.
+  function externalEventsOn(iso) {
+    if (calFilter === "tasks") return [];
+    const linked = new Set(reminders.map(item => item.externalEventId).filter(Boolean));
+    for (const task of todos) {
+      if (task.plannedDate === iso && task.externalEventId) linked.add(task.externalEventId);
+    }
+    return googleEvents.filter(event => event.date === iso && !linked.has(event.id) && matchesSearch(event.title));
+  }
+
+  function buildExternalItem(event) {
+    const li = reviewNode("li", "", "calendar-list-item");
+    const main = reviewNode("div", "", "calendar-item-main");
+    const name = reviewNode(/^https:\/\//i.test(event.htmlLink) ? "a" : "span", event.title, "calendar-item-text");
+    if (name instanceof HTMLAnchorElement) {
+      name.href = event.htmlLink;
+      name.target = "_blank";
+      name.rel = "noopener noreferrer";
+    }
+    const origin = event.source === "outlook" ? "Outlook" : "Google Calendar";
+    main.append(name, reviewNode("span", [formatTimeRange(event.startTime, event.endTime), origin].filter(Boolean).join(" · "), "calendar-item-sub"));
+    li.append(main);
+    return li;
+  }
+
   function renderSelectedDay() {
-    const dayReminders = remindersForDate(selectedDate).filter((reminder) =>
-      matchesSearch(reminder.text)
-    );
-    const dayTasks = todosDueOn(selectedDate).filter((todo) => matchesSearch(todo.text));
-    const isToday = selectedDate === todayIso();
+    const date = parseIso(selectedDate);
+    const dayTasks = calFilter === "reminders" ? [] : todosDueOn(selectedDate).filter(task => matchesSearch(task.text));
+    const dayReminders = calFilter === "tasks" ? [] : remindersForDate(selectedDate).filter(item => matchesSearch(item.text));
+    const agenda = [
+      ...dayTasks.map(task => ({ node: buildTodoItem(task), time: task.dueTime, duration: task.estimateMinutes })),
+      ...dayReminders.map(item => ({ node: buildReminderItem(item), time: item.startTime, end: item.endTime })),
+      ...externalEventsOn(selectedDate).map(event => ({ node: buildExternalItem(event), time: event.startTime, end: event.endTime })),
+    ];
+    agenda.sort((a, b) => (a.time || "99:99").localeCompare(b.time || "99:99"));
+    const today = selectedDate === todayIso();
+    const dayLabel = date.toLocaleDateString(uiLocale(), { month: "long", day: "numeric" });
+    selectedDayTitleEl.textContent = today ? `${t("Today", "今天")} · ${dayLabel}` : dayLabel;
+    selectedDayMetaEl.textContent = t(`${agenda.length} scheduled`, `${agenda.length} 项安排`);
+    calendarOpenTodo.hidden = !today;
+    const done = dayTasks.filter(task => task.completed).length;
+    document.getElementById("cal-month-number").textContent = String(date.getMonth()+1).padStart(2, "0");
+    document.getElementById("cal-month-year").textContent = t(date.toLocaleDateString(uiLocale(), {month:"short"}), "月") + "\n" + date.getFullYear();
+    document.getElementById("cal-day-count").textContent = date.toLocaleDateString(uiLocale(), {weekday:"long"}) + " · " + selectedDayMetaEl.textContent;
+    document.getElementById("cal-day-completed").textContent = t(`${done} completed`, `${done} 已完成`);
 
-    if (selectedDayTitleEl) {
-      const dayLabel = isPhoneCalendar()
-        ? parseIso(selectedDate).toLocaleDateString(uiLocale(), { month: "long", day: "numeric" })
-        : formatDueDate(selectedDate);
-      selectedDayTitleEl.textContent = isToday ? `${t("Today", "今天")} · ${dayLabel}` : dayLabel;
-    }
-    if (selectedDayMetaEl) {
-      selectedDayMetaEl.textContent = `${dayTasks.length} ${dayTasks.length === 1 ? "task" : "tasks"} · ${dayReminders.length} ${dayReminders.length === 1 ? "reminder" : "reminders"}`;
-    }
-    if (calendarOpenTodo) calendarOpenTodo.hidden = !isToday;
-
-    if (taskListEl) {
-      fillTodoList(taskListEl, dayTasks);
-      taskListEl.hidden = dayTasks.length === 0;
-    }
-    if (taskEmptyEl) {
-      taskEmptyEl.hidden = dayTasks.length !== 0;
-      taskEmptyEl.textContent = calSearchQuery.trim()
-        ? "No matching tasks on this day."
-        : `No tasks due on ${formatDueDate(selectedDate)}.`;
-    }
-
-    if (reminderListEl) {
-      reminderListEl.innerHTML = "";
-      dayReminders.forEach((reminder) => {
-        reminderListEl.appendChild(buildReminderItem(reminder));
-      });
-      reminderListEl.hidden = dayReminders.length === 0;
-    }
-    if (reminderEmptyEl) {
-      reminderEmptyEl.hidden = dayReminders.length !== 0;
-      if (!reminderEmptyEl.hidden) {
-        reminderEmptyEl.textContent = calSearchQuery.trim()
-          ? "No matching reminders on this day."
-          : "No reminders on this day.";
+    taskListEl.replaceChildren(...agenda.map(({node, time, end, duration}) => {
+      const clock = reviewNode(time ? "time" : "span", time || t("Anytime", "待安排"), "cal-clock");
+      if (time) {
+        clock.dateTime = time;
+        const start = minutesFromMidnight(time);
+        // A deadline alone doesn't imply an active work session.
+        const finish = end ? minutesFromMidnight(end) : start + Number(duration || 0);
+        if (finish > start && !node.classList.contains("completed")) {
+          node.dataset.fromMinute = String(start);
+          node.dataset.toMinute = String(Math.min(1440, finish));
+        }
       }
+      node.prepend(clock);
+      return node;
+    }));
+    taskListEl.hidden = agenda.length === 0;
+    taskEmptyEl.hidden = !taskListEl.hidden;
+    taskEmptyEl.textContent = calSearchQuery.trim() || calFilter !== "all"
+      ? t("Nothing matches on this day.", "当天没有匹配的安排。")
+      : t("Nothing scheduled for this day.", "这一天还没有安排。");
+    refreshCurrentEvent();
+  }
+
+  function refreshCurrentEvent() {
+    if (document.hidden || isReview()) return;
+    const now = new Date();
+    const minute = selectedDate === dateToIso(now) ? now.getHours() * 60 + now.getMinutes() : -1;
+    for (const item of taskListEl.querySelectorAll("[data-from-minute]")) {
+      const remaining = Number(item.dataset.toMinute) - minute;
+      const active = minute >= Number(item.dataset.fromMinute) && remaining > 0;
+      let label = item.querySelector(".cal-live-label");
+      if (!active) {
+        label?.remove();
+        item.removeAttribute("aria-current");
+        continue;
+      }
+      if (!label) {
+        label = reviewNode("small", "", "cal-live-label");
+        item.querySelector(".todo-main, .calendar-item-main").prepend(label);
+        item.setAttribute("aria-current", "time");
+      }
+      const text = t(`In progress · ${remaining} min left`, `正在进行 · 还剩 ${remaining} 分钟`);
+      if (label.textContent !== text) label.textContent = text;
     }
   }
+  setInterval(refreshCurrentEvent, 15000);
 
   function buildTodoItem(todo) {
     const li = document.createElement("li");
@@ -1376,10 +1428,10 @@
       tag.textContent = "Travel";
       main.appendChild(tag);
     }
-    if (todo.dueTime) {
+    if (todo.dueTime && todo.estimateMinutes) {
       const time = document.createElement("span");
       time.className = "calendar-item-sub";
-      time.textContent = formatClockTime(todo.dueTime);
+      time.textContent = t(`${todo.estimateMinutes} min`, `${todo.estimateMinutes} 分钟`);
       main.appendChild(time);
     }
 
@@ -1496,7 +1548,24 @@
     setTimeout(show, 3000);
   }
 
+  function syncScheduleLayout() {
+    const grid = !isPhoneCalendar() && window.DailySpaceView.read("calendar").weekGrid === true;
+    document.body.classList.toggle("cal-timeline", !grid && !isReview());
+    gridToggle.hidden = isReview() || isPhoneCalendar();
+    gridToggle.textContent = grid ? t("Timeline", "时间轴") : t("Week grid", "周网格");
+  }
+  gridToggle.addEventListener("click", () => {
+    window.DailySpaceView.write("calendar", { weekGrid: document.body.classList.contains("cal-timeline") });
+    syncScheduleLayout();
+    window.dispatchEvent(new CustomEvent("daily-space-calendar-view-updated"));
+  });
+  matchMedia("(max-width: 819px)").addEventListener("change", () => {
+    syncScheduleLayout();
+    renderSelectedDay();
+  });
+
   function render() {
+    syncScheduleLayout();
     window.DailySpaceView?.write("calendar", { query: calSearchQuery, filter: calFilter });
     renderReview();
     renderWeekGrid();
@@ -1632,7 +1701,7 @@
   }
   if (calendarAddEventBtn) {
     calendarAddEventBtn.addEventListener("click", () => {
-      if (isPhoneCalendar()) { openEditor(); return; }
+      if (document.body.classList.contains("cal-timeline")) { openEditor(); return; }
       setCalFilter(calFilter === "tasks" ? "all" : calFilter);
       if (calDayBlocks.reminders instanceof HTMLElement) calDayBlocks.reminders.hidden = false;
       const composer = document.getElementById("cal-composer");
@@ -1763,7 +1832,7 @@
     getDateCounts(iso) {
       const tasks = calFilter === "reminders" ? 0 : todosDueOn(iso).filter(todo => matchesSearch(todo.text)).length;
       const dayReminders = calFilter === "tasks" ? 0 : remindersForDate(iso).filter(item => matchesSearch(item.text)).length;
-      const events = calFilter === "tasks" ? 0 : googleEvents.filter(item => item.date === iso && matchesSearch(item.title)).length;
+      const events = externalEventsOn(iso).length;
       return { tasks, reminders: dayReminders, events, total: tasks + dayReminders + events };
     },
   };

@@ -64,8 +64,7 @@
   const emptyPanelEl = $("tally-empty-panel");
   const emptyCtaBtn = $("tally-empty-cta");
   const addOpenBtn = $("tally-add-open");
-  // Desktop keeps "Add expense" in the page action cluster instead of floating
-  // over the ledger; phone keeps the full-width capture above the dock.
+  // Desktop keeps "Add expense" in the page action cluster, phone above the dock.
   (function placeAddButton() {
     const actions = document.querySelector(".tally-intro-actions");
     if (!addOpenBtn || !actions || !window.matchMedia) return;
@@ -100,7 +99,7 @@
   placeLedgerHeader();
   mobileLedger.addEventListener("change", () => {
     placeLedgerHeader();
-    for (const amount of document.querySelectorAll("#tally-today-total,.tally-record-amount")) {
+    for (const amount of document.querySelectorAll(".tally-record-amount")) {
       const fraction = amount.querySelector(".editorial-fraction");
       if (fraction) { fraction.replaceWith(fraction.textContent); amount.normalize(); }
       softenFraction(amount);
@@ -190,7 +189,7 @@
   }
 
   function captureDate() {
-    return ledgerLayout === "month" ? selectedDay : todayIso();
+    return ledgerLayout === "month" ? selectedDay : listDay || todayIso();
   }
 
   function filteredTripLink() {
@@ -234,7 +233,7 @@
   }
 
   function softenFraction(container) {
-    if (!mobileLedger.matches) return;
+    if (!mobileLedger.matches && container !== todayTotalEl) return;
     const first = container.firstChild;
     if (first?.nodeType !== Node.TEXT_NODE) return;
     // Only the fractional part of the original currency, preserving sign, FX and suffix.
@@ -348,6 +347,174 @@
     $("tally-day-add").textContent = isZh() ? "记一笔" : "Add expense";
   }
 
+  // The chart filters only this list. Never persist a pointer preview or replace
+  // the calendar's independent selected day, including when a draft is open.
+  const chart = $("tally-daily-chart");
+  const chartBars = $("tally-daily-bars");
+  const chartAxis = $("tally-daily-axis");
+  const chartClear = $("tally-show-all");
+  let chartDays = [], chartIndex = -1, chartPointer = null, chartScope = "";
+  let listDay = "";
+
+  function syncChartScope() {
+    const scope = JSON.stringify([viewOwner, viewYear, viewMonth, viewMode, ledgerLayout, tripFilter]);
+    if (chartScope === scope) return;
+    chartScope = scope;
+    listDay = "";
+    chartPointer = null;
+    chartDays = [];
+    chartBars.replaceChildren();
+    chartAxis.replaceChildren();
+  }
+
+  function previewDay(index) {
+    if (!chartDays.length || index === chartIndex || viewOwner !== window.DailySpaceView.owner()) return;
+    const { date, amount, count } = chartDays[index];
+    chartBars.children[chartIndex]?.classList.remove("is-current");
+    chartIndex = index;
+    chartBars.children[index].classList.add("is-current");
+    const marker = chartAxis.lastElementChild;
+    marker.style.left = (index + .5) * 100 / chartDays.length + "%";
+    marker.textContent = pad2(index + 1);
+    for (const tick of chartAxis.querySelectorAll("[data-day]")) tick.hidden = Math.abs(index + 1 - Number(tick.dataset.day)) < 3;
+    const today = date === todayIso();
+    const name = today ? (isZh() ? "今日支出" : "Spent today") : parseIso(date).toLocaleDateString(uiLocale(), { month:"short", day:"numeric" }) + (isZh() ? "支出" : " spending");
+    const label = name + " · " + (isZh() ? count + " 笔" : count + (count === 1 ? " expense" : " expenses"));
+    $("tally-day-label").textContent = label;
+    const value = baseMoney(amount);
+    todayTotalEl.textContent = value;
+    softenFraction(todayTotalEl);
+    const prefix = /^\D+/u.exec(value)?.[0];
+    if (prefix) {
+      const text = todayTotalEl.firstChild;
+      text.splitText(prefix.length);
+      const currency = document.createElement("span");
+      currency.className = "tally-chart-currency";
+      text.replaceWith(currency);
+      currency.append(text);
+    }
+    todayTotalEl.classList.toggle("is-wide", value.length > 10);
+    chart.setAttribute("aria-valuenow", index + 1);
+    chart.setAttribute("aria-valuetext", label + ", " + value);
+  }
+
+  function restoreChartDay() {
+    if (!chartDays.length) return;
+    const date = listDay || todayIso();
+    const found = chartDays.findIndex(day => day.date === date);
+    previewDay(found >= 0 ? found : date < chartDays[0].date ? 0 : chartDays.length - 1);
+  }
+
+  function renderChart(records, monthTotal, personalTotal) {
+    if (ledgerLayout !== "list") {
+      // Keep hidden markup free of the last account's amounts, too.
+      for (const id of ["tally-day-label", "tally-today-total", "tally-chart-total"]) $(id).textContent = "";
+      chart.removeAttribute("aria-valuetext");
+      $("tally-chart-budget").firstElementChild.textContent = "";
+      $("tally-chart-budget").lastElementChild.textContent = "";
+      $("tally-chart-progress").removeAttribute("aria-label");
+      $("tally-chart-progress").removeAttribute("value");
+      return;
+    }
+    const today = todayIso();
+    const { days } = Core.monthSpending(records, viewYear, viewMonth);
+    const peak = Math.max(.01, ...days.map(day => day.amount));
+    if (!chartDays.length) {
+      chartBars.replaceChildren(...days.map((_, i) => {
+        const column = document.createElement("span");
+        column.style.setProperty("--lag", i * 9 + "ms");
+        column.append(document.createElement("i"));
+        return column;
+      }));
+      for (const day of [1, 8, 15, 22, days.length]) {
+        const tick = document.createElement("span");
+        tick.textContent = pad2(day);
+        tick.dataset.day = day;
+        tick.style.left = (day - .5) * 100 / days.length + "%";
+        chartAxis.append(tick);
+      }
+      chartAxis.append(document.createElement("strong"));
+    }
+    chartDays = days;
+    days.forEach((day, i) => {
+      const column = chartBars.children[i];
+      column.classList.toggle("is-future", day.date > today && !day.count);
+      column.classList.remove("is-current");
+      column.style.setProperty("--rise", 92 * day.amount / peak + "%");
+    });
+    chart.setAttribute("aria-label", isZh() ? "每日支出，方向键选日，回车筛选流水，Esc 清除" : "Daily spending. Arrow keys preview a day, Enter filters transactions, Escape clears.");
+    chart.setAttribute("aria-valuemax", days.length);
+    $("tally-chart-hint").textContent = isZh() ? "点选日期筛选流水" : "Select a day to filter";
+    chartClear.textContent = isZh() ? "全部流水 ×" : "All transactions ×";
+    chartClear.hidden = !listDay;
+    chartIndex = -1;
+    restoreChartDay();
+    $("tally-chart-month").textContent = isZh() ? "本月累计" : "Month total";
+    $("tally-chart-total").textContent = baseMoney(monthTotal);
+    const budget = $("tally-chart-budget"), progress = $("tally-chart-progress");
+    budget.hidden = progress.hidden = viewMode !== "personal" || !state.budgetConfigured || state.budget <= 0;
+    if (!budget.hidden) {
+      const used = Math.round(100 * personalTotal / state.budget);
+      budget.firstElementChild.textContent = (isZh() ? "预算 " : "Budget ") + baseMoney(state.budget);
+      budget.lastElementChild.textContent = isZh() ? "已用 " + used + "%" : used + "% used";
+      progress.setAttribute("aria-label", budget.firstElementChild.textContent);
+      progress.value = Math.min(100, used);
+    } else {
+      budget.firstElementChild.textContent = budget.lastElementChild.textContent = "";
+      progress.removeAttribute("aria-label");
+      progress.removeAttribute("value");
+    }
+  }
+
+  function filterChart(date) {
+    if (viewOwner !== window.DailySpaceView.owner() || !chartDays.length) return;
+    listDay = date;
+    chartClear.hidden = !date;
+    restoreChartDay();
+    syncQuickCurrency();
+    renderRecords();
+  }
+
+  function pointChart(event) {
+    const box = chart.getBoundingClientRect();
+    if (!box.width || !chartDays.length) return;
+    const index = Math.floor((event.clientX - box.left) * chartDays.length / box.width);
+    previewDay(Math.min(chartDays.length - 1, Math.max(0, index)));
+  }
+  chart.addEventListener("pointerdown", event => {
+    if (event.button !== 0 || !event.isPrimary) return;
+    chartPointer = event.pointerId;
+    chart.setPointerCapture(chartPointer);
+    pointChart(event);
+  });
+  chart.addEventListener("pointermove", event => {
+    if (event.pointerId === chartPointer || (chartPointer === null && event.pointerType === "mouse")) pointChart(event);
+  });
+  chart.addEventListener("pointerup", event => {
+    if (event.pointerId !== chartPointer) return;
+    pointChart(event);
+    chartPointer = null;
+    if (chartDays[chartIndex]) filterChart(chartDays[chartIndex].date);
+  });
+  function cancelChartDrag(event) {
+    if (chartPointer === event.pointerId) { chartPointer = null; restoreChartDay(); }
+  }
+  chart.addEventListener("pointercancel", cancelChartDrag);
+  chart.addEventListener("lostpointercapture", cancelChartDrag);
+  chart.addEventListener("pointerleave", () => { if (chartPointer === null) restoreChartDay(); });
+  chart.addEventListener("blur", restoreChartDay);
+  chart.addEventListener("keydown", event => {
+    if (!chartDays.length) return;
+    const end = chartDays.length - 1;
+    const go = { ArrowLeft: chartIndex - 1, ArrowDown: chartIndex - 1, ArrowRight: chartIndex + 1, ArrowUp: chartIndex + 1, Home: 0, End: end };
+    if (Object.hasOwn(go, event.key)) previewDay(Math.min(end, Math.max(0, go[event.key])));
+    else if (event.key === "Enter" || event.key === " ") filterChart(chartDays[chartIndex].date);
+    else if (event.key === "Escape") filterChart("");
+    else return;
+    event.preventDefault();
+  });
+  chartClear.addEventListener("click", () => { filterChart(""); chart.focus({ preventScroll: true }); });
+
   function renderSummary() {
     const records = activeRecords();
     const monthRecords = recordsForMonth(records, viewYear, viewMonth);
@@ -380,11 +547,7 @@
           : `${monthRecords.length} records · ${percent.toFixed(0)}% of budget used`;
     monthTotalEl.textContent = baseMoney(monthTotal);
     weekTotalEl.textContent = baseMoney(spentThisWeek);
-    todayTotalEl.textContent = baseMoney(spentToday);
-    softenFraction(todayTotalEl);
-    const caption = $("editorial-ledger-caption");
-    caption.textContent = (isZh() ? "本月累计" : "This month") + " · " + baseMoney(monthTotal);
-    if (viewMode === "personal" && state.budgetConfigured && state.budget > 0) caption.textContent += " · " + (isZh() ? "预算已用" : "Budget") + " " + Math.round(personalMonthTotal/state.budget*100) + "%";
+    renderChart(monthRecords, monthTotal, personalMonthTotal);
     renderDesktopAnalysis(monthRecords, monthTotal, spentToday, percent);
     budgetInput.placeholder = String(state.budget);
     budgetInput.value = state.budgetConfigured ? String(state.budget) : '';
@@ -482,12 +645,13 @@
 
   let recordsSignature = "";
   function renderRecords() {
-    const monthRecords = recordsForMonth(activeRecords(), viewYear, viewMonth).filter(record => ledgerLayout !== "month" || record.date === selectedDay).sort((a, b) => {
+    const day = ledgerLayout === "month" ? selectedDay : listDay;
+    const monthRecords = recordsForMonth(activeRecords(), viewYear, viewMonth).filter(record => !day || record.date === day).sort((a, b) => {
       if (a.date !== b.date) return b.date.localeCompare(a.date);
       return state.records.indexOf(a) - state.records.indexOf(b);
     });
     const tripNames = new Map(window.DailySpaceTripExpenses.trips().map(trip => [trip.ref, trip.name]));
-    const signature = JSON.stringify([viewYear, viewMonth, viewMode, ledgerLayout, selectedDay, monthRecords, state.baseCurrency, state.people, uiLocale(), todayIso(), [...tripNames]]);
+    const signature = JSON.stringify([viewOwner, viewYear, viewMonth, viewMode, ledgerLayout, day, monthRecords, state.baseCurrency, state.people, uiLocale(), todayIso(), [...tripNames]]);
     if (signature === recordsSignature) return;
     recordsSignature = signature;
     const groups = new Map();
@@ -502,7 +666,9 @@
       const heading = document.createElement("h2");
       heading.className = "tally-record-group-title";
       heading.hidden = ledgerLayout === "month";
-      heading.textContent = `${groupTitle(date)} · ${baseMoney(total(groupRecords))}`;
+      const groupAmount = document.createElement("span");
+      groupAmount.textContent = baseMoney(total(groupRecords));
+      heading.append(groupTitle(date), groupAmount);
       const card = document.createElement("div");
       card.className = "tally-record-group-card";
       groupRecords.forEach((record) => {
@@ -563,10 +729,10 @@
     });
     const isEmpty = monthRecords.length === 0;
     emptyPanelEl.hidden = !isEmpty;
-    $("tally-empty-kicker").hidden = ledgerLayout === "month";
+    $("tally-empty-kicker").hidden = Boolean(day);
     emptyCtaBtn.hidden = ledgerLayout === "month";
     emptyEl.dataset.i18nIgnore = "true";
-    emptyEl.textContent = ledgerLayout === "month"
+    emptyEl.textContent = day
       ? (viewMode === "shared" ? (isZh() ? "这天还没有多人支出。" : "No shared expenses on this day.") : (isZh() ? "这天还没有支出。" : "No expenses on this day."))
       : (viewMode === "shared" ? (isZh() ? "本月还没有多人支出。" : "No shared expenses this month.") : (isZh() ? "本月还没有支出。" : "No expenses this month."));
     recordListEl.hidden = isEmpty;
@@ -643,6 +809,7 @@
 
   function render() {
     ensureSelectedDay();
+    syncChartScope();
     syncQuickCurrency();
     window.DailySpaceView?.write("tally", { year: viewYear, month: viewMonth, mode: viewMode, layout: ledgerLayout, day: selectedDay });
     const meta = document.getElementById("tally-page-meta");
@@ -1588,6 +1755,7 @@
     viewYear = recordDate.getFullYear();
     viewMonth = recordDate.getMonth() + 1;
     selectedDay = nextRecord.date;
+    if (listDay !== selectedDay) listDay = "";
     viewMode = nextRecord.scope === "shared" ? "shared" : "personal";
     window.DailySpaceView.write("tally", { draft: null });
     if (continueAdding) {
@@ -1621,6 +1789,7 @@
     viewYear = new Date().getFullYear();
     viewMonth = new Date().getMonth() + 1;
     selectedDay = todayIso();
+    listDay = "";
     render();
   });
   budgetInput.addEventListener("change", () => {

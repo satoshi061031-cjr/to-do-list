@@ -378,6 +378,73 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
     assert.equal(await page.evaluate(()=>getComputedStyle(document.body,'::before').backgroundImage),'none');
   });
 
+  await t.test('Quiet Hours follows a real touch drag without changing the workspace or switching pages', async () => {
+    const page = await pageFor();
+    await openPhone(page);
+    const thumb = page.getByRole('slider', { name: /preview the day/ });
+    const next = page.locator('[data-phone-summary=next]');
+    const read = () => page.evaluate(() => ['todo-app-v2', 'calendar-app-v1', 'tally-book-v1', 'todo-theme'].map(k => localStorage.getItem(k)));
+    const baseline = await read();
+    const dock = page.locator('.bento-rail');
+    assert.match(await dock.evaluate(node => getComputedStyle(node).backdropFilter), /blur\(27px\)/);
+    const box = await thumb.boundingBox(), bar = await page.locator('.phone-daily-progress').boundingBox();
+    assert.ok(box.width >= 44 && box.height >= 44);
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type, x) => cdp.send('Input.dispatchTouchEvent', {
+      type, touchPoints: x ? [{ x, y: box.y + box.height / 2 }] : [],
+    });
+    await touch('touchStart', box.x + box.width / 2);
+    await touch('touchMove', bar.x + bar.width * 0.6);
+    await touch('touchEnd');
+    await page.waitForFunction(() => document.querySelector('.hours-now')?.textContent.includes('14:'));
+    assert.match(await next.textContent(), /In progress.*Meet the client/);
+    assert.equal(await page.locator('.phone-swipe-preview').count(), 0);
+    assert.match(page.url(), /todo-m\.html/);
+    await thumb.press('End');
+    assert.match(await next.textContent(), /No plans/);
+    await page.locator('.hours-now').click();
+    assert.match(await next.textContent(), /Prepare the design review/);
+    assert.deepEqual(await read(), baseline);
+    await cdp.send('Emulation.setEmulatedMedia', { features: [
+      { name: 'prefers-reduced-transparency', value: 'reduce' },
+      { name: 'prefers-reduced-motion', value: 'reduce' },
+    ] });
+    assert.equal(await dock.evaluate(node => getComputedStyle(node).backdropFilter), 'none');
+    await thumb.press('Home');
+    await thumb.press('Escape');
+    assert.equal(await page.locator('.hours-now').isDisabled(), true);
+  });
+
+  await t.test('Quiet Hours desktop previews an appointment and leaves agent confirmation to the user', async () => {
+    const page = await pageFor({ viewport: { width: 1440, height: 900 }, hasTouch: false, isMobile: false });
+    await page.goto(base + '/todo.html');
+    const line = await page.locator('.phone-daily-progress').boundingBox();
+    await page.mouse.click(line.x + line.width / 2, line.y + 3);
+    assert.equal(await page.locator('.overview-agenda-link').textContent(), 'Meet the client');
+    await page.locator('.hours-scrubber').press('Escape');
+    assert.equal(await page.locator('.overview-agenda-link').textContent(), 'Prepare the design review');
+    await page.locator('.hours-ask').click();
+    assert.equal(await page.locator('.todo-agent-input').inputValue(), 'Plan my day');
+    assert.equal(await page.locator('.todo-agent-panel').isVisible(), true);
+    await page.locator('.todo-agent-input').fill('An unsent draft');
+    await page.keyboard.press('Escape');
+    await page.locator('#todo-agent-overlay').waitFor({state: 'hidden'});
+    await page.locator('.hours-ask').click();
+    assert.equal(await page.locator('.todo-agent-input').inputValue(), 'An unsent draft');
+    await page.keyboard.press('Escape');
+    await page.locator('#todo-agent-overlay').waitFor({state: 'hidden'});
+    for (const width of [820, 1024, 1140, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await settled(page);
+      const fields = await page.locator('#add-form .add-form-submit, #add-form .deadline-field, #add-form .workspace-task-shortcuts button').evaluateAll(els =>
+        els.map(el => el.getBoundingClientRect().toJSON()).filter(rect => rect.width));
+      assert.ok(fields.length >= 3);
+      for (const [i, a] of fields.entries()) for (const b of fields.slice(i + 1)) {
+        assert.ok(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top, 'Overlapping quick entry at ' + width);
+      }
+    }
+  });
+
   await t.test('daily dashboard shows live totals and the next plan above the dock',async()=>{
     const page=await pageFor();await openPhone(page);
     const glance=page.locator('.phone-overview-summary'),toggle=page.locator('[data-phone-overview-toggle]');

@@ -1611,3 +1611,164 @@ body.is-calendar-review :is(#week-grid,#cal-composer,#calendar-search-options,.c
 .review-plan-actions summary { display:inline-grid;place-items:center;min-width:var(--touch-target);min-height:var(--touch-target);color:var(--text-muted);cursor:pointer;list-style:none }
 .review-plan-actions summary::-webkit-details-marker { display:none }
 .review-plan-actions summary svg { width:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round }
+
+/* Quiet Hours. The moving date cursor belongs to the persistent week head.
+   Only the button labels are replaced when the selected date changes. */
+.cal-month-row, .cal-day-summary, #calendar-grid-toggle[hidden] { display:none; }
+#calendar-grid-toggle {
+  min-height:var(--touch-target); color:var(--primary); background:transparent;
+  border:0; border-radius:var(--radius-pill); padding-inline:var(--space-md); cursor:pointer;
+}
+#calendar-grid-toggle:hover { background:var(--surface-muted); }
+body.cal-timeline #week-grid {
+  display:block; min-width:0; min-height:0; max-height:none; overflow:visible;
+  background:transparent; border:0; box-shadow:none; padding:0; margin:0;
+}
+body.cal-timeline.phone-calendar-month-open #week-grid,
+.cal-timeline :is(#week-allday, .cal-week-body, .cal-week-corner, #cal-week-empty, #cal-upcoming),
+.cal-timeline #cal-composer :is(.cal-day-kicker, form, .selected-day-meta) { display:none; }
+.cal-timeline #week-head {
+  --slot:max(var(--touch-target), calc(100% / 7));
+  position:relative; isolation:isolate; display:grid; grid-template-columns:repeat(7, var(--slot));
+  padding:0; gap:0; border:0; min-width:0; overflow:auto;
+}
+.cal-timeline #week-head::before {
+  content:""; position:absolute; top:0; bottom:0; left:0; width:var(--slot); z-index:1;
+  transform:translateX(calc(var(--cal-index,0) * 100%)); box-sizing:border-box;
+  padding-inline:max(2px, calc(100% / 14 - 22px)); background:var(--surface-muted);
+  background-clip:content-box; border-radius:var(--radius-pill); pointer-events:none;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .cal-timeline #week-head::before { transition:transform 320ms var(--ease-out); }
+}
+.cal-timeline #week-head .cal-week-day {
+  position:relative; display:grid; align-content:center; justify-items:center; height:82px; min-width:var(--touch-target);
+  padding:0 0 6px; border:0; border-radius:0; gap:6px; background:transparent; color:var(--text);
+}
+.cal-timeline #week-head .cal-week-day.is-selected {
+  background:var(--bg); border-radius:var(--radius-pill); width:var(--touch-target); justify-self:center;
+}
+.cal-timeline #week-head .cal-week-day > span { position:relative; z-index:2; margin:0; }
+.cal-timeline #week-head .cal-week-day-num { background:none; color:var(--text); font-size:1.0625rem; font-weight:500; }
+.cal-timeline #week-head .cal-week-day-wd { font-size:.75rem; color:var(--text-muted); }
+.cal-timeline #week-head .is-selected .cal-week-day-wd { color:var(--text); }
+.cal-timeline #week-head .is-today:not(.is-selected) .cal-week-day-num { color:var(--primary); font-weight:650; }
+.cal-timeline #week-head .cal-week-day.has-items::after {
+  content:""; position:absolute; z-index:2; bottom:8px; left:calc(50% - 2px);
+  width:4px; height:4px; border-radius:50%; background:var(--hours-point, var(--primary));
+}
+.cal-timeline #week-head button:focus-visible { outline:2px solid var(--primary); outline-offset:-2px; }
+.cal-timeline #week-head button:hover .cal-week-day-wd { color:var(--primary); }
+
+@media (min-width:820px) {
+  body.cal-timeline .cal-board {
+    display:grid; grid-template-columns:minmax(320px,1fr) minmax(0,1.55fr);
+    column-gap:clamp(32px,6vw,100px); row-gap:var(--space-xl); align-items:start;
+    max-width:1320px; margin-inline:auto; width:100%;
+  }
+  .cal-timeline .cal-top { grid-column:1/-1; }
+  .cal-timeline #calendar-meta { display:none; }
+  .cal-timeline .cal-month-row { display:flex; align-items:center; gap:var(--space-sm); margin-bottom:var(--space-lg); }
+  #cal-month-number { font:400 72px/1 var(--hours-serif, var(--font-editorial)); letter-spacing:-.04em; }
+  #cal-month-year { white-space:pre; color:var(--text-muted); font-size:.8125rem; line-height:1.7; margin-right:auto; }
+  .cal-timeline .cal-shell .cal-toolbar { flex-direction:row; }
+  .cal-timeline .cal-shell #calendar-grid-toggle { flex:none; }
+  .cal-timeline #week-grid .cal-range { width:auto; background:transparent; border:0; box-shadow:none; padding:0; gap:0; }
+  .cal-timeline #calendar-range { display:none; }
+  .cal-timeline .cal-day-summary {
+    display:flex; justify-content:space-between; flex-wrap:wrap; gap:var(--space-sm);
+    padding-top:var(--space-md); margin-top:var(--space-lg); border-top:1px solid var(--quiet-line);
+    color:var(--text-muted); font-size:.8125rem;
+  }
+  body.cal-timeline #cal-composer { border:0; margin:0; padding:0; min-width:0; box-shadow:none; background:transparent; }
+  .cal-timeline #calendar-add-event {
+    width:auto; border:0; box-shadow:none; background:transparent; color:var(--primary);
+    min-height:var(--touch-target); padding-inline:var(--space-sm);
+  }
+  .cal-timeline #calendar-add-event:hover { background:var(--surface-muted); }
+  .cal-timeline #calendar-open-todo { order:1; min-height:var(--touch-target); align-content:center; }
+  .cal-timeline #cal-composer .selected-day-head { align-items:center; }
+  .cal-timeline #calendar-alerts-btn { align-self:flex-start; }
+}
+
+/* One agenda for all item types. Task and reminder controls keep their handlers. */
+#cal-composer #task-list { gap:var(--space-md); margin-top:var(--space-md); }
+#cal-composer #task-list[hidden] { display:none; }
+#cal-composer #task-list > li {
+  --track-inset:100px; position:relative; display:flex; align-items:flex-start; min-width:0; gap:0;
+  padding:0 0 0 var(--track-inset); margin:0; min-height:76px;
+  border:0; border-radius:0; box-shadow:none; background:none; overflow:visible;
+}
+#cal-composer #task-list > li:not(:last-child)::before {
+  content:""; position:absolute; left:12px; top:34px; bottom:-14px; width:1px;
+  background:var(--quiet-line); border:0;
+}
+#task-list .cal-clock {
+  position:absolute; left:30px; top:14px; line-height:20px; font-size:.8rem;
+  font-variant-numeric:tabular-nums; color:var(--text-muted);
+}
+#task-list .cal-clock::before {
+  content:""; position:absolute; top:5px; left:-23px; width:10px; height:10px;
+  box-sizing:border-box; border:1px solid var(--text-muted); border-radius:50%;
+}
+#task-list .completed .cal-clock::before { border:0; background:var(--quiet-line); }
+#task-list :is(.calendar-task-open,.calendar-item-main) {
+  display:flex; flex-direction:column; align-items:flex-start; min-width:0; flex:1; align-self:stretch;
+  box-sizing:border-box; min-height:var(--touch-target); padding:10px 0 16px; gap:6px;
+  overflow-wrap:anywhere; border-bottom:1px solid var(--quiet-line);
+}
+#task-list .calendar-item-sub { display:block; margin:0; color:var(--text-muted); font-size:.8rem; line-height:1.6; }
+#task-list a.calendar-item-text { display:flex; align-items:center; min-height:var(--touch-target); color:var(--primary); }
+#cal-composer #task-list :is(.todo-delete,.calendar-item-delete,.todo-check-target) {
+  min-width:var(--touch-target); min-height:var(--touch-target); margin:0; flex-shrink:0;
+}
+#task-list .calendar-item-delete { border:0; background:transparent; color:var(--text-muted); border-radius:50%; cursor:pointer; }
+#task-list .calendar-item-delete:hover { color:var(--danger); background:var(--surface); }
+#task-list .todo-check-target { order:1; }
+#task-list .todo-delete { order:2; }
+#task-list [aria-current=time] .cal-clock { color:var(--primary); }
+#task-list [aria-current=time] .cal-clock::before { background:var(--primary); border:0; }
+#task-list .cal-live-label { color:var(--primary); font-size:.8125rem; font-weight:550; }
+#task-list [aria-current=time] :is(.calendar-task-open,.calendar-item-main) {
+  position:relative; isolation:isolate; overflow:hidden; padding:var(--space-md); background:color-mix(in srgb,var(--primary) 8%, transparent);
+  border:0; border-radius:var(--radius-sm);
+}
+#cal-composer #task-list [aria-current=time] :is(.calendar-item-text,.todo-label) {
+  color:var(--text); font:600 1.3rem/1.45 var(--hours-title, var(--font-editorial));
+}
+@media (max-width:819px) {
+  .cal-timeline #week-head .cal-week-day { height:72px; }
+  body.cal-timeline #cal-composer { padding-top:var(--space-md); border-top:1px solid var(--quiet-line); }
+  #cal-composer #task-list > li { --track-inset:36px; padding-top:24px; min-height:64px; }
+  #cal-composer #task-list > li:not(:last-child)::before { left:14px; top:38px; bottom:-8px; }
+  #task-list .cal-clock { left:36px; top:0; font-size:.75rem; }
+  #task-list .cal-clock::before { left:-27px; }
+  #task-list .todo-item .cal-clock::before { display:none; }
+  #task-list .todo-check-target { position:absolute; left:-8px; top:-10px; }
+  #task-list :is(.calendar-task-open,.calendar-item-main) { padding:4px 0; border:0; }
+  #task-list [aria-current=time] :is(.calendar-task-open,.calendar-item-main) { padding:var(--space-sm) var(--space-md); }
+}
+
+#task-list [aria-current=time] :is(.calendar-task-open,.calendar-item-main)::after {
+  content:""; position:absolute; inset:auto -7% -46px auto; width:min(84%,320px); height:120px;
+  z-index:-1; pointer-events:none; opacity:.09; transform:rotate(-8deg);
+  background:repeating-radial-gradient(ellipse at 65% 100%,transparent 0 8px,var(--hours-point, var(--primary)) 9px,transparent 10px 14px);
+  mask-image:linear-gradient(90deg,transparent,black 70%);
+}
+@media (prefers-reduced-motion:no-preference) and (prefers-reduced-transparency:no-preference) {
+  #task-list [aria-current=time] :is(.calendar-task-open,.calendar-item-main)::after {
+    animation:cal-ripple 11s ease-in-out infinite alternate;
+  }
+  @keyframes cal-ripple { to { transform:translate(-9%,8%) rotate(6deg); } }
+}
+@media (prefers-reduced-transparency:reduce) {
+  #task-list [aria-current=time] :is(.calendar-task-open,.calendar-item-main) { background:var(--surface-muted); }
+  #task-list [aria-current=time] :is(.calendar-task-open,.calendar-item-main)::after { display:none; }
+}
+@media (min-width:820px) and (max-width:1070px) {
+  #cal-composer #task-list > li { --track-inset:82px; }
+  #cal-composer #task-list .cal-clock { font-size:.75rem; }
+  .cal-timeline #cal-composer .selected-day-head { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:0; }
+  .cal-timeline #cal-composer #selected-day-title { font-size:1.1rem; }
+  .cal-timeline #calendar-open-todo { grid-column:1/-1; }
+}

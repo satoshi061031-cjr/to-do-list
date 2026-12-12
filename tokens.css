@@ -26,6 +26,20 @@
   --palette-accent-soft: #e7edf7;
   --palette-danger: #a64b45;
   --palette-success: #5a6b58;
+  --palette-hours-paper: #f9f8f4;
+  --palette-hours-ink: #172336;
+  --palette-hours-muted: #56657a;
+  --palette-hours-violet: #5a54a0;
+  --palette-hours-lilac: #b4a5e4;
+  --palette-hours-midnight: #080e19;
+  --palette-hours-twilight: #363047;
+  --palette-hours-dawn: #e3edf3;
+  --palette-hours-sunset: #f6e7d5;
+  --palette-dock-light: #f4f6f9;
+  --palette-dock-dark: #172336;
+  --palette-dock-active: #41536a;
+  --palette-dock-muted: #49586e;
+  --palette-dock-muted-dark: #becada;
   --radius-sm: 12px;
   --radius-md: 18px;
   --radius-lg: 28px;
@@ -165,19 +179,25 @@
 /* Navigation glass and the workspace window respond independently to system preferences. */
 body.has-mobile-dock {
   --dock-fill: var(--surface);
-  --dock-blur: blur(28px) saturate(1.15);
-  --dock-edge: color-mix(in srgb, var(--text) 14%, transparent);
-  --dock-tint: color-mix(in srgb, var(--text) 6%, transparent);
-  --dock-selection: color-mix(in srgb, var(--neutral) 56%, transparent);
-  --dock-muted: var(--text-muted);
+  --dock-blur: blur(27px) saturate(1.12);
+  --dock-edge: color-mix(in srgb, var(--text) 10%, transparent);
+  --dock-tint: transparent;
+  --dock-selection: color-mix(in srgb, var(--palette-panel) 92%, transparent);
+  --dock-muted: var(--palette-dock-muted);
+  --dock-shadow: inset 0 1px 0 color-mix(in srgb, var(--palette-panel) 86%, transparent), 0 5px 18px color-mix(in srgb, var(--text) 10%, transparent);
+  --dock-rim: inset 0 .5px .5px var(--palette-panel), 0 1px 5px color-mix(in srgb, var(--text) 5%, transparent);
 }
 :root[data-theme="dark"] body.has-mobile-dock {
-  --dock-muted: color-mix(in srgb, var(--text-muted) 70%, var(--text));
+  --dock-muted: var(--palette-dock-muted-dark);
+  --dock-selection: color-mix(in srgb, var(--palette-dock-active) 72%, transparent);
+  --dock-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 19%, transparent), 0 4px 17px color-mix(in srgb, var(--overlay-ink) 13%, transparent);
+  --dock-rim: inset 0 .6px 1px color-mix(in srgb, var(--text) 13%, transparent);
 }
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   body.has-mobile-dock {
-    --dock-fill: color-mix(in srgb, var(--surface) 72%, transparent);
+    --dock-fill: color-mix(in srgb, var(--palette-dock-light) 79%, transparent);
   }
+  :root[data-theme="dark"] body.has-mobile-dock { --dock-fill: color-mix(in srgb, var(--palette-dock-dark) 81%, transparent); }
   :root {
     --material-fill: color-mix(in srgb, var(--panel-surface) 72%, transparent);
     --material-control: color-mix(in srgb, var(--surface) 48%, transparent);
@@ -199,7 +219,7 @@ body.has-mobile-dock {
   body.has-bento-rail { --material-blur: blur(16px); }
 }
 @media (prefers-reduced-transparency: reduce) {
-  body.has-mobile-dock { --dock-fill: var(--surface); --dock-blur: none; }
+  body.has-mobile-dock, :root[data-theme="dark"] body.has-mobile-dock { --dock-fill: var(--surface); --dock-blur: none; --dock-selection: var(--surface-muted); }
   :root, :root[data-theme="dark"], body.has-bento-rail, body.has-mobile-dock,
   :root[data-theme="dark"] body.has-mobile-dock {
     --material-fill: var(--panel-surface);

@@ -87,6 +87,7 @@
   let plannerIdentity = plannerOwner();
   let identityGeneration = 0;
   let boardGeneration = 0;
+  let cancelCardDrag;
   let boardReadGeneration = 0;
   let listGeneration = 0;
   const teamRequests = new Set();
@@ -118,6 +119,7 @@
   }
 
   function invalidateTeamView(all = false) {
+    cancelCardDrag?.();
     boardGeneration++; boardReadGeneration++;
     if (all) { identityGeneration++; listGeneration++; }
     teamRequests.forEach(request => {
@@ -157,6 +159,10 @@
   const plannerModeBadgeEl = document.getElementById("planner-mode-badge");
   const plannerCrumbBoardEl = document.getElementById("planner-crumb-board");
   const plannerMetaLineEl = document.getElementById("planner-meta-line");
+  const progress = document.createElement('span');
+  progress.className = 'planner-progress';
+  progress.hidden = true;
+  document.querySelector('.planner-heading-row h1').after(progress);
   const plannerFilterBtn = document.getElementById("planner-filter-btn");
   const plannerShareBtn = document.getElementById("planner-share-btn");
   const plannerAddColumnBtn = document.getElementById("planner-add-column");
@@ -234,6 +240,7 @@
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "planner-status-chip" + (col.id === selectedColumnId ? " is-selected" : "");
+      btn.dataset.columnId = col.id;
       btn.setAttribute("aria-pressed", col.id === selectedColumnId ? "true" : "false");
       const label = document.createElement("span");
       label.className = "planner-status-chip-label";
@@ -1254,6 +1261,157 @@
     }, true));
   }
 
+  // Only the personal board persists ordering. Shared boards keep the order
+  // supplied by the server and use the existing column/completion patch.
+  function placeCard(entry, columnId, beforeId) {
+    if (!isTeamMode() && beforeId !== undefined) {
+      const from = plannerEntries.indexOf(entry);
+      if (from < 0) return;
+      const others = plannerEntries.filter(item => item !== entry);
+      const to = beforeId === null ? others.findLastIndex(item => item.columnId === columnId) + 1
+        : others.findIndex(item => item.id === beforeId && item.columnId === columnId);
+      if (to < 0) return;
+      plannerEntries.splice(from, 1);
+      plannerEntries.splice(to, 0, entry);
+      if (columnId === entry.columnId) {
+        savePlannerState();
+        renderPlanner();
+        return;
+      }
+    }
+    movePlannerEntry(entry.id, columnId);
+  }
+
+  function beginCardDrag(start, card, entry, context) {
+    if (cancelCardDrag || !start.isPrimary || start.button !== 0 || !card.classList.contains('is-collapsed') ||
+        (start.pointerType !== 'mouse' && !start.target.closest('.planner-card-grip')) ||
+        !currentTeamContext(context) || !card.isConnected) return;
+    const id = start.pointerId, origin = card.parentElement, next = card.nextElementSibling;
+    const bounds = card.getBoundingClientRect();
+    const listeners = new AbortController();
+    const options = { capture: true, signal: listeners.signal };
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    const itemOrder = isTeamMode() ? new Map(plannerEntries.map((item, i) => [item.id, i])) : null;
+    const valid = () => currentTeamContext(context) && card.isConnected && plannerEntries.includes(entry) &&
+      document.documentElement.dataset.workspaceLocked !== 'true' && document.documentElement.dataset.workspaceReady !== 'false';
+    let paper, target, frame;
+    let x = start.clientX, y = start.clientY, lastX = x, tilt = 0;
+    cancelCardDrag = () => finish(false);
+    window.addEventListener('pointermove', move, options);
+    window.addEventListener('pointerup', event => {
+      if (event.pointerId !== id) return;
+      if (paper && valid()) { x = event.clientX; y = event.clientY; position(); }
+      finish(Boolean(target));
+    }, options);
+    window.addEventListener('pointercancel', event => { if (event.pointerId === id) finish(false); }, options);
+    plannerBoardEl.addEventListener('lostpointercapture', event => {
+      if (event.pointerId === id && event.target === plannerBoardEl) finish(false);
+    }, options);
+    window.addEventListener('keydown', event => {
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish(false); }
+    }, options);
+    for (const type of ['blur', 'pagehide', 'resize']) window.addEventListener(type, cancelCardDrag, { signal: listeners.signal });
+    document.addEventListener('visibilitychange', cancelCardDrag, options);
+
+    function move(event) {
+      if (event.pointerId !== id) return;
+      x = event.clientX; y = event.clientY;
+      if (paper || Math.hypot(x - start.clientX, y - start.clientY) < 6) return;
+      if (!valid()) { finish(false); return; }
+      // Capture on a stable ancestor. The actual card changes lanes and
+      // becomes an empty slot, while hidden editor fields stay out of the copy.
+      plannerBoardEl.setPointerCapture(id);
+      paper = document.createElement('div');
+      paper.className = 'planner-card is-collapsed planner-paper';
+      paper.inert = true;
+      paper.setAttribute('aria-hidden', 'true');
+      for (const node of card.querySelectorAll('.planner-card-grip, .planner-card-face, .planner-card-foot')) {
+        paper.appendChild(node.cloneNode(true));
+      }
+      paper.style.width = bounds.width + 'px';
+      paper.style.transformOrigin = (start.clientX - bounds.left) + 'px ' + (start.clientY - bounds.top) + 'px';
+      document.body.appendChild(paper);
+      card.classList.add('is-drag-slot');
+      plannerBoardEl.classList.add('is-dragging');
+      tick();
+    }
+    function slot(list, before) {
+      const old = card.parentElement;
+      if (list === old && (before === card || before === card.nextElementSibling)) return;
+      const motion = window.DailySpaceLayoutMotion;
+      const previous = motion?.capture(old), incoming = old !== list && motion?.capture(list);
+      list.insertBefore(card, before);
+      motion?.play(previous);
+      if (incoming) motion?.play(incoming);
+    }
+    function position() {
+      const lean = Math.max(-0.85, Math.min(0.85, (x - lastX) * 0.045 - 0.18));
+      tilt += (lean - tilt) * 0.21;
+      lastX = x;
+      paper.style.transform = 'translate3d(' + (bounds.left + x - start.clientX) + 'px,' +
+        (bounds.top + y - start.clientY) + 'px,0)' + (reduced.matches ? '' : ' rotate(' + tilt + 'deg) scale(1.007)');
+      const hit = document.elementFromPoint(x, y)?.closest('.planner-column, .planner-status-chip');
+      if (hit !== target) {
+        target?.classList.remove('is-drop-target');
+        target = hit;
+        target?.classList.add('is-drop-target');
+      }
+      const list = target?.querySelector('.planner-cards');
+      if (!list) return;
+      const rect = list.getBoundingClientRect();
+      if (list.scrollHeight > list.clientHeight) {
+        if (y > rect.bottom - 25) list.scrollTop += 6;
+        else if (y < rect.top + 25) list.scrollTop -= 6;
+      }
+      // Ignore animated transforms when finding the insertion point.
+      const before = [...list.children].find(node => {
+        if (!node.dataset.entryId || !node.offsetHeight) return false;
+        if (isTeamMode()) return itemOrder.get(node.dataset.entryId) >= itemOrder.get(entry.id);
+        return y < rect.top - list.scrollTop + node.offsetTop + node.offsetHeight / 2;
+      });
+      slot(list, before || null);
+    }
+    function tick() {
+      if (!valid()) { finish(false); return; }
+      // The phone strip and wide team boards can both exceed the viewport.
+      const strip = isMobileSidebar() ? plannerStatusStripEl : plannerBoardScrollEl;
+      if (strip.scrollWidth > strip.clientWidth) {
+        const rect = strip.getBoundingClientRect();
+        if (y >= rect.top && y <= rect.bottom) {
+          if (x > rect.right - 24) strip.scrollLeft += 5;
+          else if (x < rect.left + 24) strip.scrollLeft -= 5;
+        }
+      }
+      position();
+      frame = requestAnimationFrame(tick);
+    }
+    function finish(commit) {
+      listeners.abort();
+      cancelCardDrag = null;
+      cancelAnimationFrame(frame);
+      if (!paper) return;
+      if (plannerBoardEl.hasPointerCapture(id)) plannerBoardEl.releasePointerCapture(id);
+      const last = paper.getBoundingClientRect();
+      paper.remove();
+      plannerBoardEl.classList.remove('is-dragging');
+      target?.classList.remove('is-drop-target');
+      card.classList.remove('is-drag-slot');
+      if (!valid()) return;
+      const changed = card.parentElement !== origin || card.nextElementSibling !== next;
+      if (!commit) slot(origin, next);
+      else if (changed || target.dataset.columnId !== entry.columnId) {
+        const before = changed && target.classList.contains('planner-column') ? card.nextElementSibling?.dataset.entryId || null : undefined;
+        placeCard(entry, target.dataset.columnId, before);
+      }
+      const landed = plannerBoardEl.querySelector('[data-entry-id="' + CSS.escape(entry.id) + '"]');
+      if (landed && !reduced.matches && landed.getClientRects().length) {
+        const end = landed.getBoundingClientRect();
+        landed.animate([{ transform: 'translate(' + (last.left - end.left) + 'px,' + (last.top - end.top) + 'px)' },
+          { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.24,.68,.24,1)' });
+      }
+    }
+  }
+
   function buildPlannerCardEl(entry) {
     const context = { ...teamContext(), selection: boardGeneration };
     const expanded = entryIsExpanded(entry);
@@ -1266,6 +1424,7 @@
     card.dataset.entryId = entry.id;
     card.dataset.motionKey = entry.id;
     guardPlannerNode(card, context);
+    card.addEventListener('pointerdown', event => beginCardDrag(event, card, entry, context));
     card.addEventListener("click", (ev) => {
       if (!card.classList.contains('is-collapsed')) return;
       if (ev.target.closest("a, button, input, textarea, select, label")) return;
@@ -1341,6 +1500,17 @@
       preview.textContent = notePreview;
       face.appendChild(preview);
     }
+    const date = document.createElement('time');
+    date.className = 'planner-card-date';
+    function updateDate() {
+      const value = new Date(entry.dueDate + 'T12:00:00');
+      date.hidden = !Number.isFinite(value.getTime());
+      if (date.hidden) return;
+      date.dateTime = entry.dueDate;
+      date.textContent = value.toLocaleDateString(uiLocale(), { month: 'short', day: 'numeric' });
+    }
+    updateDate();
+    face.appendChild(date);
 
     const foot = document.createElement("div");
     foot.className = "planner-card-foot";
@@ -1452,6 +1622,7 @@
       due.value = entry.dueDate || "";
       due.addEventListener("change", () => {
         patchPlannerEntry(entry.id, { dueDate: due.value || null });
+        updateDate();
       });
       dueRow.appendChild(due);
       if (entry.dueDate) {
@@ -1471,8 +1642,29 @@
       drawer.appendChild(drawerInner);
     }
 
+    const grip = document.createElement('button');
+    grip.type = 'button';
+    grip.className = 'planner-card-grip';
+    grip.title = t('Drag to move, or choose a column', '拖动卡片，或点击选择分栏');
+    grip.setAttribute('aria-label', t('Move card', '移动卡片'));
+    grip.addEventListener('click', () => {
+      setExpanded(true);
+      drawer.querySelector('.planner-card-move')?.focus();
+    });
+    if (!isTeamMode()) {
+      grip.setAttribute('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown');
+      grip.addEventListener('keydown', event => {
+        if (!event.altKey || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+        event.preventDefault();
+        const items = plannerEntries.filter(item => item.columnId === entry.columnId && entryMatchesSearch(item));
+        const i = items.indexOf(entry), down = event.key === 'ArrowDown';
+        if (!items[i + (down ? 1 : -1)]) return;
+        placeCard(entry, entry.columnId, items[down ? i + 2 : i - 1]?.id || null);
+        plannerBoardEl.querySelector('[data-entry-id="' + CSS.escape(entry.id) + '"] .planner-card-grip')?.focus();
+      });
+    }
     if (expanded) populateDrawer();
-    card.append(face, foot, top, drawer);
+    card.append(grip, face, foot, top, drawer);
     function setExpanded(next) {
       if (!card.isConnected || !currentTeamContext(context)) return;
       const layout = window.DailySpaceLayoutMotion;
@@ -1732,7 +1924,10 @@
     titleInp.setAttribute("aria-label", "Column title");
     titleInp.maxLength = 80;
 
-    head.append(status, emojiInp, titleInp);
+    const count = document.createElement('span');
+    count.className = 'planner-column-count';
+    count.textContent = String(plannerEntries.filter(item => item.columnId === col.id && entryMatchesSearch(item)).length);
+    head.append(status, emojiInp, titleInp, count);
 
     const cardsWrap = document.createElement("div");
     cardsWrap.className = "planner-cards";
@@ -1745,7 +1940,8 @@
     const addEntryBtn = document.createElement("button");
     addEntryBtn.type = "button";
     addEntryBtn.className = "planner-add-card";
-    addEntryBtn.textContent = "+ Add card";
+    addEntryBtn.textContent = t("+ Add card", "+ 添加卡片");
+    addEntryBtn.setAttribute('aria-label', t('Add card', '添加卡片'));
     addEntryBtn.addEventListener("click", () => addPlannerEntry(col.id));
 
     colEl.append(head, addEntryBtn, cardsWrap);
@@ -1839,6 +2035,7 @@
   }
 
   function renderPlanner() {
+    cancelCardDrag?.();
     renderModeControls();
     window.DailySpaceLayoutMotion?.cancel(plannerBoardEl);
     const boardName = (() => {
@@ -1865,6 +2062,9 @@
     const monthLine = now.toLocaleDateString(uiLocale(), { month: "long", year: "numeric" });
     const total = plannerEntries.length;
     const done = plannerEntries.filter((e) => e.completed).length;
+    progress.hidden = !total || (teamRequested() && !isTeamMode());
+    progress.textContent = progress.hidden ? '' : t(done + ' / ' + total + ' done', '已完成 ' + done + ' / ' + total);
+    progress.style.setProperty('--completed', (total ? done / total * 100 : 0) + '%');
     if (plannerMetaLineEl) {
       if (plannerColumns.length === 0) {
         plannerMetaLineEl.textContent = isTeamMode()

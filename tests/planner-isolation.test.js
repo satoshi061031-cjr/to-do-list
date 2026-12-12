@@ -47,7 +47,7 @@ test("team Planner isolates board requests and private account views", { timeout
     const clouds = new Map(); const requests = []; const held = [];
     const json = (route, body, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
     const board = (id, owner = user?.label || "Signed out") => ({ id, name: id === "a" ? "Alpha" : "Beta", workspaceId: "w",
-      columns: [{ id: `col-${id}`, title: "Planned", status: "planned" }],
+      columns: [{ id: `col-${id}`, title: "Planned", status: "planned" }, { id: `done-${id}`, title: "Done", status: "done" }],
       tasks: [{ id: `secret-${id}`, columnId: `col-${id}`, title: `${owner} private ${id}`, note: "", completed: false }] });
     await page.route("**/api/**", async route => {
       const url = new URL(route.request().url()), method = route.request().method();
@@ -122,15 +122,34 @@ test("team Planner isolates board requests and private account views", { timeout
     assert.equal(f.requests.filter(item=>item.startsWith('PATCH /api/tasks/')).length,before);
   });
 
+  await t.test('a shared card drag submits only the existing column and completion fields', async () => {
+    const f = await fixture(); await f.select('Alpha'); await f.private('a');
+    const page = f.page;
+    const done = page.locator('.planner-column[data-column-id=done-a]');
+    const changed = page.waitForRequest(request => request.method() === 'PATCH' && request.url().endsWith('/api/tasks/secret-a'));
+    await page.locator('[data-entry-id=secret-a] .planner-card-face').dragTo(done);
+    assert.deepEqual((await changed).postDataJSON(), { columnId: 'done-a', completed: true });
+    assert.equal(await done.locator('[data-entry-id=secret-a].is-done').count(), 1);
+    assert.ok(!await page.evaluate(() => localStorage.getItem('planner-app-v1').includes('secret-a')));
+    assert.deepEqual(f.errors, []);
+  });
+
   await t.test("sign-out clears private cards immediately and never requests the previous board again", async () => {
     const f=await fixture(); await f.select("Alpha"); await f.private("a");
     const before=f.requests.filter(item=>item==='GET /api/boards/a').length;
+    await f.page.locator('[data-entry-id=secret-a] .planner-card-grip').hover();
+    await f.page.mouse.down();
+    const target = await f.page.locator('.planner-column[data-column-id=done-a]').boundingBox();
+    await f.page.mouse.move(target.x + 90, target.y + 60, { steps: 5 });
+    await f.page.locator('.planner-paper').waitFor();
     f.setUser(null);
     const cleared=await f.page.evaluate(()=>{
       localStorage.removeItem('daily-space-auth-v1');window.dispatchEvent(new CustomEvent('daily-space-auth-updated'));
       return !document.querySelector('[data-entry-id="secret-a"]');
     });
-    assert.equal(cleared,true); await f.flush();
+    assert.equal(cleared,true); await f.page.mouse.up(); await f.flush();
+    assert.equal(await f.page.locator('.planner-paper, .is-drag-slot').count(), 0);
+    assert.ok(!f.requests.includes('PATCH /api/tasks/secret-a'));
     assert.equal(f.requests.filter(item=>item==='GET /api/boards/a').length,before);
     assert.equal(await f.page.locator('[data-entry-id="secret-a"]').count(),0);
     assert.deepEqual(f.errors,[]);

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dayfly-v361-outline-ghost';
+const CACHE_NAME = 'dayfly-v362-quiet-hours';
 const SCOPE_PATH = new URL(self.registration.scope).pathname.replace(/\/$/, '');
 const withScope = (path) => `${SCOPE_PATH}${path}`;
 const urlsToCache = [
@@ -31,6 +31,8 @@ const urlsToCache = [
   '/todo-mobile.css',
   '/m-dock.css',
   '/quiet-editorial.css',
+  '/quiet-hours.css',
+  '/quiet-hours.js',
   '/planner.css',
   '/calendar.css',
   '/tally.css',

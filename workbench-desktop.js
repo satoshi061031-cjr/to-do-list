@@ -12,7 +12,19 @@
     const node = (tag, cls = '', text = '') => { const el = document.createElement(tag); el.className = cls; el.textContent = text; return el; };
     const root = node('section', 'workbench-desktop-overview'); root.hidden = true; root.dataset.i18nIgnore = '';
     const grid = node('div', 'workbench-overview-grid'); root.append(grid);
-    shell.querySelector('.workbench-sections').before(root);
+    const sections = shell.querySelector('.workbench-sections');
+    const columns = node('div', 'hours-columns');
+    sections.before(columns);
+    columns.append(root, sections);
+    const ask = node('button', 'hours-ask');
+    ask.type = 'button';
+    ask.innerHTML = (window.DayflyGhost?.outline || '') + '<span></span>';
+    ask.addEventListener('click', () => {
+      if (!Preferences.ready() || owner() !== renderOwner) return;
+      const draft = document.querySelector('.todo-agent-input')?.value;
+      window.DailySpaceAgentUi?.focusComposer(draft ? '' : t('Plan my day', '安排今天'));
+    });
+    root.append(ask);
     const taskCard = node('section', 'overview-task-card');
     const taskTitle = node('h2'), taskCount = node('strong', 'overview-task-count'), taskCaption = node('span', 'overview-task-caption');
     const taskMeta = node('div', 'overview-task-meta');
@@ -46,6 +58,26 @@
       try { return core.normalize(JSON.parse(localStorage.getItem(core.KEY))); }
       catch (_) { return core.normalize(null); }
     }
+    const hours = window.DayflyQuietHours.attach(columns, () => renderAgenda(hours.time()));
+    function renderAgenda(hm, stats, tasks) {
+      if (root.hidden || !Preferences.ready() || renderOwner !== window.DailySpaceView.owner()) return;
+      const { item, active } = window.DayflyQuietHours.upcoming(hm, stats, tasks);
+      const label = active ? t('In progress','正在进行') : t('Next today','接下来');
+      agendaTitle.textContent = label;
+      agendaTime.hidden = !item;
+      agendaTime.textContent = item ? item.time + (item.end ? ' – ' + item.end : '') : '';
+      if (item) agendaTime.dateTime = (stats || window.DailySpaceLoop.getTodayStats()).today + 'T' + item.time;
+      else agendaTime.removeAttribute('datetime');
+      agendaLink.textContent = item?.text || t('Open calendar','打开日历');
+      agendaLink.href = item?.href || 'calendar.html';
+      agendaCard.classList.toggle('is-clear', !item);
+      agendaNote.hidden = Boolean(item);
+      if (!item) {
+        agendaCard.insertBefore(agendaNote, agendaLink);
+        agendaNote.textContent = t('Nothing else scheduled today','今天没有其他安排了');
+        agendaNote.prepend(calendarIcon);
+      }
+    }
     function render() {
       root.hidden = !media.matches || !Preferences.ready();
       if (root.hidden) { focusId = null; renderOwner = ''; focusTitle.textContent = ''; spendAmount.textContent = ''; monthStatus.textContent = ''; noteLink.textContent = ''; budgetProgress.value = 0; quickLinks.replaceChildren(); linksSignature = ''; return; }
@@ -64,19 +96,9 @@
       [stats.dueTodayDone,stats.dueTodayTotal,stats.overdueOpen].forEach((value,index) => { metrics[index].value.textContent = String(value); metrics[index].label.textContent = labels[index]; });
       const percentage = stats.dueTodayTotal ? Math.round(stats.dueTodayDone / stats.dueTodayTotal * 100) : 0;
       fill.style.width = `${percentage}%`; progress.setAttribute('aria-valuenow',String(percentage)); progress.setAttribute('aria-label',t('Today’s task progress','今日任务进度')); progress.setAttribute('aria-valuetext',`${stats.dueTodayDone} / ${stats.dueTodayTotal}`);
-      const now = new Date(), hm = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
-      const appointments = stats.remindersToday.filter(item => item.startTime && !tasks.some(task => task.sourceReminderId === item.id && task.completed)).map(item => ({text:item.text,time:item.startTime,end:item.endTime,href:`calendar.html?focus=reminder&id=${encodeURIComponent(item.id)}`}));
-      tasks.filter(task => !task.completed && !task.sourceReminderId && (task.plannedDate || task.dueDate) === stats.today && (task.plannedDate ? task.plannedTime : task.dueTime)).forEach(task => appointments.push({text:task.text,time:task.plannedDate ? task.plannedTime : task.dueTime,href:`todo.html?focus=todo&id=${encodeURIComponent(task.id)}`}));
-      const next = appointments.filter(item => (item.end || item.time) >= hm).sort((a,b) => a.time.localeCompare(b.time))[0];
-      agendaTitle.textContent = t('Next today','接下来的安排'); agendaTime.hidden = !next;
-      agendaTime.textContent = next?.time || ''; if (next) agendaTime.dateTime = `${stats.today}T${next.time}`;
-      agendaLink.textContent = next?.text || t('Open calendar','打开日历'); agendaLink.href = next?.href || 'calendar.html';
-      agendaCard.classList.toggle('is-clear', !next);
-      // With nothing left, say so before offering the calendar link.
-      agendaNote.hidden = Boolean(next);
-      if (!next) agendaCard.insertBefore(agendaNote, agendaLink); else agendaCard.append(agendaNote);
-      agendaNote.textContent = next ? new Date().toLocaleDateString(window.DailySpaceI18n?.localeTag() || 'en-US',{weekday:'long',month:'short',day:'numeric'}) : t('Nothing else scheduled today','今天没有其他安排了');
-      if (!next) agendaNote.prepend(calendarIcon);
+      const now = new Date();
+      ask.querySelector('span').textContent = t('Plan today with dayfly', '让助手安排今天');
+      renderAgenda(hours.refresh(), stats, tasks);
       const priority = {high:0,normal:1,low:2};
       const activeId = readOverviewStore(window.DailySpaceFocusCore).active?.taskId;
       const candidate = tasks.find(task => task.id === activeId) || tasks.filter(task => !task.completed && !task.inbox && (task.todayPinDate === stats.today || task.plannedDate === stats.today || !task.dueDate || task.dueDate <= stats.today)).sort((a,b) =>
@@ -91,7 +113,7 @@
       focusOpen.textContent = candidate ? t('Open task','打开任务') : t('New task','新建任务');
       const state = window.DailySpaceTallyCore.readState();
       const amount = state.records.filter(record => record.date === stats.today && record.scope !== 'shared').reduce((sum,record) => sum + window.DailySpaceTallyCore.baseAmount(record),0);
-      spendLabel.textContent = t('Today’s spending','今日支出'); spendAmount.textContent = window.DailySpaceTallyCore.formatAmount(state,amount,state.baseCurrency);
+      spendLabel.textContent = t('Today’s spending','今日支出'); window.DayflyQuietHours.amount(spendAmount, window.DailySpaceTallyCore.formatAmount(state,amount,state.baseCurrency));
       const tally = window.DailySpaceTallyCore;
       const total = tally.monthSpending(tally.personalRecords(state.records), now.getFullYear(), now.getMonth()+1).total;
       const budget = state.budgetConfigured ? state.budget : 0;

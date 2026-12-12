@@ -29,6 +29,8 @@ module.exports = [
   "todo-mobile.css",
   "m-dock.css",
   "quiet-editorial.css",
+  "quiet-hours.css",
+  "quiet-hours.js",
   "planner.css",
   "calendar.css",
   "tally.css",

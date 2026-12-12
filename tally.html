@@ -48,6 +48,7 @@
     <link rel="stylesheet" href="interaction-surfaces.css" />
     <link rel="stylesheet" href="interaction-feedback.css" />
     <link rel="stylesheet" href="quiet-editorial.css" />
+    <link rel="stylesheet" href="quiet-hours.css" />
   </head>
   <body class="tally-page">
     <script>/* Apply the page-shell classes bento-rail.js will add, before first paint, so nothing jumps. */(function(b){b.classList.add("has-bento-rail");b.classList.toggle("has-mobile-dock",b.classList.contains("todo-mobile")||matchMedia("(max-width: 819px)").matches)})(document.body)</script>
@@ -160,10 +161,22 @@
           <button type="button" class="btn" id="tally-merge-open" hidden>Review and merge expenses</button>
           <p id="tally-merge-result" role="status" hidden></p>
           <div class="ledger-layout">
-          <section class="tally-today-strip" id="tally-today-strip" aria-label="Spent today">
-            <p class="tally-overview-label">Spent today</p>
+          <section class="tally-today-strip" id="tally-today-strip" aria-labelledby="tally-day-label" data-i18n-ignore>
+            <div class="tally-chart-head">
+              <p class="tally-overview-label" id="tally-day-label"></p>
+              <span id="tally-chart-hint"></span>
+              <button id="tally-show-all" type="button" hidden></button>
+            </div>
             <strong class="tally-today-total" id="tally-today-total">¥0.00</strong>
-            <p id="editorial-ledger-caption" hidden data-i18n-ignore></p>
+            <div id="tally-daily-chart" role="slider" aria-valuemin="1" aria-controls="tally-record-list" tabindex="0">
+              <div id="tally-daily-bars" aria-hidden="true"></div>
+              <div id="tally-daily-axis" aria-hidden="true"></div>
+            </div>
+            <div class="tally-chart-summary">
+              <div><span id="tally-chart-month"></span><strong id="tally-chart-total"></strong></div>
+              <div id="tally-chart-budget" hidden><span></span><strong></strong></div>
+              <progress id="tally-chart-progress" max="100" hidden></progress>
+            </div>
           </section>
           <div class="ledger-flow">
           <section class="tally-transactions" aria-label="Expense records">

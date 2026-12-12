@@ -350,3 +350,94 @@ test('receipt scanning fills the expense form for signed-in people and never sav
     assert.deepEqual(errors, []);
   });
 });
+
+test('Quiet Hours previews converted spending without writing a filter into calendar or ledger state', async t => {
+  const base = await startServer(t), browser = await launch(t);
+  const { page, errors } = await guestPage(browser, t, { viewport: { width: 1440, height: 900 } }, {
+    baseCurrency: 'CNY', records: [
+      { id: 'foreign', date: '2024-02-01', amount: 9, currency: 'USD', fxRate: 7, tripId: 'a' },
+      { id: 'otherTrip', date: '2024-02-01', amount: 41, currency: 'CNY', tripId: 'b' },
+      { id: 'last', date: '2024-02-29', amount: 8, currency: 'CNY', tripId: 'a' },
+      { id: 'shared', date: '2024-02-01', amount: 3, currency: 'CNY', tripId: 'a', scope: 'shared' }
+    ]
+  });
+  await page.addInitScript(() => sessionStorage.setItem('daily-space-view:guest:tally', JSON.stringify({ year: 2024, month: 2, day: '2024-02-27' })));
+  await page.goto(base + '/tally.html?tripFilter=a');
+  const chart = page.locator('#tally-daily-chart'), total = page.locator('#tally-today-total');
+  const rows = page.locator('.tally-record'), clear = page.locator('#tally-show-all');
+  const before = await stored(page);
+  assert.equal(await chart.getAttribute('aria-valuemax'), '29');
+  assert.equal(await page.locator('#tally-chart-total').textContent(), 'CN¥71.00');
+  const box = await chart.boundingBox();
+  await page.mouse.move(box.x + 6, box.y + 24);
+  assert.equal(await total.textContent(), 'CN¥63.00');
+  assert.equal(await rows.count(), 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 3, box.y + 24, { steps: 8 });
+  await page.mouse.up();
+  assert.equal(await rows.getAttribute('data-record-id'), 'last');
+  await chart.press('Home');
+  await chart.press('Enter');
+  assert.equal(await rows.getAttribute('data-record-id'), 'foreign');
+  await chart.press('ArrowRight');
+  await chart.press('Space');
+  assert.equal(await rows.count(), 0);
+  assert.match(await page.locator('#tally-empty').textContent(), /on this day/);
+  await chart.press('Escape');
+  assert.equal(await rows.count(), 2);
+  assert.equal(await clear.isVisible(), false);
+  assert.deepEqual(await stored(page), before);
+  await chart.press('Home');
+  await chart.press('Enter');
+  await page.locator('[data-tally-layout="month"]').click();
+  assert.equal(await chart.isVisible(), false);
+  assert.equal(await page.locator('[data-tally-day="2024-02-27"]').getAttribute('aria-pressed'), 'true');
+  await page.locator('[data-tally-layout="list"]').click();
+  assert.equal(await rows.count(), 2);
+  await chart.press('Home');
+  await chart.press('Enter');
+  await page.locator('[data-tally-view="shared"]').click();
+  assert.equal(await clear.isVisible(), false);
+  assert.equal(await page.locator('#tally-chart-total').textContent(), 'CN¥3.00');
+  await chart.press('Home');
+  await chart.press('Enter');
+  await page.locator('#tally-next').click();
+  assert.equal(await clear.isVisible(), false);
+  assert.equal(await chart.getAttribute('aria-valuemax'), '31');
+  assert.deepEqual(errors, []);
+});
+
+test('Quiet Hours chart owns the horizontal gesture on phones and clears the active day at account change', async t => {
+  const base = await startServer(t), browser = await launch(t);
+  const { page, errors } = await guestPage(browser, t, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+  await page.goto(base + '/tally.html');
+  const chart = page.locator('#tally-daily-chart'), clear = page.locator('#tally-show-all');
+  assert.equal(await chart.evaluate(el => el.getAnimations({ subtree: true }).length), 0);
+  const box = await chart.boundingBox(), session = await page.context().newCDPSession(page);
+  const touch = (type, x) => session.send('Input.dispatchTouchEvent', { type, touchPoints: x ? [{ x, y: box.y + 32 }] : [] });
+  await touch('touchStart', box.x + 255);
+  await touch('touchMove', box.x + 125);
+  await touch('touchMove', box.x + 5);
+  await touch('touchEnd');
+  await clear.waitFor();
+  assert.equal(await chart.getAttribute('aria-valuenow'), '1');
+  assert.equal(await page.locator('#tally-today-total').textContent(), 'CN¥' + THIS_MONTH_TOTAL.toFixed(2));
+  assert.match(page.url(), /tally\.html$/);
+  await page.locator('#tally-add-open').tap();
+  assert.equal(await page.locator('#tally-date').inputValue(), day(0, 1));
+  await page.locator('#tally-add-close').tap();
+  await page.locator('#tally-add-sheet').waitFor({ state: 'hidden' });
+  await clear.tap();
+  assert.equal(await clear.isVisible(), false);
+  await chart.press('Home');
+  await chart.press('Enter');
+  await page.evaluate(() => {
+    localStorage.setItem('daily-space-auth-v1', JSON.stringify({ email: 'next@example.com', provider: 'Google', label: 'Next' }));
+    localStorage.setItem('tally-book-v1', JSON.stringify({ baseCurrency: 'CNY', records: [] }));
+    window.dispatchEvent(new CustomEvent('daily-space-auth-updated'));
+  });
+  assert.equal(await clear.isVisible(), false);
+  assert.equal(await page.locator('#tally-chart-total').textContent(), 'CN¥0.00');
+  assert.equal(await page.locator('#tally-today-total').textContent(), 'CN¥0.00');
+  assert.deepEqual(errors, []);
+});

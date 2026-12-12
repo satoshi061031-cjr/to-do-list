@@ -49,6 +49,7 @@
     <link rel="stylesheet" href="interaction-surfaces.css" />
     <link rel="stylesheet" href="interaction-feedback.css" />
     <link rel="stylesheet" href="quiet-editorial.css" />
+    <link rel="stylesheet" href="quiet-hours.css" />
   </head>
   <body class="calendar-page calendar-week-workspace">
     <script>/* Apply the page-shell classes bento-rail.js will add, before first paint, so nothing jumps. */(function(b){b.classList.add("has-bento-rail");b.classList.toggle("has-mobile-dock",b.classList.contains("todo-mobile")||matchMedia("(max-width: 819px)").matches)})(document.body)</script>
@@ -97,6 +98,7 @@
                   <button type="button" data-calendar-view="schedule" aria-pressed="true">Schedule</button>
                   <button type="button" data-calendar-view="review" aria-pressed="false">Review</button>
                 </div>
+                <button type="button" class="cal-view-btn" id="calendar-grid-toggle" aria-controls="week-grid" data-i18n-ignore></button>
                   <div class="cal-range" role="group" aria-label="Week range">
                     <button type="button" class="cal-range-nav" id="calendar-prev" aria-label="Previous week">‹</button>
                     <button type="button" class="cal-range-pill" id="calendar-range" aria-live="polite">
@@ -137,7 +139,15 @@
             <section id="calendar-review" data-i18n-ignore aria-label="Weekly review" hidden></section>
             <p id="review-status" role="status" hidden></p>
             <div class="cal-week" id="week-grid">
+              <div class="cal-month-row" data-i18n-ignore>
+                <strong id="cal-month-number"></strong>
+                <span id="cal-month-year"></span>
+              </div>
               <div class="cal-week-head" id="week-head"></div>
+              <div class="cal-day-summary" data-i18n-ignore>
+                <span id="cal-day-count"></span>
+                <span id="cal-day-completed"></span>
+              </div>
               <div class="cal-week-allday" id="week-allday"></div>
               <div class="cal-week-body">
                 <div class="cal-hours" id="week-hours" aria-hidden="true"></div>
@@ -153,6 +163,11 @@
                   <p class="selected-day-meta" id="selected-day-meta"></p>
                 </div>
                 <a class="calendar-todo-link" id="calendar-open-todo" href="todo.html#today" hidden>Open in Todo</a>
+              </div>
+
+              <div id="reminder-list">
+                <ul class="todo-list" id="task-list" aria-labelledby="selected-day-title"></ul>
+                <p class="calendar-empty" id="task-empty" hidden></p>
               </div>
 
               <div class="cal-day-block">
@@ -172,8 +187,6 @@
                     <button type="submit" class="btn btn-primary day-task-submit">Add</button>
                   </div>
                 </form>
-                <ul class="todo-list" id="task-list" aria-live="polite"></ul>
-                <p class="calendar-empty" id="task-empty" hidden></p>
               </div>
 
               <div class="cal-day-block">
@@ -209,8 +222,6 @@
                   </div>
                 </form>
                 <button type="button" class="btn calendar-alerts-btn" id="calendar-alerts-btn">Enable reminder alerts</button>
-                <ul class="calendar-item-list" id="reminder-list" hidden></ul>
-                <p class="calendar-empty" id="reminder-empty" hidden></p>
               </div>
             </div>
           </section>

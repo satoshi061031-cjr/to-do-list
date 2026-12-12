@@ -1317,3 +1317,86 @@ body.tally-page :is(.tally-period-switcher .tally-period-btn, .tally-view-switch
   background: var(--panel-fill);
   color: var(--primary);
 }
+
+/* Quiet Hours. One focusable, continuous axis for the active ledger's month. */
+body.tally-page.has-mobile-dock .tally-topbar:not(:has(*)) {display:none}
+body.tally-page.has-mobile-dock .tally-intro {margin-bottom:var(--space-sm)}
+body.tally-page.has-mobile-dock .ledger-flow .tally-transactions {margin-top:var(--space-md)}
+body.tally-page:not(.has-mobile-dock) #tally-list-total {display:none}
+body.tally-page:not(.has-mobile-dock) #tally-page-meta {display:none}
+body.tally-page:not(.has-mobile-dock) .tally-topbar {padding-bottom:var(--space-sm);border-bottom:1px solid var(--quiet-line)}
+body.tally-page:not(.has-mobile-dock) :is(.tally-period-switcher,#tally-view-switch,#tally-layout-switch),
+body.tally-page:not(.has-mobile-dock) :is(.tally-period-switcher,#tally-view-switch,#tally-layout-switch) button {background:none;border:0;box-shadow:none;padding-block:0}
+body.tally-page:not(.has-mobile-dock) :is(#tally-view-switch,#tally-layout-switch) [aria-pressed=true] {color:var(--text);text-decoration:underline;text-underline-offset:.5em;text-decoration-color:var(--hours-point,var(--primary))}
+body.tally-page:not(.has-mobile-dock) #tally-today {color:var(--text)}
+body.tally-page:not(.has-mobile-dock) #tally-add-open.is-inline:not(:hover) {background:transparent;color:var(--primary);box-shadow:none}
+body.tally-page .ledger-layout > #tally-today-strip:not([hidden]) {
+  display:grid; gap:var(--space-xs); min-width:0; margin:0; padding:0;
+  grid-template-columns:minmax(0,1fr); font-variant-numeric:tabular-nums;
+  --chart-accent:var(--hours-point,var(--primary));
+  --chart-line:color-mix(in srgb,var(--text-muted) 24%,transparent);
+}
+.tally-chart-head {display:flex;justify-content:space-between;align-items:center;gap:var(--space-sm);min-height:var(--touch-target)}
+#tally-chart-hint {font-size:var(--type-meta-size);color:var(--text-muted);text-align:end}
+#tally-chart-hint:has(+ #tally-show-all:not([hidden])) {display:none}
+#tally-day-label {font:var(--type-meta-weight) var(--type-meta-size)/var(--type-meta-lh) var(--font-ui);letter-spacing:normal;text-transform:none}
+#tally-show-all {min-height:var(--touch-target);min-width:var(--touch-target);padding:0;background:none;border:0;font:inherit;font-size:var(--type-meta-size);color:var(--primary);cursor:pointer}
+body.tally-page #tally-today-strip #tally-today-total {
+  --amount-size:clamp(3.5rem,18vw,4.625rem);
+  font:300 var(--amount-size)/1.04 var(--hours-serif,var(--font-editorial)); font-variant-numeric:lining-nums tabular-nums;
+  letter-spacing:-.035em; margin:0 0 var(--space-md); min-height:calc(var(--amount-size) * 1.04);
+  overflow-wrap:anywhere;
+}
+body.tally-page #tally-today-strip #tally-today-total.is-wide {font-size:calc(var(--amount-size) * .68)}
+#tally-today-total .tally-chart-currency {font:400 .36em/1 var(--font-ui);color:var(--text-muted);letter-spacing:0;margin-inline-end:.22em}
+#tally-today-total .editorial-fraction {font-size:.52em;color:var(--text-muted)}
+#tally-daily-chart {cursor:crosshair;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+#tally-daily-chart:focus-visible,#tally-show-all:focus-visible {outline:2px solid var(--primary);outline-offset:var(--space-xs)}
+#tally-daily-bars {height:clamp(82px,9vw,140px);display:flex;border-bottom:1px solid var(--chart-line)}
+#tally-daily-bars span {flex:1;display:flex;justify-content:center;align-items:end;position:relative}
+#tally-daily-bars span::before {content:'';width:1px;position:absolute;inset-block:0;background:var(--chart-line)}
+#tally-daily-bars i {width:2px;height:max(3px,var(--rise));background:color-mix(in srgb,var(--text) 64%,transparent);position:relative;transform-origin:center bottom}
+#tally-daily-bars .is-future::before {background:repeating-linear-gradient(var(--chart-line) 0 1px,transparent 1px 5px)}
+#tally-daily-bars .is-future i {background:var(--chart-line);height:5px;width:1px}
+#tally-daily-bars .is-current i {background:var(--chart-accent)}
+#tally-daily-bars .is-current i::after {content:'';position:absolute;left:50%;top:0;transform:translate(-50%,-50%);width:6px;height:6px;border-radius:50%;background:inherit}
+#tally-daily-axis {height:var(--space-md);margin-top:var(--space-sm);position:relative;color:var(--text-muted);font-size:var(--type-meta-size)}
+#tally-daily-axis > * {position:absolute;transform:translateX(-50%)}
+#tally-daily-axis strong {color:var(--chart-accent)}
+@media (prefers-reduced-motion:no-preference) {
+  #tally-daily-bars i {animation:tally-chart-rise calc(2 * var(--motion-base)) var(--ease-out) var(--lag) both}
+}
+@keyframes tally-chart-rise {from {transform:scaleY(.04);opacity:0}}
+.tally-chart-summary {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-sm);margin-top:var(--space-md);overflow-wrap:anywhere}
+.tally-chart-summary span {color:var(--text-muted);font-size:var(--type-meta-size)}
+.tally-chart-summary strong {display:block;margin-top:var(--space-xs);font-weight:var(--type-task-weight)}
+#tally-chart-budget {text-align:end}
+#tally-chart-progress {grid-column:1/-1}
+#tally-chart-progress, #ledger-category-rows progress {appearance:none;width:100%;height:2px;border:0;background:var(--quiet-line);color:var(--text-muted)}
+:is(#tally-chart-progress,#ledger-category-rows progress)::-webkit-progress-bar {background:transparent}
+:is(#tally-chart-progress,#ledger-category-rows progress)::-webkit-progress-value {background:var(--text-muted)}
+:is(#tally-chart-progress,#ledger-category-rows progress)::-moz-progress-bar {background:var(--text-muted)}
+body.tally-page .ledger-flow .tally-record-group-title:not([hidden]) {display:flex;justify-content:space-between;gap:var(--space-sm);font-size:var(--type-meta-size);font-weight:var(--type-meta-weight);padding-bottom:var(--space-sm);border-bottom:1px solid var(--quiet-line);margin:0}
+body.tally-page .tally-record-group-card {border:0;border-radius:0}
+body.tally-page .ledger-flow .tally-record {border:0;border-bottom:1px solid var(--quiet-line);padding-inline:0}
+body.tally-page .tally-record:focus-visible {outline:2px solid var(--primary);outline-offset:-2px}
+body.tally-page .ledger-flow .tally-record-icon {width:100%;background:none}
+body.tally-page .tally-record-amount {font-variant-numeric:tabular-nums;text-align:end;overflow-wrap:anywhere;white-space:normal}
+body.tally-page:not(.has-mobile-dock) .ledger-flow .tally-record {grid-template-columns:24px minmax(0,1fr) minmax(0,max-content) var(--touch-target)}
+body.tally-page.has-mobile-dock .ledger-flow .tally-record {grid-template-columns:24px minmax(0,1fr) minmax(0,max-content)}
+body.tally-page .tally-record-delete {min-width:var(--touch-target);min-height:var(--touch-target)}
+@media (min-width:960px) {
+  body.tally-page:not(.has-mobile-dock) .ledger-layout:has(#tally-today-strip:not([hidden])) {
+    grid-template-columns:minmax(0,1fr) minmax(0,1.02fr);grid-template-rows:auto 1fr;
+    gap:var(--space-xl) clamp(var(--space-lg),4vw,86px);
+    & #tally-today-strip #tally-today-total {--amount-size:clamp(3.5rem,6vw,5.5rem)}
+    & .ledger-flow {grid-column:2;grid-row:1/3}
+    & .ledger-analysis {grid-column:1;grid-row:2}
+    & .ledger-analysis section:first-child {display:none}
+    & :is(.ledger-analysis section,.ledger-flow .tally-transactions) {padding:0;background:none;border:0;border-radius:0;margin:0}
+    & .ledger-analysis h2 {font-size:var(--type-body-size);font-weight:var(--type-action-weight)}
+    & #ledger-category-rows li {grid-template-columns:auto minmax(0,1fr) auto;gap:var(--space-md);font-size:var(--type-meta-size);overflow-wrap:anywhere}
+    & #ledger-category-rows progress {grid-column:2;grid-row:1;height:1px}
+    & #ledger-category-rows strong {grid-column:3;font-weight:var(--type-meta-weight);font-variant-numeric:tabular-nums}
+  }
+}
