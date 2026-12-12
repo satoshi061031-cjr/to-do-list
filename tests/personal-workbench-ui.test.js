@@ -242,6 +242,7 @@ test('personal workbench settings and existing daily workflows', { timeout: 90_0
     await saveSettings(settings);
     await page.waitForFunction(() => document.querySelector('.workspace-save-status')?.textContent.includes('Synced to cloud'));
     assert.equal(await brand.getAttribute('title'), 'Bob');
+    assert.equal(await brand.locator('svg').isVisible(), false);
     assert.equal(await brand.locator('[data-rail-brand-letter]').textContent(), 'B');
     assert.equal(JSON.parse(clouds.get('bob@example.com').payload[PREFERENCES_KEY]).name, 'Bob updated workspace');
     assert.equal(JSON.parse(clouds.get('alice@example.com').payload[PREFERENCES_KEY]).name, 'Alice workspace');
@@ -253,6 +254,7 @@ test('personal workbench settings and existing daily workflows', { timeout: 90_0
     await page.waitForFunction(() => document.querySelector('[data-page-header] h1')?.textContent === 'My workbench');
     assert.equal(await brand.getAttribute('aria-label'), 'dayfly');
     assert.equal(await brand.locator('[data-rail-brand-letter]').textContent(), '');
+    assert.equal(await brand.locator('svg').isVisible(), true);
     await openSettings(page);
     assert.equal(await settings.locator('[name=name]').inputValue(), '');
   });
@@ -311,12 +313,19 @@ test('personal workbench settings and existing daily workflows', { timeout: 90_0
     assert.equal(await home.getAttribute('aria-label'), 'dayfly');
     assert.equal(await mark.getAttribute('aria-hidden'), 'true');
     assert.equal(await mark.textContent(), '');
-    assert.match(await mark.evaluate(el => getComputedStyle(el).backgroundImage), /android-chrome-192x192\.png/);
+    const ghost = home.locator('svg[viewBox="0 0 28 28"]');
+    assert.equal(await ghost.getAttribute('stroke'), 'currentColor');
+    assert.equal(await ghost.getAttribute('aria-hidden'), 'true');
+    assert.equal(await home.getAttribute('href'), 'todo.html#today');
     const box = await home.boundingBox();
     assert.ok(box.width >= 44 && box.height >= 44);
     for (const theme of ['light', 'dark']) {
       if (await page.locator('html').getAttribute('data-theme') !== theme) await page.locator('#theme-toggle').click();
       await page.waitForFunction(theme => document.documentElement.dataset.theme === theme, theme);
+      const stamp = await ghost.boundingBox();
+      assert.equal(stamp.width, 28);
+      assert.equal(stamp.height, 28);
+      assert.equal(await ghost.evaluate(el => getComputedStyle(el).stroke), await home.evaluate(el => getComputedStyle(el).color));
       await capture(page, 'brand-workbench-' + theme + '.png');
     }
   });

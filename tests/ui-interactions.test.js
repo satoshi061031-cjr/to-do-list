@@ -759,7 +759,16 @@ test("browser interactions on desktop and touch screens", async t => {
     await page.goto(`${base}/calendar.html`, { waitUntil: "load" });
     const day = await page.locator("#selected-day-title").textContent();
     const agent = page.locator("[data-workspace-agent]");
-    await agent.click(); await page.locator(".todo-agent-input").fill("Unsent question");
+    await agent.click();
+    const portrait = page.locator("#todo-agent-panel svg.todo-agent-portrait");
+    assert.equal(await portrait.getAttribute("viewBox"), "0 0 48 48");
+    assert.equal(await portrait.locator("path").first().getAttribute("fill-opacity"), "0.08");
+    assert.equal(await portrait.evaluate(el => getComputedStyle(el).animationName), "ghost-float");
+    assert.deepEqual(await portrait.evaluate(el => [el.clientWidth, el.clientHeight]), [48, 48]);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    assert.equal(await portrait.evaluate(el => getComputedStyle(el).animationName), "none");
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.locator(".todo-agent-input").fill("Unsent question");
     const length = await page.evaluate(() => history.length);
     await page.evaluate(() => window.DailySpaceAgentUi.setOpen(true));
     assert.equal(await page.evaluate(() => history.length), length);
@@ -883,6 +892,15 @@ test("browser interactions on desktop and touch screens", async t => {
     await page.locator("[data-workspace-agent]").click();
     await page.waitForFunction(() => document.body.dataset.agentConfigured === "1");
     await page.locator(".todo-agent-input").fill("A question"); await page.locator(".todo-agent-send").click(); await requested;
+    const animation = () => page.locator(".todo-agent-portrait").evaluate(el => getComputedStyle(el).animationName);
+    assert.equal(await animation(), "ghost-nod");
+    assert.ok(await page.locator(".todo-agent-header").evaluate(header => {
+      const icon = header.querySelector(".todo-agent-portrait").getBoundingClientRect();
+      const title = header.querySelector(".todo-agent-title").getBoundingClientRect();
+      return icon.bottom <= title.top && Math.abs(title.left - header.getBoundingClientRect().left) < 1;
+    }), "The phone portrait leaves the title its original width during a conversation");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    assert.equal(await animation(), "none");
     await page.goBack(); await page.locator("#todo-agent-overlay").waitFor({ state: "hidden" });
     await answer(); await page.waitForFunction(() => document.querySelector("#todo-agent-messages").textContent.includes("Cancelled"));
     assert.equal(await page.locator('#todo-agent-messages').textContent().then(text => text.includes('Finished later')), false);
@@ -891,15 +909,15 @@ test("browser interactions on desktop and touch screens", async t => {
     assert.equal(await page.locator("#todo-agent-overlay").isVisible(), false);
   });
 
-  await browserCase("the nine original welcome ghosts blink, track touch and mouse, and rest with reduced motion", async () => {
+  await browserCase("the nine outline welcome ghosts blink, track touch and mouse, and rest with reduced motion", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await page.goto(base + "/");
     const stage = await page.locator(".welcome-stage").boundingBox();
-    const images = page.locator(".welcome-cast .spirit img");
+    const images = page.locator(".welcome-cast .spirit svg");
     assert.equal(await images.count(), 9);
     assert.ok(await images.evaluateAll(nodes => nodes.every(img =>
-      img.getAttribute("src") === "welcome-sticker.png" && img.naturalWidth > 0)));
-    const blinks = await page.locator(".spirit-eye-large").evaluateAll(eyes => eyes.map(eye => {
+      img.getAttribute("viewBox") === "0 0 28 28" && img.getBoundingClientRect().width > 0 && img.querySelectorAll("circle").length === 2)));
+    const blinks = await page.locator(".spirit circle:last-child").evaluateAll(eyes => eyes.map(eye => {
       const { animationName, animationDelay } = getComputedStyle(eye);
       return [animationName, animationDelay];
     }));
@@ -907,7 +925,7 @@ test("browser interactions on desktop and touch screens", async t => {
     assert.equal(new Set(blinks.map(([, delay]) => delay)).size, 9);
     const gaze = () => parseFloat(document.querySelector(".spirit").style.getPropertyValue("--look-x")) || 0;
     await page.touchscreen.tap(Math.round(stage.x + 12), Math.round(stage.y + stage.height / 2));
-    await page.waitForFunction(() => parseFloat(getComputedStyle(document.querySelector(".spirit-eye-large"), "::after").translate) < 0);
+    await page.waitForFunction(() => parseFloat(getComputedStyle(document.querySelector(".spirit circle:last-child")).translate) < 0);
     await page.waitForFunction(() => document.querySelector(".spirit").style.getPropertyValue("--look-x") === "0.0%");
     const cast = await page.locator(".welcome-cast").boundingBox();
     const finger = await page.context().newCDPSession(page);
@@ -916,16 +934,16 @@ test("browser interactions on desktop and touch screens", async t => {
     await finger.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [start] });
     await page.waitForFunction(() => parseFloat(document.querySelector(".spirit").style.getPropertyValue("--look-x")) < 0);
     await finger.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [end] });
-    await page.waitForFunction(() => parseFloat(getComputedStyle(document.querySelector(".spirit-eye-large"), "::after").translate) > 0);
+    await page.waitForFunction(() => parseFloat(getComputedStyle(document.querySelector(".spirit circle:last-child")).translate) > 0);
     await finger.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     await page.waitForFunction(() => document.querySelector(".spirit").style.getPropertyValue("--look-x") === "0.0%");
     await page.mouse.move(stage.x + stage.width - 12, stage.y + stage.height / 2);
-    await page.waitForFunction(() => parseFloat(getComputedStyle(document.querySelector(".spirit-eye-small")).translate) > 0);
+    await page.waitForFunction(() => parseFloat(getComputedStyle(document.querySelector(".spirit circle:first-of-type")).translate) > 0);
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.touchscreen.tap(Math.round(stage.x + stage.width - 12), Math.round(stage.y + stage.height / 2));
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert.equal(await page.evaluate(gaze), 0);
-    assert.equal(await page.locator(".spirit-face i").first().evaluate(eye => getComputedStyle(eye).animationName), "none");
+    assert.equal(await page.locator(".spirit circle").first().evaluate(eye => getComputedStyle(eye).animationName), "none");
   });
 
   await browserCase("the compact welcome panel softens the glass, centers the copy and honors reduced transparency", async () => {
@@ -2109,6 +2127,10 @@ test("browser interactions on desktop and touch screens", async t => {
       assert.equal(await page.locator("[data-workspace-agent]").count(), 1, route);
       assert.equal(await page.locator(".bento-rail .todo-agent-fab").count(), 0, route);
       const agent = header.locator("[data-workspace-agent]");
+      const ghost = agent.locator('svg[viewBox="0 0 28 28"]');
+      assert.equal(await ghost.getAttribute('stroke'), 'currentColor', route);
+      assert.equal(await ghost.getAttribute('aria-hidden'), 'true', route);
+      assert.deepEqual(await ghost.evaluate(el => [el.clientWidth, el.clientHeight]), [22, 22], route);
       await agent.click();
       await page.locator("#todo-agent-overlay").waitFor({ state: "visible" });
       assert.equal(await agent.getAttribute("aria-expanded"), "true", route);

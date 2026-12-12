@@ -1,7 +1,8 @@
 (() => {
   const stage = document.querySelector(".welcome-stage");
-  if (!stage) return;
+  if (!stage || !window.DayflyGhost) return;
   const spirits = Array.from(stage.querySelectorAll(".spirit"));
+  for (const spirit of spirits) spirit.innerHTML = window.DayflyGhost.outline;
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
   let target = null;
   let frame = 0;

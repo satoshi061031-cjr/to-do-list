@@ -56,7 +56,7 @@
   background: radial-gradient(ellipse, color-mix(in srgb, var(--primary) 18%, transparent), transparent 70%);
 }
 .spirit {
-  --sticker: url("welcome-sticker.png");
+  color: var(--primary);
   pointer-events: none;
   position: absolute;
   left: var(--left);
@@ -65,14 +65,14 @@
   aspect-ratio: 1;
   transform-origin: 50% 80%;
   transform: translateX(-50%) rotate(calc(var(--tilt) + var(--lean, 0deg)));
-  filter: drop-shadow(0 3px 1px color-mix(in srgb, var(--surface) 40%, transparent))
-    drop-shadow(0 6px 8px color-mix(in srgb, var(--text) 21%, transparent));
   transition: transform 180ms ease-out;
 }
-:root[data-theme="dark"] .spirit {
-  filter: drop-shadow(0 6px 9px color-mix(in srgb, var(--overlay-ink) 36%, transparent));
+.spirit svg { display: block; width: 100%; height: 100%; }
+.spirit:empty {
+  background: currentColor;
+  -webkit-mask: url("dayfly-ghost-outline.svg") center / contain no-repeat;
+  mask: url("dayfly-ghost-outline.svg") center / contain no-repeat;
 }
-.spirit img { display: block; width: 100%; height: auto; }
 .spirit:nth-child(1) { --left: 14%; --bottom: 55%; --width: 19%; --tilt: -12deg; --blink-delay: -4.2s; }
 .spirit:nth-child(2) { --left: 38%; --bottom: 64%; --width: 18%; --tilt: -4deg; --blink-delay: -2.5s; }
 .spirit:nth-child(3) { --left: 62%; --bottom: 58%; --width: 20%; --tilt: 5deg; --blink-delay: -1.2s; }
@@ -83,43 +83,12 @@
 .spirit:nth-child(8) { --left: 35%; --bottom: 0%; --width: 24%; --tilt: -6deg; --blink-delay: -3s; }
 .spirit:nth-child(9) { --left: 61%; --bottom: 2%; --width: 23%; --tilt: 6deg; --blink-delay: -.3s; }
 
-/* All moving pixels come from the 192 × 192 sticker. Sample its forehead
-   behind the eyes so a blink reveals the same fill as the rest of the face. */
-.spirit-face, .spirit-face i, .spirit-eye-large::after { position: absolute; inset: 0; }
-.spirit-face::before {
-  content: "";
-  position: absolute;
-  inset: 20% 24% 54% 28%;
-  background: var(--sticker) 48.5% 16.25% / 1400% 1900% no-repeat;
-}
-.spirit-face i, .spirit-eye-large::after { background: var(--sticker) center / contain no-repeat; }
-.spirit-face i { animation: spirit-blink 6.7s var(--blink-delay) infinite; }
-.spirit-eye-small {
-  clip-path: ellipse(7% 7% at 36% 33.3%);
-  transform-origin: 36% 33.3%;
-}
-.spirit-eye-large {
-  clip-path: ellipse(12% 12% at 63.8% 33.3%);
-  transform-origin: 63.8% 33.3%;
-}
-/* Sample the mouth's solid ink to clear the original pupil inside its ring. */
-.spirit-eye-large::before {
-  content: "";
-  position: absolute;
-  left: 57.3%;
-  top: 29.4%;
-  width: 13.2%;
-  height: 13.2%;
-  border-radius: 50%;
-  background: var(--sticker) 55% 66% / 1150% 1150% no-repeat;
-}
-.spirit-eye-large::after {
-  content: "";
-  clip-path: ellipse(6.2% 6.2% at 63.9% 36%);
-}
-.spirit-eye-small, .spirit-eye-large::after {
-  translate: var(--look-x, 0%) var(--look-y, 0%);
+.spirit circle {
+  transform-box: fill-box;
+  transform-origin: center;
+  translate: calc(10 * var(--look-x, 0%)) calc(10 * var(--look-y, 0%));
   transition: translate 130ms ease-out;
+  animation: spirit-blink 6.7s var(--blink-delay) infinite;
 }
 @keyframes spirit-blink {
   0%, 41%, 45%, 100% { transform: scaleY(1); }
@@ -282,8 +251,7 @@
 @media (prefers-reduced-motion: reduce) {
   .welcome-cast { touch-action: auto; }
   .spirit { transition: none; }
-  .spirit-face { display: none; }
-  .spirit-face i { animation: none; }
+  .spirit circle { animation: none; transition: none; translate: none; }
 }
 @media (forced-colors: active) {
   .welcome-wordmark { color: CanvasText; }

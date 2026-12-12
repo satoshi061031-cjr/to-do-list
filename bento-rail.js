@@ -170,6 +170,7 @@
       brand.replaceChildren(mark);
     }
     mark.textContent = letter;
+    if (window.DayflyGhost && !brand.querySelector("svg")) brand.insertAdjacentHTML("beforeend", window.DayflyGhost.outline);
     brand.title = title;
     brand.setAttribute("aria-label", title);
   }

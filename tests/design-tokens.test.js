@@ -29,3 +29,31 @@ test("every web entry ships its styles in the native bundle and offline shell", 
     }
   }
 });
+
+test("outline ghost artwork and launch icons reach the web, offline shell and native bundle", () => {
+  const window = {};
+  require("node:vm").runInNewContext(read("dayfly-ghost.js"), { window });
+  for (const role of ["outline", "assistant"]) {
+    const source = read("dayfly-ghost-" + role + ".svg").trim();
+    const inline = window.DayflyGhost[role];
+    assert.equal(inline.slice(inline.indexOf("xmlns=")), source.slice(source.indexOf("xmlns=")), role);
+    assert.match(inline, /aria-hidden="true"/);
+  }
+  const sw = read("sw.js");
+  const icons = ["favicon.svg", "favicon-32x32.png", "favicon-64x64.png", "apple-touch-icon.png"];
+  for (const name of [...icons, "dayfly-ghost.js", "dayfly-ghost-outline.svg", "dayfly-ghost-assistant.svg",
+    ...JSON.parse(read("manifest.json")).icons.map(icon => icon.src)]) {
+    assert(assets.includes(name) && fs.existsSync(path.join(root, name)), name);
+    assert(sw.includes(`'/${name}'`), name);
+  }
+  for (const page of assets.filter(name => name.endsWith(".html"))) {
+    const html = read(page);
+    for (const icon of icons) assert(html.includes(`href="${icon}"`), page + " " + icon);
+    const mount = html.search(/src="(?:bento-rail|welcome|agent-ui)\.js"/);
+    if (mount !== -1) {
+      const artwork = html.indexOf('src="dayfly-ghost.js"');
+      assert(artwork !== -1 && artwork < mount, page);
+    }
+    assert(!html.includes("welcome-sticker.png"), page);
+  }
+});

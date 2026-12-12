@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dayfly-v360-quiet-editorial';
+const CACHE_NAME = 'dayfly-v361-outline-ghost';
 const SCOPE_PATH = new URL(self.registration.scope).pathname.replace(/\/$/, '');
 const withScope = (path) => `${SCOPE_PATH}${path}`;
 const urlsToCache = [
@@ -114,7 +114,11 @@ const urlsToCache = [
   '/vendor/leaflet/images/marker-shadow.png',
   '/vendor/leaflet/images/layers.png',
   '/vendor/leaflet/images/layers-2x.png',
-  '/welcome-sticker.png',
+  '/dayfly-ghost.js',
+  '/dayfly-ghost-outline.svg',
+  '/dayfly-ghost-assistant.svg',
+  '/favicon.svg',
+  '/favicon-64x64.png',
   '/android-chrome-192x192.png',
   '/android-chrome-512x512.png',
   '/maskable-512x512.png',

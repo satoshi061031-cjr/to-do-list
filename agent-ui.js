@@ -101,13 +101,14 @@
   panel.className = "todo-agent";
   panel.innerHTML = `
     <button type="button" class="todo-agent-fab" aria-expanded="false" aria-controls="todo-agent-overlay" aria-label="Open dayfly Agent">
-      <img class="todo-agent-fab-ghost" src="welcome-sticker.png" width="28" height="28" alt="" aria-hidden="true" draggable="false" />
+      <span class="todo-agent-fab-ghost" aria-hidden="true">${window.DayflyGhost?.outline || ""}</span>
     </button>
     <div data-dialog-root class="todo-agent-overlay" id="todo-agent-overlay" hidden>
       <button type="button" class="todo-agent-backdrop" aria-label="Close agent"></button>
       <section class="todo-agent-panel" id="todo-agent-panel" role="dialog" aria-modal="true" aria-labelledby="todo-agent-title">
         <header class="todo-agent-header">
           <div>
+            ${window.DayflyGhost?.assistant || ""}
             <p class="todo-agent-kicker">dayfly</p>
             <h2 class="todo-agent-title" id="todo-agent-title">${agentTitle}</h2>
           </div>

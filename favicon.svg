@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="100%" height="100%">
+  <defs>
+    <linearGradient id="plate" x1="6" y1="2" x2="42" y2="46" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#172544"/>
+      <stop offset="58%" stop-color="#0d162a"/>
+      <stop offset="100%" stop-color="#080d19"/>
+    </linearGradient>
+    <radialGradient id="mist" cx="50%" cy="18%" r="65%">
+      <stop offset="0%" stop-color="#8b74ff" stop-opacity="0.26"/>
+      <stop offset="60%" stop-color="#5b84e8" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#080d19" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="lineGrad" x1="12" y1="8" x2="36" y2="40" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f2f5ff"/>
+      <stop offset="55%" stop-color="#c9d6ff"/>
+      <stop offset="100%" stop-color="#a595ff"/>
+    </linearGradient>
+    <linearGradient id="innerTint" x1="24" y1="8" x2="24" y2="40" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#b9c8ff" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#8f7aff" stop-opacity="0.04"/>
+    </linearGradient>
+  </defs>
+  <rect width="48" height="48" fill="url(#plate)"/>
+  <rect width="48" height="48" fill="url(#mist)"/>
+  <g transform="translate(1.92, 1.92) scale(0.92)">
+    <path d="M24 9c-7.5 0-12.7 5.5-12.7 13v14.8c0 1.15 1.25 1.85 2.2 1.15l3.25-2.3c.88-.6 2.02-.6 2.9 0l3.08 2.2c.76.56 1.78.56 2.54 0l3.08-2.2c.88-.6 2.02-.6 2.9 0l3.25 2.3c.95.7 2.2 0 2.2-1.15V22c0-7.5-5.2-13-12.7-13Z"
+      fill="url(#innerTint)" stroke="url(#lineGrad)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="19.8" cy="21.2" r="1.9" fill="#eef2ff"/>
+    <circle cx="28.2" cy="21.2" r="1.9" fill="#eef2ff"/>
+    
+  </g>
+</svg>
