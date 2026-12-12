@@ -149,7 +149,7 @@
     new MutationObserver(refresh).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     window.addEventListener('daily-space-auth-updated', reset);
     window.addEventListener('pageshow', reset);
-    return { refresh, time: () => current, reset };
+    return { sky, refresh, time: () => current, reset };
   }
 
   // The Quiet Hours waterline settles after the last pointer movement.

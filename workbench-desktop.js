@@ -80,6 +80,7 @@
     }
     function render() {
       root.hidden = !media.matches || !Preferences.ready();
+      hours.sky.hidden = root.hidden;
       if (root.hidden) { focusId = null; renderOwner = ''; focusTitle.textContent = ''; spendAmount.textContent = ''; monthStatus.textContent = ''; noteLink.textContent = ''; budgetProgress.value = 0; quickLinks.replaceChildren(); linksSignature = ''; return; }
       renderOwner = owner();
       const config = Preferences.read(), tasks = api.getTasks(), stats = window.DailySpaceLoop.getTodayStats();

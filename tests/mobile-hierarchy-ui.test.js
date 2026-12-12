@@ -415,6 +415,60 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
     assert.equal(await page.locator('.hours-now').isDisabled(), true);
   });
 
+  await t.test('Quiet Hours sky follows the desktop overview across the 820px breakpoint', async () => {
+    const page = await pageFor({ viewport: { width: 1440, height: 900 }, hasTouch: false, isMobile: false });
+    await page.goto(base + '/todo.html');
+    const overview = page.locator('.workbench-desktop-overview');
+    const sky = page.locator('.hours-sky');
+    await overview.waitFor();
+    for (const width of [820, 819, 390, 820]) {
+      await page.setViewportSize({ width, height: 900 });
+      await settled(page);
+      assert.equal(new URL(page.url()).pathname, '/todo.html');
+      assert.equal(await overview.isVisible(), width >= 820);
+      assert.equal(await sky.isVisible(), width >= 820, 'Desktop sky at ' + width);
+      assert.equal(await sky.locator('.hours-scrubber').isVisible(), width >= 820);
+      assert.ok(await page.locator('#todo-list .todo-item').first().isVisible());
+    }
+    await page.locator('.hours-scrubber').press('End');
+    assert.ok(await page.locator('.hours-sky.hours-night').isVisible());
+    await page.evaluate(() => {
+      document.documentElement.dataset.workspaceLocked = 'true';
+      window.dispatchEvent(new CustomEvent('daily-space-user-sync-updated'));
+    });
+    await overview.waitFor({ state: 'hidden' });
+    assert.equal(await sky.isVisible(), false);
+  });
+
+  await t.test('Quiet Hours keyboard ring clears the dawn and night labels on phone and desktop', async () => {
+    for (const phone of [true, false]) {
+      const page = await pageFor(phone ? {} : { viewport: { width: 1440, height: 900 }, hasTouch: false, isMobile: false });
+      await page.goto(base + (phone ? '/todo-m.html' : '/todo.html'));
+      const slider = page.locator('.hours-scrubber');
+      for (const [key, minute] of [['End', '1439'], ['Home', '0']]) {
+        await slider.press(key);
+        assert.equal(await slider.getAttribute('aria-valuenow'), minute);
+        const metrics = await slider.evaluate((el, end) => {
+          const box = el.getBoundingClientRect();
+          const labels = el.parentElement.querySelector('.editorial-hours');
+          const label = end ? labels.lastElementChild : labels.firstElementChild;
+          const dot = getComputedStyle(el, '::before');
+          const target = getComputedStyle(el);
+          const radius = style => parseFloat(style.height) / 2 + parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
+          // Chromium can report a nonzero outline width even when its style is none.
+          const rings = [target, dot].filter(style => style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0);
+          return {
+            focused: el.matches(':focus-visible') && rings.some(style => parseFloat(style.outlineWidth) >= 2),
+            size: Math.min(box.width, box.height),
+            gap: label.getBoundingClientRect().top - (box.top + box.height / 2 + Math.max(...rings.map(radius))),
+          };
+        }, key === 'End');
+        assert.ok(metrics.focused && metrics.size >= 44);
+        assert.ok(metrics.gap >= 1, key + ' focus ring gap: ' + metrics.gap);
+      }
+    }
+  });
+
   await t.test('Quiet Hours desktop previews an appointment and leaves agent confirmation to the user', async () => {
     const page = await pageFor({ viewport: { width: 1440, height: 900 }, hasTouch: false, isMobile: false });
     await page.goto(base + '/todo.html');

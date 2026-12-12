@@ -129,7 +129,13 @@ body .hours-sky .phone-daily-progress::after { content: none; }
   background: var(--hours-dot);
   border-radius: 50%;
 }
-.hours-scrubber:focus-visible, .hours-now:focus-visible, .hours-ask:focus-visible {
+/* Keep the full hit target, but outline the visible dot above the labels. */
+.hours-scrubber:focus-visible { outline: none; }
+.hours-scrubber:focus-visible::before {
+  outline: 2px solid var(--hours-dot);
+  outline-offset: 2px;
+}
+.hours-now:focus-visible, .hours-ask:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 2px;
 }
@@ -234,6 +240,8 @@ body.todo-mobile.phone-widget-home .hours-sky {
   & .editorial-date-copy { flex: none; }
   & .editorial-month-label { font: 600 var(--type-task-size)/1.3 var(--hours-title); }
   & .phone-daily-progress { margin-block: 22px 6px; }
+  /* The phone ruler sits on the page, outside the night illustration. */
+  & .hours-scrubber:focus-visible::before { outline-color: var(--hours-point); }
   & .phone-daily-progress::after { content: none; }
   & .phone-daily-progress progress::-webkit-progress-value { background: transparent; }
   & .editorial-hours { padding-bottom: 0; }
