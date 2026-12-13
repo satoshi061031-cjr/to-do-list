@@ -559,9 +559,14 @@
     const code = currencyCode(currency, state.baseCurrency);
     // For unmapped currencies the ISO code also distinguishes legacy books
     // that saved a shared symbol such as "$" for NZD.
-    const symbol = CODE_TO_SYMBOL[code] || code;
+    // Keep the legacy ¥ → JPY storage mapping. Shorten CNY at display time only.
+    const symbol = code === "CNY" ? "¥"
+      : code === "JPY" && state.baseCurrency !== "JPY" ? "JP¥"
+      : CODE_TO_SYMBOL[code] || code;
     const separator = /[a-z0-9]$/i.test(symbol) ? " " : "";
-    return `${symbol}${separator}${Number(amount || 0).toFixed(2)}`;
+    // In a yen ledger the converted amount is also printed with ¥ directly below.
+    const suffix = code === "CNY" && state.baseCurrency === "JPY" ? " CNY" : "";
+    return `${symbol}${separator}${Number(amount || 0).toFixed(2)}${suffix}`;
   }
 
   const api = {

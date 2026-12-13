@@ -332,6 +332,10 @@ test('personal workbench settings and existing daily workflows', { timeout: 90_0
 
   await t.test('desktop overview uses current personal task counts and converted private spending without duplicating task rows', async () => {
     const page = await desktopOverviewPage();
+    const counts = page.locator('.task-planning-tabs + .task-completion-meta');
+    assert.equal(await counts.innerText(), '1/3 completed · 0 overdue');
+    assert.equal(await page.locator('.overview-task-card').isVisible(), false);
+    assert.equal(await page.locator('.workbench-overview-grid > section:visible').count(), 3);
     assert.equal(await page.locator('.overview-task-count').textContent(), '2');
     assert.equal(await page.locator('[data-overview-metric=done] strong').textContent(), '1');
     assert.equal(await page.locator('[data-overview-metric=due] strong').textContent(), '3');
@@ -344,16 +348,18 @@ test('personal workbench settings and existing daily workflows', { timeout: 90_0
     await page.locator('#todo-list [data-id=workbench-task] .todo-check-target').click();
     await page.waitForFunction(() => document.querySelector('.overview-task-count')?.textContent === '1');
     assert.equal(await progress.getAttribute('aria-valuetext'), '2 / 3');
+    assert.equal(await counts.innerText(), '2/3 completed · 0 overdue');
     assert.equal(await page.locator('.overview-agenda-link').textContent(), 'Book a table');
-    for (const width of [1440, 1024]) {
+    for (const width of [1600, 1440, 1024]) {
       await page.setViewportSize({ width, height: 900 });
       assert.ok(await page.locator('.workbench-desktop-overview').isVisible());
+      if (width >= 1440) assert.ok(await page.locator('.overview-focus-card').evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     }
     await capture(page, 'workbench-desktop-overview-1024.png');
   });
 
-  await t.test('desktop wrap-up keeps task counts in Today and spending in the configurable finance card', async () => {
+  await t.test('desktop wrap-up keeps task counts by the tabs and spending in the configurable finance card', async () => {
     const page = await desktopOverviewPage();
     const evening = page.locator('#evening-review');
     assert.equal(await evening.isVisible(), false, 'Daytime home has no wrap-up');
@@ -363,9 +369,8 @@ test('personal workbench settings and existing daily workflows', { timeout: 90_0
     await evening.waitFor();
     assert.equal(await page.locator('#daily-loop-progress').isVisible(), false);
     assert.equal(await page.locator('#daily-loop-pills').isVisible(), false);
-    for (const metric of ['due', 'overdue', 'done']) {
-      assert.ok(await page.locator('[data-overview-metric="' + metric + '"]').isVisible());
-    }
+    assert.ok(await page.locator('.task-completion-meta').isVisible());
+    assert.equal(await page.locator('[data-overview-metric]:visible').count(), 0);
     assert.match(await evening.innerText(), /Choose what to finish tonight/);
     assert.equal(await evening.locator('#evening-review-stats').isVisible(), false);
     assert.equal(await evening.locator('#evening-review-tally').isVisible(), false);

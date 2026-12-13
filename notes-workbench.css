@@ -44,3 +44,142 @@
   .notes-panel { width: 100%; border-radius: var(--sheet-rounding); }
   .notes-note-actions > * { flex: 1; }
 }
+
+/* The mobile notebook keeps the full editor and link controls within quick reach.
+   Limit all stream rules to the standalone page, not contextual note sheets. */
+.note-extra summary svg { display: none; }
+body.notes-page.has-mobile-dock {
+  & .toolbox-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-xs);
+    margin-bottom: 12px;
+  }
+  & .toolbox-back {
+    margin: 0;
+    justify-self: start;
+    color: var(--text-muted);
+    font-size: var(--type-meta-size);
+  }
+  & .page-action-cluster { grid-area: 1 / 2; }
+  & .notebook-title { grid-column: 1 / -1; }
+  & .note-capture, & .note-stream .note-card {
+    background: color-mix(in srgb, var(--panel-fill) 60%, var(--bg));
+    border: 1px solid var(--quiet-line);
+    border-radius: var(--radius-sm);
+    box-shadow: none;
+    padding: var(--space-xs) 12px;
+  }
+  & .note-capture { position: relative; padding-block: var(--space-sm); }
+  & .note-capture textarea {
+    width: calc(100% - var(--touch-target));
+    min-height: 3.5rem;
+    padding-inline: 0;
+    border-radius: 0;
+  }
+  & :is(.note-capture textarea, .stream-filters input)::placeholder { color: var(--text-muted); opacity: 1; }
+  & .editorial-note-full {
+    position: absolute;
+    inset: var(--space-xs) var(--space-xs) auto auto;
+    border: 0;
+    background: transparent;
+    color: var(--text-muted);
+  }
+  & .note-capture-bar {
+    margin-top: var(--space-xs);
+    border-top: 1px solid var(--quiet-line);
+    padding-top: var(--space-sm);
+    gap: 0;
+  }
+  & .note-capture-bar .note-menu-slot { flex: 1; min-width: var(--touch-target); }
+  & .note-capture-bar .note-classify { max-width: 100%; }
+  & .note-classify > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  & .note-capture-bar .note-classify::after {
+    content: "";
+    flex: none;
+    border: 4px solid transparent;
+    border-bottom: 0;
+    border-top-color: currentColor;
+  }
+  & .note-category-hint, & .note-extra:not([open]) summary span { display: none; }
+  & .note-extra summary {
+    display: flex;
+    gap: var(--space-xs);
+    align-items: center;
+    justify-content: center;
+    list-style: none;
+    min-width: var(--touch-target);
+  }
+  & .note-extra summary::-webkit-details-marker { display: none; }
+  & .note-extra summary svg { display: block; }
+  & .note-extra[open] { margin-bottom: var(--space-sm); min-width: 0; }
+  & .notes-panel .note-capture-bar .notes-primary { padding-inline: 12px; border-radius: var(--radius-pill); }
+  & .stream-filters { margin: 12px 0; flex-wrap: nowrap; }
+  & .stream-filters .note-filter-chips {
+    flex: 1;
+    min-width: 0;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  & .note-filter-chips::-webkit-scrollbar { display: none; }
+  & .note-filter-chips > * { flex: none; white-space: nowrap; }
+  & .note-filter-chips > :last-child { margin-inline-end: var(--space-md); }
+  @media (prefers-reduced-transparency: no-preference) {
+    & .note-filter-chips:not(:focus-within) {
+      mask-image: linear-gradient(to left, transparent, currentColor var(--space-md));
+    }
+  }
+  & .note-filter-chips button:focus-visible { outline-offset: -2px; }
+  & .note-filter-chips button, & .note-card-foot :is(.note-tag,.note-classify), & .note-capture-bar button {
+    font-size: var(--type-meta-size);
+    font-weight: 500;
+  }
+  & .note-filter-chips button, & .note-card-foot .note-tag {
+    border-radius: var(--radius-pill);
+    background: transparent;
+    color: var(--text-muted);
+  }
+  & .note-filter-chips .note-filter[aria-pressed=true] {
+    border-color: transparent;
+    background: var(--text);
+    color: var(--bg);
+  }
+  & .note-filter[aria-pressed=true] span { color: inherit; background: none; }
+  & .stream-filters > input[type=search] {
+    flex: 0 0 4.5rem;
+    padding-inline: var(--space-sm) 0;
+    border: 0;
+    border-inline-start: 1px solid var(--quiet-line);
+    border-radius: 0;
+    background: transparent;
+  }
+  & .stream-filters > input[type=search]::placeholder { font-size: var(--type-meta-size); }
+  & .stream-filters > input[type=search]:is(:focus,:not(:placeholder-shown)) { flex-basis: 55%; }
+  & .notes-list.note-stream { margin: 0; }
+  & .note-stream .note-card { margin-bottom: 12px; }
+  & .note-card .note-card-head { gap: 0; }
+  & .note-card-head .note-stamp { margin-inline-end: var(--space-sm); }
+  & .note-card-head :is(time,small) { font-size: 12.5px; font-weight: 500; }
+  & .note-card-head small { white-space: nowrap; }
+  & .note-card .note-card-text { margin-block: var(--space-xs); }
+  & .note-card-foot { margin-top: 0; padding-top: 0; border-top: 0; }
+  & .note-card-foot .note-tag { max-width: 100%; }
+  & .note-operations .note-icon { padding-inline: 0; }
+  & .note-card-head:has(.note-more[open]) { position: relative; flex-wrap: wrap; }
+  & .note-card-head:has(.note-more[open]) .note-pin { margin-inline-end: var(--touch-target); }
+  & .note-card-head .note-more[open] { flex-basis: 100%; }
+  & .note-more[open] summary { position: absolute; inset: 0 0 auto auto; }
+  & .note-more[open] button {
+    display: inline-flex;
+    margin: 0;
+    border-color: transparent;
+    padding-inline: var(--space-xs);
+    background: transparent;
+    font-size: 12.5px;
+    font-weight: 500;
+  }
+  & .note-more .note-context svg { display: none; }
+  & .note-more:has(.note-context[aria-pressed=true]) summary { color: var(--primary); }
+}

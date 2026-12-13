@@ -16,15 +16,9 @@
     const columns = node('div', 'hours-columns');
     sections.before(columns);
     columns.append(root, sections);
-    const ask = node('button', 'hours-ask');
-    ask.type = 'button';
-    ask.innerHTML = (window.DayflyGhost?.outline || '') + '<span></span>';
-    ask.addEventListener('click', () => {
-      if (!Preferences.ready() || owner() !== renderOwner) return;
-      const draft = document.querySelector('.todo-agent-input')?.value;
-      window.DailySpaceAgentUi?.focusComposer(draft ? '' : t('Plan my day', '安排今天'));
-    });
-    root.append(ask);
+    const completion = node('span', 'task-completion-meta');
+    completion.dataset.i18nIgnore = '';
+    root.append(completion);
     const taskCard = node('section', 'overview-task-card');
     const taskTitle = node('h2'), taskCount = node('strong', 'overview-task-count'), taskCaption = node('span', 'overview-task-caption');
     const taskMeta = node('div', 'overview-task-meta');
@@ -81,7 +75,8 @@
     function render() {
       root.hidden = !media.matches || !Preferences.ready();
       hours.sky.hidden = root.hidden;
-      if (root.hidden) { focusId = null; renderOwner = ''; focusTitle.textContent = ''; spendAmount.textContent = ''; monthStatus.textContent = ''; noteLink.textContent = ''; budgetProgress.value = 0; quickLinks.replaceChildren(); linksSignature = ''; return; }
+      completion.hidden = root.hidden;
+      if (root.hidden) { completion.textContent = ''; focusId = null; renderOwner = ''; focusTitle.textContent = ''; spendAmount.textContent = ''; monthStatus.textContent = ''; noteLink.textContent = ''; budgetProgress.value = 0; quickLinks.replaceChildren(); linksSignature = ''; return; }
       renderOwner = owner();
       const config = Preferences.read(), tasks = api.getTasks(), stats = window.DailySpaceLoop.getTodayStats();
       const customLayout = config.desktopLayout ? Preferences.desktopLayout(config.desktopLayout) : null;
@@ -98,7 +93,11 @@
       const percentage = stats.dueTodayTotal ? Math.round(stats.dueTodayDone / stats.dueTodayTotal * 100) : 0;
       fill.style.width = `${percentage}%`; progress.setAttribute('aria-valuenow',String(percentage)); progress.setAttribute('aria-label',t('Today’s task progress','今日任务进度')); progress.setAttribute('aria-valuetext',`${stats.dueTodayDone} / ${stats.dueTodayTotal}`);
       const now = new Date();
-      ask.querySelector('span').textContent = t('Plan today with dayfly', '让助手安排今天');
+      // Custom layouts still own a full Today card. Keep one visible source of counts.
+      taskCard.hidden = !customLayout;
+      completion.hidden = Boolean(customLayout);
+      completion.textContent = `${stats.dueTodayDone}/${stats.dueTodayTotal} ${t('completed', '已完成')} · ${stats.overdueOpen} ${t('overdue', '逾期')}`;
+      completion.title = t('Today’s task progress', '今日任务进度');
       renderAgenda(hours.refresh(), stats, tasks);
       const priority = {high:0,normal:1,low:2};
       const activeId = readOverviewStore(window.DailySpaceFocusCore).active?.taskId;

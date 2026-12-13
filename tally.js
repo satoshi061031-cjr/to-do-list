@@ -1093,6 +1093,10 @@
     });
     $("tally-tools").querySelector(".workspace-menu-panel").append(more);
     const wide = window.matchMedia("(min-width: 820px)");
+    const twoColumns = window.matchMedia("(min-width: 960px)");
+    // The other column reflects the current ledger and trip filter. Insights are always personal.
+    const hasCategorySummary = () => twoColumns.matches && !document.body.classList.contains("has-mobile-dock") && viewMode === "personal" && !tripFilter;
+    twoColumns.addEventListener("change", renderInsights);
     let ownerAtRender = viewOwner, trendEnd = null, subscriptionSignature = "";
     // Open on desktop and closed on phone until the person chooses; that choice lasts for the session.
     const applyOpenPreference = () => { const saved = window.DailySpaceView.read("tally").insightsOpen; root.open = typeof saved === "boolean" ? saved : wide.matches; };
@@ -1132,7 +1136,8 @@
       bars[next].button.focus();
     });
     function focusAfterChange() {
-      (subscriptions.hidden ? categoryHeading : subscriptionList.querySelector("button") || categoryHeading).focus({ preventScroll: true });
+      const fallback = categories.hidden ? trendSection.querySelector("h2") : categoryHeading;
+      (subscriptions.hidden ? fallback : subscriptionList.querySelector("button") || fallback).focus({ preventScroll: true });
     }
     function addBill(key, owner) {
       let added = null;
@@ -1189,7 +1194,10 @@
       const label = monthLabel(viewYear, viewMonth), previous = new Date(viewYear, viewMonth - 2, 1);
       const previousTotal = Core.monthlyTotals(state, previous.getFullYear(), previous.getMonth() + 1, 1)[0]?.total || 0;
       const previousName = previous.toLocaleDateString(uiLocale(), { month: isZh() ? "short" : "long" });
-      categoryHeading.textContent = isCurrent ? tr("This month by category", "本月支出分类") : tr(`${label} by category`, `${label}支出分类`);
+      const compact = hasCategorySummary();
+      categories.hidden = compact && !breakdown.total;
+      totalValue.hidden = compact;
+      categoryHeading.textContent = compact ? tr("Month over month", "与上月对比") : isCurrent ? tr("This month by category", "本月支出分类") : tr(`${label} by category`, `${label}支出分类`);
       totalLine.hidden = !(breakdown.total > 0);
       totalValue.textContent = baseMoney(breakdown.total);
       const change = previousTotal > 0 ? (breakdown.total - previousTotal) / previousTotal * 100 : null, rounded = Math.round(Math.abs(change || 0));
@@ -1197,7 +1205,9 @@
         : rounded === 0 ? tr(`About the same as ${previousName} (${baseMoney(previousTotal)})`, `与${previousName}基本持平（${baseMoney(previousTotal)}）`)
         : change > 0 ? tr(`↑ ${rounded}% vs ${previousName} (${baseMoney(previousTotal)})`, `较${previousName} ↑ ${rounded}%（${baseMoney(previousTotal)}）`)
         : tr(`↓ ${rounded}% vs ${previousName} (${baseMoney(previousTotal)})`, `较${previousName} ↓ ${rounded}%（${baseMoney(previousTotal)}）`);
-      categoryList.hidden = !breakdown.items.length; categoryEmpty.hidden = breakdown.items.length > 0;
+      categoryList.hidden = compact || !breakdown.items.length;
+      categoryEmpty.hidden = compact || breakdown.items.length > 0;
+      if (compact) { categoryList.replaceChildren(); return; }
       categoryEmpty.textContent = isCurrent ? tr("No personal expenses this month yet.", "本月还没有个人支出。") : tr(`No personal expenses in ${label}.`, `${label}没有个人支出。`);
       categoryList.setAttribute("aria-label", `${tr(`Spending by category, ${label}`, `${label}按分类支出`)}${breakdown.items.length ? tr(": ", "：") : ""}${breakdown.items.map(item => `${categoryName(item)} ${percent(item.share)}`).join(tr(", ", "，"))}`);
       const max = Math.max(0, ...breakdown.items.map(item => item.amount));
@@ -1258,7 +1268,8 @@
       const ok = ready(owner);
       body.hidden = !ok;
       const suggestions = ok ? Core.detectSubscriptions(state, todayIso()) : [];
-      summary.textContent = `${tr("Spending insights", "支出分析")}${suggestions.length ? tr(` · ${suggestions.length} possible subscription${suggestions.length === 1 ? "" : "s"}`, ` · ${suggestions.length} 个可能的订阅`) : ""}`;
+      const heading = hasCategorySummary() ? tr("Trends & subscriptions", "趋势与订阅") : more.textContent;
+      summary.textContent = `${heading}${suggestions.length ? tr(` · ${suggestions.length} possible subscription${suggestions.length === 1 ? "" : "s"}`, ` · ${suggestions.length} 个可能的订阅`) : ""}`;
       if (!ok || !root.open) return;
       scope.textContent = tr(`Personal expenses in ${state.baseCurrency}, at each expense's saved exchange rate.`, `个人支出，按每笔保存的汇率折算为 ${state.baseCurrency}。`);
       renderSubscriptions(suggestions);

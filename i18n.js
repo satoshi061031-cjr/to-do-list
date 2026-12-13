@@ -203,6 +203,7 @@
       "邮件摘要使用你的 Google 账号。Guest 模式的任务保存在本机。",
     "Stay up to date": "保持同步",
     Schedule: "日程",
+    "Week grid": "周网格",
     "Today’s tasks": "今天的任务",
     "Today's tasks": "今天的任务",
     "Add task": "添加任务",

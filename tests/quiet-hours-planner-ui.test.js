@@ -37,6 +37,56 @@ test('Quiet Hours board keeps moves local to the selected workspace', { timeout:
     const box = await locator.boundingBox();
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   };
+  await t.test('command bar aligns on desktop and phone disclosure keeps board actions local', async () => {
+    const page = await load(false);
+    const toolbar = page.locator('.project-command-bar');
+    const geometry = () => toolbar.locator('.workspace-modes, #planner-workspace-list > li, #toggle-new-planner, .planner-search input')
+      .evaluateAll(nodes => nodes.map(node => { const { top, height } = node.getBoundingClientRect(); return [top, height]; }));
+    const checkBar = async () => {
+      const controls = await geometry();
+      assert.deepEqual(controls, Array.from({ length: 4 }, () => [controls[0][0], 38]));
+    };
+    await checkBar();
+    await page.setViewportSize({ width: 390, height: 844 });
+    const picker = page.locator('#planner-board-toggle');
+    await picker.waitFor();
+    assert.equal(await picker.locator('#planner-month-title').textContent(), 'Exhibition');
+    assert.equal(await page.locator('.planner-heading-row [data-project-mode]').count(), 2);
+    const chip = page.locator('.planner-status-chip[aria-pressed=true]');
+    assert.deepEqual(await chip.evaluate(el => [getComputedStyle(el).backgroundColor, getComputedStyle(el, '::after').width]), ['rgba(0, 0, 0, 0)', '4px']);
+    const add = page.locator('.planner-add-card:visible');
+    const fab = await add.boundingBox();
+    const dock = await page.locator('.bento-rail').boundingBox();
+    assert.ok(fab.width === fab.height && fab.width >= 44 && fab.y + fab.height < dock.y);
+    await page.locator('#toggle-new-planner').click();
+    await page.locator('#new-planner-name').fill('Winter');
+    await page.locator('#save-planner').click();
+    assert.equal(await picker.locator('#planner-month-title').textContent(), 'Winter');
+    await picker.press('Enter');
+    await page.locator('[aria-label="Planner Exhibition"]').press('Enter');
+    assert.equal(await page.locator('.planner-board-picker').evaluate(el => el.open), false);
+    assert.equal(await picker.locator('#planner-month-title').textContent(), 'Exhibition');
+    await picker.click();
+    page.once('dialog', dialog => dialog.accept());
+    await page.locator('[aria-label="Delete planner Winter"]').press('Enter');
+    assert.equal(await page.locator('#planner-workspace-list li').count(), 1);
+    assert.deepEqual((await saved(page)).map(e => e.id), ['alpha', 'beta', 'gamma']);
+    await page.locator('[data-project-mode=team]').click();
+    assert.equal(await picker.isVisible(), false);
+    assert.equal(await add.count(), 0);
+    await page.locator('#planner-tools > summary').click();
+    assert.equal(await page.locator('#planner-search').isVisible(), false);
+    await page.keyboard.press('Escape');
+    await page.locator('[data-project-mode=personal]').click();
+    assert.equal(await picker.locator('#planner-month-title').textContent(), 'Exhibition');
+    await page.setViewportSize({ width: 320, height: 740 });
+    const preview = await page.locator('.planner-card-preview').last().boundingBox();
+    assert.ok(preview.x + preview.width < (await add.boundingBox()).x);
+    await page.setViewportSize({ width: 1440, height: 844 });
+    await page.locator('.project-command-bar .workspace-modes').waitFor();
+    await checkBar();
+    await page.close();
+  });
   await t.test('desktop drag reorders, cancels, and commits completion through the usual move action', async () => {
     const page = await load(false);
     const grip = page.locator('[data-entry-id=alpha] .planner-card-grip');

@@ -12,24 +12,31 @@
     const action = (text, run, cls = '') => { const el = node('button', text, cls); el.type = 'button'; el.addEventListener('click', run); return el; };
     const parse = key => { const raw = localStorage.getItem(key); return raw === null ? null : JSON.parse(raw); };
     const phoneLayout = matchMedia('(max-width: 819px)');
-    function placeDetailedNote() {
+    function placeNoteTools() {
       if (!standalone) return;
       const page = document.getElementById('notes-page-content');
       const advanced = page?.querySelector('[data-note-new]');
       if (!advanced) return;
+      const mobile = phoneLayout.matches;
+      page.querySelector('.stream-filters input').placeholder = mobile ? t('Search','搜索') : t('Search notes','搜索笔记');
+      for (const card of page.querySelectorAll('.note-card')) {
+        const destination = card.querySelector(mobile ? '.note-more' : '.note-operations');
+        const context = card.querySelector('.note-context');
+        if (destination !== context.parentElement) destination.append(context);
+      }
       const label = t('Detailed note','详细笔记');
-      if (!phoneLayout.matches) {
+      if (!mobile) {
         advanced.classList.remove('editorial-note-full');
         advanced.removeAttribute('aria-label'); advanced.removeAttribute('title'); advanced.textContent=label;
         page.querySelector('.stream-filters').append(advanced); return;
       }
       advanced.classList.add('editorial-note-full'); advanced.setAttribute('aria-label',label); advanced.title=label;
       advanced.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 4h11l3 3v13H5zM8 10h8M8 14h6"/></svg>';
-      page.querySelector('.note-capture-bar [type=submit]').before(advanced);
+      page.querySelector('.note-capture-bar').before(advanced);
     }
     if (standalone) {
-      phoneLayout.addEventListener('change',placeDetailedNote);
-      window.addEventListener('daily-space-locale-changed',placeDetailedNote);
+      phoneLayout.addEventListener('change',placeNoteTools);
+      window.addEventListener('daily-space-locale-changed',placeNoteTools);
     }
     function read() { return ready() ? Core.normalize(parse(Core.KEY)) : { version: 1, notes: [] }; }
     function write(value) {
@@ -257,7 +264,11 @@
       const link = node('select'); link.setAttribute('aria-label',t('Related item','关联条目'));
       link.append(new Option(t('Choose a related item','选择关联条目'),''));
       for (const e of entities()) link.append(new Option(e.label,e.type+':'+e.id)); link.value=saved.link || '';
-      const extra=node('details','','note-extra'); extra.append(node('summary',t('Add link','添加关联')),link,url); extra.open=Boolean(saved.link||saved.url);
+      const extra=node('details','','note-extra'), summary=node('summary');
+      const linkLabel=t('Add link','添加关联');
+      summary.setAttribute('aria-label',linkLabel); summary.title=linkLabel;
+      summary.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m10 14 4-4m-5 1-3 3a3.5 3.5 0 0 0 5 5l3-3m1-3 3-3a3.5 3.5 0 0 0-5-5l-3 3"/></svg>';
+      summary.append(node('span',linkLabel)); extra.append(summary,link,url); extra.open=Boolean(saved.link||saved.url);
       const stashQuick=()=>{ if(current()) try { localStorage.setItem(draft,JSON.stringify({body:text.value,tags,url:url.value,link:link.value})); } catch(error){message(error);} };
       const cat=action('',()=>chooseCategory(cat,tags,(tag,isNew)=>{
         const state=read(); const i=tags.indexOf(tag);
@@ -266,7 +277,11 @@
         stashQuick(); labelCat();
         if(isNew && !state.categories.includes(tag)) write({...state,categories:[...state.categories,tag]});
       }),'note-classify');
-      const labelCat=()=>{cat.textContent=tags.join(' · ') || t('Inbox (uncategorized)','待整理（未分类）');}; labelCat();
+      const labelCat=()=>{
+        const label=node('span',tags.join(' · ') || t('Inbox','待整理'));
+        if(!tags.length) label.append(node('span',t(' (uncategorized)','（未分类）'),'note-category-hint'));
+        cat.replaceChildren(label);
+      }; labelCat();
       cat.setAttribute('aria-expanded','false');
       const tag=iconButton('tag',t('Insert hashtag','插入标签'),()=>{
         const start=text.selectionStart, end=text.selectionEnd;
@@ -295,7 +310,7 @@
       const advanced=action(t('Detailed note','详细笔记'),()=>open());advanced.dataset.noteNew='';
       controls.append(advanced);
       controls.prepend(chips,search);content.append(capture,controls,list);
-      placeDetailedNote();
+      placeNoteTools();
       function fitCapture() {
         text.style.height='auto';
         text.style.height=text.scrollHeight + (text.offsetHeight-text.clientHeight) + 'px';
@@ -357,7 +372,9 @@
         const context=iconButton('context',t('Agent context','Agent 资料'),()=>{if(!current())return;try{selectNote(note.id,!selectedIds().includes(note.id));context.setAttribute('aria-pressed',String(selectedIds().includes(note.id)));}catch(e){message(e);}});
         context.setAttribute('aria-pressed',String(selectedIds().includes(note.id)));
         task.append(node('span',t('Create task','转为任务')));context.append(node('span',t('Agent context','Agent 资料')));
-        actions.append(task,context);foot.append(actions);item.append(foot);return item;
+        context.classList.add('note-context');
+        actions.append(task); (phoneLayout.matches ? more : actions).append(context);
+        foot.append(actions);item.append(foot);return item;
       }
       function renderCards(){
         const state=read();

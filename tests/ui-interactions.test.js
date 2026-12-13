@@ -107,6 +107,9 @@ test("browser interactions on desktop and touch screens", async t => {
     await page.evaluate(() => { const task = window.DailySpaceTodo.getTasks().find(item => item.id === "a"); window.DailySpaceTodo.saveTask(task, task.id); });
     assert.ok((await page.locator('.workspace-save-status').textContent()).includes('Saved on this device'));
     assert.ok(Math.abs((await page.locator('#todo-list [data-id="b"]').boundingBox()).y - before.y) < 1, 'First save does not push down the task list');
+    const saved = await page.locator('.workspace-save-status > span').boundingBox();
+    const actions = await page.locator('#m-top .page-action-cluster').boundingBox();
+    assert.ok(saved.width > 0 && saved.x + saved.width <= actions.x, 'device save feedback clears the phone header actions');
     const future = await page.evaluate(() => { const date = new Date(); date.setDate(date.getDate() + 3); return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`; });
     await openTaskFilters(page); await page.locator('#m-task-view-date').fill(future); await page.locator('#m-task-view-date').dispatchEvent('change');
     await selectTaskRange(page, 'week'); await selectTaskRange(page, 'day');
@@ -2153,7 +2156,7 @@ test("browser interactions on desktop and touch screens", async t => {
       }
       await page.setViewportSize({ width: 390, height: 844 });
       // The same control moves back into its phone menu on the media-query change.
-      if (route === "calendar.html" || route === "tally.html") {
+      if (["calendar.html", "tally.html", "planner.html", "teamwork.html"].includes(route)) {
         await header.locator("details [data-workspace-search]").waitFor({state:"attached"});
       }
       const search = header.locator("[data-workspace-search]");
@@ -2262,9 +2265,9 @@ test("browser interactions on desktop and touch screens", async t => {
     await page.locator('[data-tally-layout="month"]').tap();
     assert.equal(await page.locator("[data-tally-day]").count(), 29);
     assert.equal(await page.locator("#tally-month-grid > :first-child").getAttribute("aria-hidden"), "true");
-    assert.equal(await page.locator("#tally-calendar-total").textContent(), "CN¥192.00");
-    assert.equal(await page.locator("#tally-calendar-average").textContent(), "CN¥6.62");
-    assert.match(await page.locator('[data-tally-day="2024-02-29"]').getAttribute("aria-label"), /CN¥92\.00 · 2 expenses/);
+    assert.equal(await page.locator("#tally-calendar-total").textContent(), "¥192.00");
+    assert.equal(await page.locator("#tally-calendar-average").textContent(), "¥6.62");
+    assert.match(await page.locator('[data-tally-day="2024-02-29"]').getAttribute("aria-label"), /¥92\.00 · 2 expenses/);
     assert.equal(await page.locator(".tally-record").count(), 2);
     await page.locator('[data-tally-day="2024-02-01"]').tap();
     assert.equal(await page.locator(".tally-record").count(), 1);
@@ -2277,16 +2280,16 @@ test("browser interactions on desktop and touch screens", async t => {
     assert.equal(await page.locator("#tally-date").inputValue(), "2024-02-02");
     await page.locator("#tally-amount").fill("12.50"); await page.locator("#tally-category").fill("Breakfast");
     await page.locator("#tally-submit").tap(); await page.locator("#tally-add-sheet").waitFor({ state: "hidden" });
-    assert.equal(await page.locator("#tally-calendar-total").textContent(), "CN¥204.50");
-    assert.match(await page.locator("#tally-day-meta").textContent(), /CN¥12\.50/);
+    assert.equal(await page.locator("#tally-calendar-total").textContent(), "¥204.50");
+    assert.match(await page.locator("#tally-day-meta").textContent(), /¥12\.50/);
     await page.locator(".tally-record").tap(); await page.locator("#tally-date").fill("2024-03-01");
     await page.locator("#tally-submit").tap(); await page.locator("#tally-add-sheet").waitFor({ state: "hidden" });
     assert.equal(await page.locator('[data-tally-day="2024-03-01"]').getAttribute("aria-pressed"), "true");
-    assert.equal(await page.locator("#tally-calendar-total").textContent(), "CN¥512.50");
+    assert.equal(await page.locator("#tally-calendar-total").textContent(), "¥512.50");
     await page.locator('[data-tally-day="2024-03-31"]').tap(); await page.locator(".editorial-period summary").tap(); await page.locator("#tally-prev").tap();
     assert.equal(await page.locator('[data-tally-day="2024-02-29"]').getAttribute("aria-pressed"), "true");
     await page.locator('[data-tally-view="shared"]').tap();
-    assert.equal(await page.locator("#tally-calendar-total").textContent(), "CN¥90.00");
+    assert.equal(await page.locator("#tally-calendar-total").textContent(), "¥90.00");
     assert.equal(await page.locator(".tally-record").count(), 1);
     assert.ok(await page.locator('[data-record-id="month-shared"]').isVisible());
     await page.locator('[data-tally-view="personal"]').tap();
@@ -2300,10 +2303,10 @@ test("browser interactions on desktop and touch screens", async t => {
     assert.ok(await page.locator('[data-record-id="month-usd"]').evaluate(row => row.classList.contains("is-swipe-open")));
     await page.waitForTimeout(250);
     await page.locator('[data-record-id="month-usd"] .tally-record-delete').tap();
-    assert.equal(await page.locator("#tally-calendar-total").textContent(), "CN¥120.00");
+    assert.equal(await page.locator("#tally-calendar-total").textContent(), "¥120.00");
     assert.equal(await page.locator('[data-tally-day="2024-02-29"] .tally-month-amount').textContent(), "20");
     await page.locator("#undo-bar button").tap();
-    assert.equal(await page.locator("#tally-calendar-total").textContent(), "CN¥192.00");
+    assert.equal(await page.locator("#tally-calendar-total").textContent(), "¥192.00");
     await page.locator('[data-tally-layout="list"]').tap();
     assert.equal(await page.locator(".tally-record").count(), 3);
     await page.locator('[data-tally-layout="month"]').tap();
@@ -2336,7 +2339,7 @@ test("browser interactions on desktop and touch screens", async t => {
     });
     assert.equal(await page.evaluate(() => document.activeElement === window.keptMonthDay), true);
     assert.equal(await page.locator('[data-tally-day="2024-02-29"] .tally-month-amount').textContent(), "8.9m");
-    assert.match(await page.locator('[data-tally-day="2024-02-29"]').getAttribute("aria-label"), /CN¥8888902\.40/);
+    assert.match(await page.locator('[data-tally-day="2024-02-29"]').getAttribute("aria-label"), /¥8888902\.40/);
     await page.keyboard.press("ArrowRight");
     assert.equal(await page.evaluate(() => document.activeElement.dataset.tallyDay), "2024-03-01");
     await page.keyboard.press("ArrowLeft"); await page.keyboard.press("ArrowUp");
@@ -2382,16 +2385,16 @@ test("browser interactions on desktop and touch screens", async t => {
     await page.goBack(); await page.locator("#tally-add-sheet").waitFor({ state: "hidden" });
     assert.equal(await page.locator('[data-tally-day="2024-02-29"]').getAttribute("aria-pressed"), "true");
     await page.goto(`${base}/tally.html?tripFilter=focus-trip`, { waitUntil: "load" });
-    assert.equal(await page.locator("#tally-calendar-total").textContent(), "CN¥72.00");
+    assert.equal(await page.locator("#tally-calendar-total").textContent(), "¥72.00");
     await page.locator(".tally-trip-filter").tap();
-    assert.equal(await page.locator("#tally-calendar-total").textContent(), "CN¥200.00");
+    assert.equal(await page.locator("#tally-calendar-total").textContent(), "¥200.00");
     await page.locator('[data-tally-view="shared"]').tap(); await page.locator('[data-tally-day="2024-02-03"]').tap();
     await page.locator("#tally-quick-options > summary").tap();
     await page.locator("#tally-quick-amount").fill("15"); await page.locator("#tally-quick-category").fill("Shared quick entry");
     await page.locator("#tally-quick-form button[type=submit]").tap();
     const quickRecord = await page.evaluate(() => JSON.parse(localStorage.getItem("tally-book-v1")).records.find(record => record.category === "Shared quick entry"));
     assert.equal(quickRecord.date, "2024-02-03"); assert.equal(quickRecord.scope, "shared");
-    assert.equal(await page.locator("#tally-calendar-total").textContent(), "CN¥105.00");
+    assert.equal(await page.locator("#tally-calendar-total").textContent(), "¥105.00");
     await page.locator('[data-tally-view="personal"]').tap(); await page.locator('[data-tally-day="2024-02-29"]').tap();
     await page.evaluate(() => {
       sessionStorage.setItem("daily-space-view:other@gmail.com:tally", JSON.stringify({ year: 2025, month: 2, mode: "shared", layout: "list", day: "2025-02-14" }));

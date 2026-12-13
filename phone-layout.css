@@ -121,7 +121,7 @@ body.todo-mobile .workbench-agenda-link { min-height: var(--touch-target); }
 
 /* The overview carries the count; keep the phone header and agenda compact. */
 body.phone-widget-home .m-page-count { display: none; }
-body.phone-widget-home .workbench-sections { gap: var(--space-md); }
+body.phone-widget-home .workbench-sections { gap: var(--space-sm); }
 body.phone-widget-home .workbench-sections .m-task-controls { margin-bottom: var(--space-sm); }
 @media (max-width: 819px) {
   body.calendar-page #phone-calendar-month { scroll-margin-block: var(--space-md) calc(var(--safe-bottom) + var(--space-xl) * 3); }
@@ -221,7 +221,7 @@ body.todo-mobile .phone-day-plan > div > button { width: 100%; margin-top: var(-
 .phone-day-plan [role="status"]:empty { display: none; }
 
 /* The live glance and its inert swipe preview share their first three baselines. */
-body.todo-mobile .phone-workbench-overview:not([hidden]) {min-height:0;padding-bottom:var(--space-sm)}
+body.todo-mobile .phone-workbench-overview:not([hidden]) {min-height:0;padding-bottom:0}
 .phone-daily-brand {min-height:var(--touch-target);margin-bottom:0}
 .phone-workbench-overview > time,.phone-swipe-home time {padding-top:0}
 body.todo-mobile.phone-widget-home .phone-overview-summary {display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:var(--space-xs) var(--space-md);margin:0;padding:0}

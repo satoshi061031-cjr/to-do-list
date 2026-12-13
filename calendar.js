@@ -64,13 +64,7 @@
     const show = isReview(), Core = window.DailySpaceFocusCore, Tasks = window.DailySpacePageTasks;
     reviewHost.hidden = !show;
     reviewHost.setAttribute('aria-label', t('Weekly review','每周复盘'));
-    document.querySelector('.cal-mode-switch').setAttribute('aria-label', t('Calendar view','日历视图'));
     document.body.classList.toggle('is-calendar-review', show);
-    for (const button of document.querySelectorAll('[data-calendar-view]')) {
-      const review = button.dataset.calendarView === 'review';
-      button.textContent = review ? t('Review', '复盘') : t('Schedule', '日程');
-      button.setAttribute('aria-pressed', String(review === show));
-    }
     if (!show || !window.DailySpaceWorkbenchPreferences.ready()) {
       reviewVersion = ''; reviewHost.replaceChildren(); reviewStatus.hidden = true; return;
     }
@@ -103,11 +97,17 @@
       reviewVersion = version;
     } catch (error) { report(error); }
   }
-  for (const button of document.querySelectorAll('[data-calendar-view]')) {
+  const modes = document.querySelector('.cal-mode-switch');
+  const viewButtons = modes.querySelectorAll('[data-calendar-view]');
+  for (const button of viewButtons) {
     button.addEventListener('click', () => {
       const url = new URL(location.href);
       if (button.dataset.calendarView === 'review') url.searchParams.set('view', 'review');
-      else url.searchParams.delete('view');
+      else {
+        url.searchParams.delete('view');
+        // The phone timeline never overwrites the user's desktop grid preference.
+        if (!isPhoneCalendar()) window.DailySpaceView.write('calendar', { weekGrid: button.dataset.calendarView === 'grid' });
+      }
       if (url.href !== location.href) history.pushState(history.state, '', url);
       render();
     });
@@ -1549,16 +1549,19 @@
   }
 
   function syncScheduleLayout() {
-    const grid = !isPhoneCalendar() && window.DailySpaceView.read("calendar").weekGrid === true;
-    document.body.classList.toggle("cal-timeline", !grid && !isReview());
-    gridToggle.hidden = isReview() || isPhoneCalendar();
-    gridToggle.textContent = grid ? t("Timeline", "时间轴") : t("Week grid", "周网格");
+    const phone = isPhoneCalendar();
+    const grid = !phone && window.DailySpaceView.read('calendar').weekGrid === true;
+    const selected = isReview() ? 'review' : grid ? 'grid' : 'schedule';
+    const labels = { schedule: t('Schedule', '日程'), grid: t('Week grid', '周网格'), review: t('Review', '复盘') };
+    document.body.classList.toggle('cal-timeline', selected === 'schedule');
+    gridToggle.hidden = phone;
+    modes.setAttribute('aria-label', t('Calendar view', '日历视图'));
+    for (const button of viewButtons) {
+      const view = button.dataset.calendarView;
+      button.textContent = labels[view];
+      button.setAttribute('aria-pressed', String(view === selected));
+    }
   }
-  gridToggle.addEventListener("click", () => {
-    window.DailySpaceView.write("calendar", { weekGrid: document.body.classList.contains("cal-timeline") });
-    syncScheduleLayout();
-    window.dispatchEvent(new CustomEvent("daily-space-calendar-view-updated"));
-  });
   matchMedia("(max-width: 819px)").addEventListener("change", () => {
     syncScheduleLayout();
     renderSelectedDay();

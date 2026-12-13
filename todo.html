@@ -156,53 +156,53 @@
                     aria-controls="todo-slash-menu"
                     aria-autocomplete="list"
                   />
-                  <button type="submit" class="btn btn-primary add-form-submit">Add</button>
-                </div>
-                <div class="add-form-deadline">
-                  <div class="deadline-picker">
-                    <input type="hidden" id="todo-deadline" value="" />
-                    <div class="deadline-field">
-                      <button
-                        type="button"
-                        class="deadline-trigger"
-                        id="deadline-trigger"
-                        aria-expanded="false"
-                        aria-haspopup="dialog"
-                        aria-controls="calendar-panel"
-                        aria-label="Due date"
-                      >
-                        <span class="deadline-trigger-text" id="deadline-display">Pick a date…</span>
-                      </button>
-                      <button
-                        type="button"
-                        class="deadline-clear-btn"
-                        id="deadline-clear"
+                  <div class="add-form-deadline">
+                    <div class="deadline-picker">
+                      <input type="hidden" id="todo-deadline" value="" />
+                      <div class="deadline-field">
+                        <button
+                          type="button"
+                          class="deadline-trigger"
+                          id="deadline-trigger"
+                          aria-expanded="false"
+                          aria-haspopup="dialog"
+                          aria-controls="calendar-panel"
+                          aria-label="Due date"
+                        >
+                          <span class="deadline-trigger-text" id="deadline-display">Pick a date…</span>
+                        </button>
+                        <button
+                          type="button"
+                          class="deadline-clear-btn"
+                          id="deadline-clear"
+                          hidden
+                          aria-label="Clear due date"
+                          title="Clear due date"
+                        >
+                          ×
+                        </button>
+                      </div>
+                      <div
+                        class="calendar-popover"
+                        id="calendar-panel"
                         hidden
-                        aria-label="Clear due date"
-                        title="Clear due date"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="Pick a due date"
                       >
-                        ×
-                      </button>
-                    </div>
-                    <div
-                      class="calendar-popover"
-                      id="calendar-panel"
-                      hidden
-                      role="dialog"
-                      aria-modal="true"
-                      aria-label="Pick a due date"
-                    >
-                      <div class="calendar-header">
-                        <button type="button" class="calendar-nav" id="cal-prev" aria-label="Previous month">‹</button>
-                        <div class="calendar-title" id="calendar-title"></div>
-                        <button type="button" class="calendar-nav" id="cal-next" aria-label="Next month">›</button>
+                        <div class="calendar-header">
+                          <button type="button" class="calendar-nav" id="cal-prev" aria-label="Previous month">‹</button>
+                          <div class="calendar-title" id="calendar-title"></div>
+                          <button type="button" class="calendar-nav" id="cal-next" aria-label="Next month">›</button>
+                        </div>
+                        <div class="app-cal-weekdays">
+                          <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
+                        </div>
+                        <div class="app-cal-grid" id="calendar-grid"></div>
                       </div>
-                      <div class="app-cal-weekdays">
-                        <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
-                      </div>
-                      <div class="app-cal-grid" id="calendar-grid"></div>
                     </div>
                   </div>
+                  <button type="submit" class="btn btn-primary add-form-submit">Add</button>
                 </div>
                 <div
                   class="slash-menu"

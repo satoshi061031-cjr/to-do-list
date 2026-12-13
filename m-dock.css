@@ -49,8 +49,8 @@ body.has-mobile-dock .bento-rail::before {
   position: absolute;
   z-index: -1;
   pointer-events: none;
-  inset: calc(-1 * var(--space-xl)) calc(50% - 50vw) calc(-1 * (var(--safe-bottom) + 1.25rem));
-  background: linear-gradient(to top, var(--bg) calc(100% - var(--space-xl)), transparent);
+  inset: calc(-1 * var(--dock-fade-overhang, var(--space-xl))) calc(50% - 50vw) calc(-1 * (var(--safe-bottom) + 1.25rem));
+  background: linear-gradient(to top, var(--bg) calc(100% - var(--dock-fade-overhang, var(--space-xl))), transparent);
 }
 @media (prefers-reduced-transparency: reduce) {
   body.has-mobile-dock .bento-rail::before {
@@ -245,16 +245,11 @@ body.has-mobile-dock .bento-rail-lens::before {
   html:has(body.todo-mobile:not(.daily-add-visible)) { scroll-padding-bottom: calc(9.5rem + var(--safe-bottom)); }
   html:has(body.tally-page.has-mobile-dock) { scroll-padding-bottom: calc(11.5rem + var(--safe-bottom)); }
 
-  body.todo-mobile.has-mobile-dock {
+  body:is(.todo-mobile, .tally-page, .calendar-page).has-mobile-dock {
+    /* Limit the rail's own backdrop to the same 84px as the page fade. */
     --dock-fade-height: 5.25rem;
-    --dock-fade-fill: linear-gradient(to top, var(--bg), transparent);
-  }
-  body.todo-mobile:not(.daily-add-visible, .task-selecting, .m-task-editor-open, .todo-source-assigned),
-  body:is(.tally-page, .calendar-page).has-mobile-dock {
-    --dock-fade-height: clamp(10rem, 28vh, 12.25rem);
-    --dock-fade-fill: linear-gradient(to top, var(--bg) calc(var(--safe-bottom) + var(--dock-fade-height) - 4.25rem),
-      color-mix(in srgb, var(--bg) 84%, transparent) calc(var(--safe-bottom) + var(--dock-fade-height) - 3.25rem),
-      color-mix(in srgb, var(--bg) 25%, transparent) calc(var(--safe-bottom) + var(--dock-fade-height) - 1.25rem), transparent);
+    --dock-fade-overhang: 6px;
+    --dock-fade-fill: linear-gradient(to top, var(--bg) 0%, var(--bg) 52%, transparent 100%);
   }
   body.travel-page.has-mobile-dock {
     --dock-fade-height: 7.75rem;

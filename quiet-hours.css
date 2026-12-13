@@ -180,7 +180,6 @@ body .hours-sky.hours-night .phone-overview-summary {
     & .hours-columns > [data-custom-layout=false] { grid-column: 2; grid-row: 1; }
     & .hours-columns > .workbench-sections { grid-column: 1; grid-row: 1; }
     & .hours-columns > [data-custom-layout=true] { margin-bottom: var(--space-md); }
-    & .hours-columns > [data-custom-layout=true] .hours-ask { display: none; }
     & .hours-columns > [data-custom-layout=false] .workbench-overview-grid {
       display: flex;
       flex-direction: column;
@@ -196,7 +195,6 @@ body .hours-sky.hours-night .phone-overview-summary {
       border-bottom: 1px solid var(--quiet-line);
       padding: 0 0 var(--space-md);
     }
-    & .hours-columns > [data-custom-layout=false] .overview-task-card { order: 3; }
     & .hours-columns > [data-custom-layout=false] .overview-focus-card { order: 2; }
     & .hours-columns > [data-custom-layout=false] .overview-detail-band:not([hidden]) {
       display: flex;
@@ -213,12 +211,13 @@ body .hours-sky.hours-night .phone-overview-summary {
     & .hours-columns > [data-custom-layout=false] .overview-agenda-link { font: 600 1.25rem/1.4 var(--hours-title); }
     & .hours-columns > [data-custom-layout=false] .overview-agenda-time { font: 500 var(--type-meta-size)/1.4 var(--font-ui); color: var(--text-muted); order: 1; }
     & .hours-columns > [data-custom-layout=false] .overview-agenda-card h2 { font: 500 var(--type-meta-size)/1.4 var(--font-ui); color: var(--text-muted); }
-    & .hours-ask {
-      display: inline-flex; align-items: center; margin-top: var(--space-sm); padding: 0;
-      min-height: var(--touch-target); gap: var(--space-sm); border: 0; background: none;
-      color: var(--primary); cursor: pointer; font: 500 var(--type-meta-size)/1.4 var(--font-ui);
+    & .task-completion-meta {
+      font: var(--type-meta-weight) var(--type-meta-size)/var(--type-meta-lh) var(--font-ui);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      color: var(--text-muted);
     }
-    & .hours-ask svg { width: 24px; height: 24px; }
+    & .task-planning-bar { grid-column: 1 / -1; }
     & .hours-columns .task-planning-bar .task-planning-tabs { border: none; padding: 0; background: transparent; box-shadow: none; }
     & .hours-columns .task-planning-tabs > button { background: transparent; position: relative; border: none; box-shadow: none; }
     & .hours-columns .task-planning-tabs > :is(.is-active,[aria-pressed=true],[aria-selected=true])::after {
@@ -233,7 +232,7 @@ body.todo-mobile.phone-widget-home .hours-sky {
   & .editorial-hero canvas { width: 56%; }
   & .editorial-date-copy { flex: none; }
   & .editorial-month-label { font: 600 var(--type-task-size)/1.3 var(--hours-title); }
-  & .phone-daily-progress { margin-block: 22px 6px; }
+  & .phone-daily-progress { margin-block: 14px 4px; }
   /* The phone ruler sits on the page, outside the night illustration. */
   & .hours-scrubber:focus-visible::before { outline-color: var(--hours-point); }
   & .phone-daily-progress::after { content: none; }
@@ -256,6 +255,12 @@ body.todo-mobile.phone-widget-home .hours-sky {
   & .phone-daily-metrics [data-phone-overview=spend] .phone-overview-value {
     font: 400 clamp(1.15rem, 6vw, 1.75rem)/1.18 var(--hours-serif); color: var(--text);
     max-width: 100%; overflow-wrap: anywhere;
+  }
+  & :is(.phone-summary-tasks, .phone-notes-inbox) {
+    box-sizing: border-box;
+    min-height: var(--touch-target);
+    line-height: var(--type-meta-lh);
+    padding-block: 0;
   }
   & .phone-summary-tasks { margin: 0; grid-column: 1; grid-row: 2; }
   & .phone-notes-inbox { grid-column: 2; grid-row: 2; padding-inline-start: var(--space-md); }
@@ -281,17 +286,14 @@ body.todo-mobile.phone-widget-home:not(.task-selecting).has-consolidated-filters
   body.todo-mobile.phone-widget-home .hours-sky .phone-daily-progress {margin-bottom:0}
 }
 
-@media (min-width:820px) {
-  body.todo-bento .hours-columns #todo-input { min-width: 0; }
+@media (min-width: 820px) {
+  body.todo-bento .hours-columns .task-planning-bar { gap: var(--space-xs); }
+  body.todo-bento .hours-columns .task-planning-tabs > button { padding-inline: var(--space-xs); }
+  body.todo-bento .hours-columns .task-completion-meta { margin-inline-start: var(--space-sm); }
 }
-@media (min-width:820px) and (max-width:1139px) {
-  body.todo-bento .hours-columns .today-tasks #add-form {
-    grid-template-columns: auto 1fr;
-    gap: var(--space-sm);
-  }
-  body.todo-bento .hours-columns #add-form > .add-form-row { grid-column: 1/-1; }
-  body.todo-bento .hours-columns #add-form > .add-form-deadline { grid-area: 2/1; }
-  body.todo-bento .hours-columns #add-form > .workspace-task-shortcuts { grid-area: 2/2; justify-self: start; }
+@media (min-width: 820px) and (max-width: 1139px) {
+  body.todo-bento .hours-columns .task-completion-meta { order: 1; flex-basis: 100%; margin-inline-start: 0; }
+  body.todo-bento .hours-columns .task-planning-bar :is(.task-planning-options > summary,#task-select-mode) { padding-inline: var(--space-xs); }
 }
 @media (prefers-reduced-transparency: reduce) {
   .hours-sky.hours-night .editorial-hero::before { background: var(--palette-hours-midnight); }

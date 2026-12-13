@@ -73,8 +73,15 @@ body:is(.has-mobile-dock,.todo-mobile) {
   }
   & :is(#m-add-task,#calendar-capture,#tally-add-open)::before {content:"";width:18px;height:18px;background:linear-gradient(currentColor,currentColor) center/18px 1.5px no-repeat,linear-gradient(currentColor,currentColor) center/1.5px 18px no-repeat}
   & :is(#m-add-task,#tally-add-open)>span {display:none}
-  & :is(.calendar-capture-bar,.m-add-bar), & #tally-add-open:not(.is-inline) {left:auto;right:max(18px,env(safe-area-inset-right));bottom:calc(var(--safe-bottom) + 6rem);width:auto}
-  & #tally-add-open:not(.is-inline) {position:fixed;width:52px}
+  & :is(.calendar-capture-bar,.m-add-bar) {left:auto;right:max(18px,env(safe-area-inset-right));bottom:calc(var(--safe-bottom) + 6rem);width:auto}
+  & #tally-add-open:not(.is-inline) {
+    position: fixed;
+    left: auto;
+    right: max(16px, env(safe-area-inset-right));
+    bottom: calc(var(--safe-bottom) + 5.15rem);
+    width: 46px; min-width: 46px;
+    height: 46px; min-height: 46px;
+  }
   &.tally-sheet-open #tally-add-open {display:none}
   & .editorial-year {font:500 12px var(--font-ui);white-space:nowrap;color:var(--text-muted)}
   & .cal-top-copy {display:flex;align-items:center;min-width:0}

@@ -1321,7 +1321,6 @@ body.tally-page :is(.tally-period-switcher .tally-period-btn, .tally-view-switch
 /* Quiet Hours. One focusable, continuous axis for the active ledger's month. */
 body.tally-page.has-mobile-dock .tally-topbar:not(:has(*)) {display:none}
 body.tally-page.has-mobile-dock .tally-intro {margin-bottom:var(--space-sm)}
-body.tally-page.has-mobile-dock .ledger-flow .tally-transactions {margin-top:var(--space-md)}
 body.tally-page:not(.has-mobile-dock) #tally-list-total {display:none}
 body.tally-page:not(.has-mobile-dock) #tally-page-meta {display:none}
 body.tally-page:not(.has-mobile-dock) .tally-topbar {padding-bottom:var(--space-sm);border-bottom:1px solid var(--quiet-line)}
@@ -1383,7 +1382,27 @@ body.tally-page .tally-record:focus-visible {outline:2px solid var(--primary);ou
 body.tally-page .ledger-flow .tally-record-icon {width:100%;background:none}
 body.tally-page .tally-record-amount {font-variant-numeric:tabular-nums;text-align:end;overflow-wrap:anywhere;white-space:normal}
 body.tally-page:not(.has-mobile-dock) .ledger-flow .tally-record {grid-template-columns:24px minmax(0,1fr) minmax(0,max-content) var(--touch-target)}
-body.tally-page.has-mobile-dock .ledger-flow .tally-record {grid-template-columns:24px minmax(0,1fr) minmax(0,max-content)}
+body.tally-page.has-mobile-dock {
+  & .tally-app { padding-bottom: calc(var(--safe-bottom) + 9.25rem); }
+  & #tally-today-strip #tally-today-total {
+    --amount-size: clamp(50px, 14vw, 58px);
+    margin-bottom: var(--space-sm);
+  }
+  & #tally-daily-bars { height: 68px; }
+  & .tally-chart-summary { margin-top: var(--space-sm); }
+  & .ledger-flow .tally-transactions { margin-top: 12px; }
+  /* A single right edge for sums and amounts, clear of the fixed capture button
+     even when a different group scrolls into its vertical band. */
+  & .ledger-flow .tally-record-group-title:not([hidden]),
+  & .ledger-flow .tally-record {
+    padding-inline-end: calc(46px + var(--space-sm));
+  }
+  & .ledger-flow .tally-record {
+    min-height: var(--touch-target);
+    grid-template-columns: 24px minmax(0,1fr) fit-content(55%);
+    padding-block: 7px;
+  }
+}
 body.tally-page .tally-record-delete {min-width:var(--touch-target);min-height:var(--touch-target)}
 @media (min-width:960px) {
   body.tally-page:not(.has-mobile-dock) .ledger-layout:has(#tally-today-strip:not([hidden])) {

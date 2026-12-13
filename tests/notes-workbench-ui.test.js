@@ -148,6 +148,57 @@ test('private notes capture, relations and explicit Agent context on phone', { t
     await view.goBack(); await view.locator('#notes-sheet').waitFor({ state: 'hidden' });
     assert.ok(await view.locator('.task-desktop-editor').isVisible());
   });
+  await t.test('mobile notebook fits a pinned note and a checklist above the Dock with one scrollable filter row', async () => {
+    const view = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+    t.after(() => view.close());
+    view.on('pageerror', error => errors.push(error.message));
+    view.setDefaultTimeout(6000);
+    await view.route('https://**/*', route => route.abort());
+    await view.addInitScript(() => {
+      sessionStorage.setItem('daily-space-guest-save-dismissed-v1', '1');
+      localStorage.setItem('daily-space-language-v1', 'zh');
+      localStorage.setItem('dayfly-notes-v1', JSON.stringify({
+        version: 1, categories: ['设计','展览','摄影','项目','旅行','会议','生活','手记'],
+        notes: [
+          { id: 'exhibit', pinned: true, title: '冬日展览', body: '展签用暖灰色纸张。', tags: ['展览'], createdAt: Date.now() },
+          { id: 'checklist', title: '准备清单', body: '- [ ] 校对展签\n- [x] 预约打样', createdAt: Date.now() },
+        ],
+      }));
+    });
+    await view.goto(base + '/notes.html');
+    await view.locator('[data-card-id=checklist]').waitFor();
+    await view.evaluate(() => document.fonts.ready);
+    const layout = await view.evaluate(() => {
+      const box = selector => document.querySelector(selector).getBoundingClientRect();
+      const chips = document.querySelector('.note-filter-chips');
+      return {
+        singleRow: new Set([...chips.children].map(el => el.getBoundingClientRect().top)).size === 1,
+        scrollable: chips.scrollWidth > chips.clientWidth && getComputedStyle(chips).overflowX === 'auto',
+        header: box('.toolbox-back').bottom <= box('#toolbox-title').top && box('.page-action-cluster').bottom <= box('#toolbox-title').top,
+        first: box('[data-card-id=exhibit]').bottom,
+        second: box('[data-card-id=checklist]').bottom,
+        dock: box('.bento-rail').top,
+        pageWidth: document.documentElement.scrollWidth,
+      };
+    });
+    assert.ok(layout.singleRow && layout.scrollable && layout.header, JSON.stringify(layout));
+    assert.ok(layout.first < layout.second && layout.second + 24 <= layout.dock, JSON.stringify(layout));
+    assert.equal(layout.pageWidth, 390);
+    await view.locator('[data-note-filter="tag:手记"]').click();
+    assert.equal(await view.locator('.note-card').count(), 0);
+    await view.locator('[data-note-filter=all]').click();
+    await view.getByRole('searchbox').fill('冬日');
+    assert.equal(await view.locator('.note-card').count(), 1);
+    const note = view.locator('[data-card-id=exhibit]');
+    await note.locator('.note-more summary').click();
+    await note.locator('.note-context').click();
+    assert.equal(await note.locator('.note-context').getAttribute('aria-pressed'), 'true');
+    await view.locator('.note-extra summary').click();
+    await view.locator('.note-extra input').fill('https://example.com/art');
+    await view.locator('.note-capture textarea').fill('纸张样本');
+    await view.locator('.note-capture [type=submit]').click();
+    assert.ok(await view.evaluate(() => window.DailySpaceNotes.list().some(n => n.body === '纸张样本' && n.sourceUrl === 'https://example.com/art')));
+  });
   await t.test('quick capture, inline filing, empty categories, pins and the desktop Notes link',async () => {
     const ctx = await browser.newContext({viewport:{width:1440,height:900},serviceWorkers:'block'});
     t.after(()=>ctx.close());

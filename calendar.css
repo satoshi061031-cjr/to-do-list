@@ -1615,18 +1615,14 @@ body.is-calendar-review :is(#week-grid,#cal-composer,#calendar-search-options,.c
 /* Quiet Hours. The moving date cursor belongs to the persistent week head.
    Only the button labels are replaced when the selected date changes. */
 .cal-month-row, .cal-day-summary, #calendar-grid-toggle[hidden] { display:none; }
-#calendar-grid-toggle {
-  min-height:var(--touch-target); color:var(--primary); background:transparent;
-  border:0; border-radius:var(--radius-pill); padding-inline:var(--space-md); cursor:pointer;
-}
-#calendar-grid-toggle:hover { background:var(--surface-muted); }
 body.cal-timeline #week-grid {
   display:block; min-width:0; min-height:0; max-height:none; overflow:visible;
   background:transparent; border:0; box-shadow:none; padding:0; margin:0;
 }
 body.cal-timeline.phone-calendar-month-open #week-grid,
 .cal-timeline :is(#week-allday, .cal-week-body, .cal-week-corner, #cal-week-empty, #cal-upcoming),
-.cal-timeline #cal-composer :is(.cal-day-kicker, form, .selected-day-meta) { display:none; }
+.cal-timeline #cal-composer :is(.cal-day-kicker, form, .selected-day-meta, .cal-day-block:has(#day-task-form)) { display:none; }
+.cal-timeline #cal-composer .reminder-settings { margin-block:0; }
 .cal-timeline #week-head {
   --slot:max(var(--touch-target), calc(100% / 7));
   position:relative; isolation:isolate; display:grid; grid-template-columns:repeat(7, var(--slot));
@@ -1672,7 +1668,6 @@ body.cal-timeline.phone-calendar-month-open #week-grid,
   #cal-month-number { font:400 72px/1 var(--hours-serif, var(--font-editorial)); letter-spacing:-.04em; }
   #cal-month-year { white-space:pre; color:var(--text-muted); font-size:.8125rem; line-height:1.7; margin-right:auto; }
   .cal-timeline .cal-shell .cal-toolbar { flex-direction:row; }
-  .cal-timeline .cal-shell #calendar-grid-toggle { flex:none; }
   .cal-timeline #week-grid .cal-range { width:auto; background:transparent; border:0; box-shadow:none; padding:0; gap:0; }
   .cal-timeline #calendar-range { display:none; }
   .cal-timeline .cal-day-summary {
@@ -1688,7 +1683,8 @@ body.cal-timeline.phone-calendar-month-open #week-grid,
   .cal-timeline #calendar-add-event:hover { background:var(--surface-muted); }
   .cal-timeline #calendar-open-todo { order:1; min-height:var(--touch-target); align-content:center; }
   .cal-timeline #cal-composer .selected-day-head { align-items:center; }
-  .cal-timeline #calendar-alerts-btn { align-self:flex-start; }
+  /* Keep the standalone control as a fallback if the reminder client can't mount. */
+  #calendar-alerts-btn:has(+ .reminder-settings) { display:none; }
 }
 
 /* One agenda for all item types. Task and reminder controls keep their handlers. */
@@ -1698,10 +1694,6 @@ body.cal-timeline.phone-calendar-month-open #week-grid,
   --track-inset:100px; position:relative; display:flex; align-items:flex-start; min-width:0; gap:0;
   padding:0 0 0 var(--track-inset); margin:0; min-height:76px;
   border:0; border-radius:0; box-shadow:none; background:none; overflow:visible;
-}
-#cal-composer #task-list > li:not(:last-child)::before {
-  content:""; position:absolute; left:12px; top:34px; bottom:-14px; width:1px;
-  background:var(--quiet-line); border:0;
 }
 #task-list .cal-clock {
   position:absolute; left:30px; top:14px; line-height:20px; font-size:.8rem;
@@ -1715,7 +1707,7 @@ body.cal-timeline.phone-calendar-month-open #week-grid,
 #task-list :is(.calendar-task-open,.calendar-item-main) {
   display:flex; flex-direction:column; align-items:flex-start; min-width:0; flex:1; align-self:stretch;
   box-sizing:border-box; min-height:var(--touch-target); padding:10px 0 16px; gap:6px;
-  overflow-wrap:anywhere; border-bottom:1px solid var(--quiet-line);
+  overflow-wrap:anywhere;
 }
 #task-list .calendar-item-sub { display:block; margin:0; color:var(--text-muted); font-size:.8rem; line-height:1.6; }
 #task-list a.calendar-item-text { display:flex; align-items:center; min-height:var(--touch-target); color:var(--primary); }
@@ -1736,11 +1728,24 @@ body.cal-timeline.phone-calendar-month-open #week-grid,
 #cal-composer #task-list [aria-current=time] :is(.calendar-item-text,.todo-label) {
   color:var(--text); font:600 1.3rem/1.45 var(--hours-title, var(--font-editorial));
 }
+@media (min-width:820px) {
+  #cal-composer #task-list > li { border-bottom:1px solid var(--quiet-line); }
+  #cal-composer #task-list :is(.calendar-task-open,.calendar-item-main) { border:0; border-radius:0; box-shadow:none; }
+}
 @media (max-width:819px) {
   .cal-timeline #week-head .cal-week-day { height:72px; }
-  body.cal-timeline #cal-composer { padding-top:var(--space-md); border-top:1px solid var(--quiet-line); }
+  body.cal-timeline .cal-board { gap:14px; }
+  body.cal-timeline .cal-shell :is(.cal-top,#week-grid,#cal-composer) {
+    flex:0 0 auto; min-height:0; height:auto; margin:0; padding-bottom:0;
+  }
+  body.cal-timeline #cal-composer { padding-top:16px; border-top:1px solid var(--quiet-line); }
+  /* Keep the disclosure arrow beside its label, clear of the floating capture button. */
+  .cal-timeline #cal-composer .reminder-settings summary { width:fit-content; }
   #cal-composer #task-list > li { --track-inset:36px; padding-top:24px; min-height:64px; }
-  #cal-composer #task-list > li:not(:last-child)::before { left:14px; top:38px; bottom:-8px; }
+  #cal-composer #task-list > li:not(:last-child)::before {
+    content:""; position:absolute; left:14px; top:38px; bottom:-8px; width:1px;
+    background:var(--quiet-line); border:0;
+  }
   #task-list .cal-clock { left:36px; top:0; font-size:.75rem; }
   #task-list .cal-clock::before { left:-27px; }
   #task-list .todo-item .cal-clock::before { display:none; }

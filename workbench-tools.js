@@ -12,7 +12,21 @@
     document.querySelectorAll('[data-history-open]').forEach(element => element.remove());
     const templates = document.querySelector('.workspace-task-shortcuts');
     const host = document.querySelector('#m-task-form .m-task-body') || document.getElementById('add-form');
-    if (templates && host) { templates.dataset.taskTemplates = ''; host.append(templates); }
+    if (templates && host) {
+      templates.dataset.taskTemplates = '';
+      const date = host.querySelector('.add-form-deadline');
+      if (date) {
+        date.after(templates);
+        const button = templates.querySelector('button');
+        const label = () => { button.title = button.textContent; };
+        label();
+        window.addEventListener('daily-space-locale-changed', label);
+        const status = host.querySelector('.quick-task-voice-status');
+        if (status) host.append(status);
+      } else host.append(templates);
+    }
+    const completion = document.querySelector('.task-completion-meta');
+    if (completion) document.querySelector('.task-planning-tabs')?.after(completion);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true }); else boot();
 })();

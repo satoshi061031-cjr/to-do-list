@@ -56,9 +56,15 @@
     const team = teamRequested() || isTeamMode();
     document.getElementById('personal-controls').hidden = team;
     document.getElementById('team-controls').hidden = !team;
-    document.querySelector('.planner-board-scroll').hidden = team && !isTeamMode();
-    document.querySelector('.planner-toolbar').hidden = team && !isTeamMode();
-    if (team && !isTeamMode()) document.getElementById('planner-status-strip').hidden = true;
+    const unavailable = team && !isTeamMode();
+    plannerBoardScrollEl.hidden = unavailable;
+    document.querySelector('.planner-toolbar').hidden = unavailable;
+    plannerStatusStripEl.hidden = !isMobileSidebar() || !plannerColumns.length || unavailable;
+    // Phone tools live outside the toolbar, so mirror the same board visibility.
+    plannerSearchField.hidden = unavailable;
+    plannerClearDoneBtn.hidden = unavailable || !plannerEntries.some(entry => entry.completed);
+    syncBoardPicker(team, unavailable);
+    progress.hidden = unavailable || !plannerEntries.length;
     for (const btn of document.querySelectorAll('[data-project-mode]')) btn.setAttribute('aria-pressed', String((btn.dataset.projectMode === 'team') === team));
     const assigned = document.getElementById('assigned-to-me');
     assigned.textContent = t('Assigned to me','指派给我')+' ('+(isTeamMode() ? plannerEntries.filter(e => e.assigneeUserId === sessionUserId && !e.completed).length : 0)+')';
@@ -159,6 +165,8 @@
   const plannerModeBadgeEl = document.getElementById("planner-mode-badge");
   const plannerCrumbBoardEl = document.getElementById("planner-crumb-board");
   const plannerMetaLineEl = document.getElementById("planner-meta-line");
+  const boardPicker = document.querySelector(".planner-board-picker");
+  const boardToggle = document.getElementById("planner-board-toggle");
   const progress = document.createElement('span');
   progress.className = 'planner-progress';
   progress.hidden = true;
@@ -227,9 +235,7 @@
 
   function renderStatusStrip() {
     if (!plannerStatusStripEl) return;
-    const phone = isMobileSidebar();
-    plannerStatusStripEl.hidden = !phone || plannerColumns.length === 0;
-    if (plannerStatusStripEl.hidden) {
+    if (!isMobileSidebar() || !plannerColumns.length) {
       plannerStatusStripEl.innerHTML = "";
       return;
     }
@@ -1777,13 +1783,13 @@
       row.addEventListener("click", (e) => {
         if (e.target.closest(".category-remove")) return;
         if (e.target.closest(".planner-name-input")) return;
-        selectPersonalPlanner(pl.id);
+        chooseBoard(() => selectPersonalPlanner(pl.id));
       });
       row.addEventListener("keydown", (e) => {
         if (e.key === "Enter" || e.key === " ") {
-          if (e.target === nameInput) return;
+          if (e.target !== row) return;
           e.preventDefault();
-          selectPersonalPlanner(pl.id);
+          chooseBoard(() => selectPersonalPlanner(pl.id));
         }
       });
 
@@ -1826,12 +1832,12 @@
         }
         row.addEventListener("click", (e) => {
           if (e.target.closest(".category-remove")) return;
-          selectTeamBoard(board.id);
+          chooseBoard(() => selectTeamBoard(board.id));
         });
         row.addEventListener("keydown", (e) => {
-          if (e.key === "Enter" || e.key === " ") {
+          if (e.target === row && (e.key === "Enter" || e.key === " ")) {
             e.preventDefault();
-            selectTeamBoard(board.id);
+            chooseBoard(() => selectTeamBoard(board.id));
           }
         });
         li.appendChild(row);
@@ -2039,7 +2045,6 @@
     renderModeControls();
     window.DailySpaceLayoutMotion?.cancel(plannerBoardEl);
     const boardName = (() => {
-      if (teamRequested() && !isTeamMode()) return selectedWorkspaceName || t('Team workspace','团队空间');
       if (isTeamMode()) {
         const board = teamBoards.find((item) => item.id === selectedTeamBoardId);
         return board ? board.name : "Team board";
@@ -2062,8 +2067,8 @@
     const monthLine = now.toLocaleDateString(uiLocale(), { month: "long", year: "numeric" });
     const total = plannerEntries.length;
     const done = plannerEntries.filter((e) => e.completed).length;
-    progress.hidden = !total || (teamRequested() && !isTeamMode());
-    progress.textContent = progress.hidden ? '' : t(done + ' / ' + total + ' done', '已完成 ' + done + ' / ' + total);
+    const ratio = done + ' / ' + total;
+    progress.textContent = !total ? '' : t(ratio + ' done', isMobileSidebar() ? ratio + ' 已完成' : '已完成 ' + ratio);
     progress.style.setProperty('--completed', (total ? done / total * 100 : 0) + '%');
     if (plannerMetaLineEl) {
       if (plannerColumns.length === 0) {
@@ -2078,10 +2083,7 @@
         plannerMetaLineEl.textContent = `${monthLine} · ${done} completed · ${total - done} open`;
       }
     }
-    plannerClearDoneBtn.hidden = done === 0;
     renderAssigneeBar();
-
-    if (plannerBoardScrollEl instanceof HTMLElement) plannerBoardScrollEl.hidden = false;
 
     const isEmpty = plannerColumns.length === 0;
     if (plannerBoardEmptyEl instanceof HTMLElement) {
@@ -2113,16 +2115,68 @@
 
   sidebarTrigger.addEventListener("click", () => toggleSidebar());
   sidebarBackdrop.addEventListener("click", () => closeSidebar());
-  function syncPlannerTools() {
-    const target = isMobileSidebar() ? plannerTools.querySelector(".workspace-menu-panel") : plannerToolbarActions;
-    target.prepend(plannerSearchField, plannerClearDoneBtn);
+  // Keep the original guarded board rows, rename inputs and delete actions.
+  // Only the visible board list moves into the phone disclosure.
+  function syncBoardPicker(team, unavailable) {
+    const list = team ? plannerTeamBoardListEl : plannerWorkspaceListEl;
+    const current = boardPicker.querySelector("ul");
+    const phone = isMobileSidebar();
+    if (current && (!phone || current !== list)) {
+      boardPicker.open = false;
+      boardPicker.after(current);
+    }
+    boardPicker.hidden = !phone || unavailable;
+    if (unavailable) boardPicker.open = false;
+    if (phone && current !== list) {
+      list.before(boardPicker);
+      boardPicker.append(list);
+      boardToggle.append(progress);
+    } else if (!phone && current) {
+      document.querySelector(".planner-heading-row h1").after(progress);
+    }
+  }
+
+  function chooseBoard(select) {
+    if (boardPicker.open) {
+      boardPicker.open = false;
+      boardToggle.focus({ preventScroll: true });
+    }
+    select();
+  }
+
+  function labelPlannerTools() {
     plannerSearchInput.placeholder = t("Search this board…", "搜索此看板…");
+    plannerTools.querySelector("summary").setAttribute("aria-label", isMobileSidebar()
+      ? t("Search cards", "搜索卡片") : t("More options", "更多选项"));
+    toggleNewPlannerBtn.querySelector(".planner-new-short").textContent = t("+ New board", "+ 新建空间");
+  }
+
+  function syncPlannerTools() {
+    const phone = isMobileSidebar();
+    const menu = plannerTools.querySelector(".workspace-menu-panel");
+    const modes = document.querySelector(".workspace-modes");
+    const actions = document.querySelector(".planner-heading-actions");
+    const globalSearch = actions.querySelector("[data-workspace-search]");
+    if (phone) {
+      actions.before(modes);
+      if (globalSearch) menu.append(globalSearch);
+    } else {
+      document.querySelector(".project-command-bar").prepend(modes);
+      if (globalSearch) actions.prepend(globalSearch);
+    }
+    (phone ? menu : plannerToolbarActions).prepend(plannerSearchField, plannerClearDoneBtn);
+    labelPlannerTools();
     plannerTools.open = false;
   }
-  syncPlannerTools();
-  document.getElementById("planner-manage").addEventListener("click", () => {
+  // Shared header controls are installed by theme.js on DOMContentLoaded.
+  document.addEventListener("DOMContentLoaded", syncPlannerTools);
+  document.getElementById("planner-manage").addEventListener("click", event => {
     plannerTools.open = false;
     document.querySelector('[data-project-mode][aria-pressed=true]')?.focus();
+    if (!boardPicker.hidden) {
+      event.stopPropagation();
+      boardPicker.open = true;
+    }
   });
   plannerClearDoneBtn.addEventListener("click", () => {
     plannerTools.open = false;
@@ -2194,7 +2248,7 @@
   });
 
   window.addEventListener("daily-space-locale-changed", () => {
-    plannerSearchInput.placeholder = t("Search this board…", "搜索此看板…");
+    labelPlannerTools();
     if (personalReady && !isTeamMode() && ensureFixedKanbanColumns()) savePlannerState();
     renderPlannerSidebar();
     renderPlanner();

@@ -41,6 +41,30 @@ test('calendar week grid: drag tasks and reminders into time slots, with keyboar
   await page.goto(`${base}/calendar.html`, { waitUntil: 'load' });
   assert.deepEqual(await page.locator('#task-list > li').evaluateAll(rows => rows.map(row => row.dataset.id || row.dataset.reminderId)),
     ['r1', 't1', 'u1'], 'Tasks and reminders share the timeline in time order, then anytime tasks');
+  const modes = page.locator('.cal-mode-switch');
+  const activeMode = () => modes.locator('[aria-pressed=true]').getAttribute('data-calendar-view');
+  assert.deepEqual(await modes.locator('button:visible').allTextContents(), ['Schedule', 'Week grid', 'Review']);
+  assert.equal(await activeMode(), 'schedule');
+  assert.ok(await page.locator('#task-list > li').evaluateAll(rows => rows.every(row => {
+    const style = getComputedStyle(row);
+    const content = getComputedStyle(row.querySelector('.calendar-item-main, .calendar-task-open'));
+    return style.borderBottomWidth === '1px' && style.borderRadius === '0px' && style.boxShadow === 'none'
+      && content.borderBottomWidth === '0px' && content.borderRadius === '0px';
+  })), 'Each timeline row has a single, straight divider');
+  const alerts = page.locator('#cal-composer .reminder-settings');
+  assert.equal(await page.locator('#calendar-alerts-btn').isVisible(), false);
+  await alerts.locator('summary').press('Enter');
+  assert.ok(await alerts.locator('button').isVisible(), 'The disclosure still offers notification controls');
+  await alerts.locator('summary').press('Enter');
+  await modes.locator('[data-calendar-view=review]').press('Enter');
+  assert.equal(await activeMode(), 'review');
+  assert.ok(await page.locator('#calendar-review').isVisible());
+  await modes.locator('#calendar-grid-toggle').press('Enter');
+  assert.equal(await activeMode(), 'grid');
+  assert.ok(await page.locator('.cal-week-body').isVisible());
+  await modes.locator('[data-calendar-view=schedule]').click();
+  assert.equal(await activeMode(), 'schedule');
+  assert.equal(await page.locator('.cal-week-body').isVisible(), false);
   const selected = page.locator('#week-head [aria-pressed=true]');
   assert.equal(await selected.getAttribute('data-date'), today);
   const initial = await page.locator('#week-head').evaluate(el => el.style.getPropertyValue('--cal-index'));
@@ -124,5 +148,21 @@ test('calendar week grid: drag tasks and reminders into time slots, with keyboar
   assert.deepEqual([saved.dueTime,saved.plannedTime,saved.estimateMinutes],['10:00','14:30',30]);
   const slot = await page.locator('.cal-event-task[data-task-id=t1]').boundingBox();
   assert.ok(Math.abs(slot.height - hourPx / 2) < 4,'The planned block occupies half an hour');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.cal-top-main .cal-mode-switch').waitFor();
+  assert.deepEqual(await modes.locator('button:visible').allTextContents(), ['Schedule', 'Review']);
+  assert.equal(await activeMode(), 'schedule');
+  const phoneGap = () => page.evaluate(() => {
+    const head = document.getElementById('week-head').getBoundingClientRect();
+    const composer = document.getElementById('cal-composer');
+    return [Math.round(composer.getBoundingClientRect().top - head.bottom), getComputedStyle(composer).paddingTop];
+  });
+  assert.deepEqual(await phoneGap(), [14, '16px']);
+  await page.locator('#week-head [aria-pressed=false]').first().click();
+  assert.ok(await page.locator('#task-empty').isVisible());
+  assert.deepEqual(await phoneGap(), [14, '16px'], 'Empty days do not stretch the phone week strip');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await modes.locator('#calendar-grid-toggle').waitFor();
+  assert.equal(await activeMode(), 'grid', 'A narrow viewport preserves the desktop grid preference');
   assert.deepEqual(errors, []);
 });

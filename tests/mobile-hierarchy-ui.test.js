@@ -370,6 +370,11 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
         const box = await page.locator(button).boundingBox(), dock = await page.locator('.bento-rail').boundingBox();
         assert.ok(box && box.width===box.height && box.width>=44 && box.y+box.height<dock.y,route+' '+theme);
         assert.equal(await page.locator(button).evaluate(el=>getComputedStyle(el).borderRadius),'50%');
+        assert.equal(await page.evaluate(() => getComputedStyle(document.body).getPropertyValue('--dock-fade-height').trim()), '5.25rem');
+        const fadeTop = await page.locator('.bento-rail').evaluate(rail =>
+          rail.getBoundingClientRect().top + parseFloat(getComputedStyle(rail, '::before').top));
+        assert.ok(fadeTop >= page.viewportSize().height - 84, 'dock backdrop stays inside the page fade');
+        if (route === 'tally') assert.equal(box.width, 46);
       }
     }
     const media = await page.context().newCDPSession(page);
@@ -478,7 +483,9 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
       await page.setViewportSize({ width, height: 900 });
       await settled(page);
       assert.equal(new URL(page.url()).pathname, '/todo.html');
+      await overview.waitFor({state: width >= 820 ? 'visible' : 'hidden'});
       assert.equal(await overview.isVisible(), width >= 820);
+      assert.equal(await page.locator('.task-completion-meta').isVisible(), width >= 820);
       assert.equal(await sky.isVisible(), width >= 820, 'Desktop sky at ' + width);
       assert.equal(await sky.locator('.hours-scrubber').isVisible(), width >= 820);
       assert.ok(await page.locator('#todo-list .todo-item').first().isVisible());
@@ -491,6 +498,7 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
     });
     await overview.waitFor({ state: 'hidden' });
     assert.equal(await sky.isVisible(), false);
+    assert.equal(await page.locator('.task-completion-meta').textContent(), '');
   });
 
   await t.test('Quiet Hours keyboard ring clears the dawn and night labels on phone and desktop', async () => {
@@ -530,22 +538,26 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
     assert.equal(await page.locator('.overview-agenda-link').textContent(), 'Meet the client');
     await page.locator('.hours-scrubber').press('Escape');
     assert.equal(await page.locator('.overview-agenda-link').textContent(), 'Prepare the design review');
-    await page.locator('.hours-ask').click();
-    assert.equal(await page.locator('.todo-agent-input').inputValue(), 'Plan my day');
+    assert.equal(await page.locator('.hours-ask, [data-overview-agent]').count(), 0);
+    await page.locator('[data-workspace-agent]').click();
+    assert.equal(await page.locator('.todo-agent-input').inputValue(), '');
     assert.equal(await page.locator('.todo-agent-panel').isVisible(), true);
     await page.locator('.todo-agent-input').fill('An unsent draft');
     await page.keyboard.press('Escape');
     await page.locator('#todo-agent-overlay').waitFor({state: 'hidden'});
-    await page.locator('.hours-ask').click();
+    await page.locator('[data-workspace-agent]').click();
     assert.equal(await page.locator('.todo-agent-input').inputValue(), 'An unsent draft');
     await page.keyboard.press('Escape');
     await page.locator('#todo-agent-overlay').waitFor({state: 'hidden'});
     for (const width of [820, 1024, 1140, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await settled(page);
-      const fields = await page.locator('#add-form .add-form-submit, #add-form .deadline-field, #add-form .workspace-task-shortcuts button').evaluateAll(els =>
+      const fields = await page.locator('#add-form :is(#todo-input, .deadline-field, .workspace-task-shortcuts button, .quick-task-voice, .add-form-submit)').evaluateAll(els =>
         els.map(el => el.getBoundingClientRect().toJSON()).filter(rect => rect.width));
-      assert.ok(fields.length >= 3);
+      assert.ok(fields.length >= 4);
+      assert.ok(fields[0].width > 60, 'task text has room at ' + width);
+      assert.ok(fields.every((rect, i) => Math.abs(rect.y - fields[0].y) < 1 && (!i || rect.x >= fields[i-1].right)), 'one ordered row at ' + width);
+      assert.ok(await page.locator('#add-form .add-form-submit').evaluate(el => el === el.parentElement.lastElementChild));
       for (const [i, a] of fields.entries()) for (const b of fields.slice(i + 1)) {
         assert.ok(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top, 'Overlapping quick entry at ' + width);
       }

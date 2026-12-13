@@ -76,8 +76,32 @@ test('headline totals use the same currency display as records in English and Ch
     }
     await page.locator('html[lang^=' + language + '] .tally-record-amount').first().waitFor();
     for (const selector of ['#tally-today-total', '#tally-week-total', '#tally-month-total', '.tally-record-amount']) {
-      assert.equal((await page.locator(selector).first().textContent()).trim(), 'CN¥35.59');
+      assert.equal((await page.locator(selector).first().textContent()).trim(), '¥35.59');
     }
+  }
+});
+
+test('phone totals stay above the fade and clear of the capture button across date groups', async t => {
+  const base = await startServer(t), browser = await launch(t);
+  const records = [18.5, 6, 62, 35, 72, 90].map((amount, index) => ({
+    id: 'e' + index, date: index < 3 ? '2026-12-13' : '2026-12-12', amount, currency: 'CNY', category: 'Food', note: 'Lunch'
+  }));
+  const { page } = await guestPage(browser, t, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, { baseCurrency: 'CNY', budget: 1200, budgetConfigured: true, records });
+  await page.clock.setFixedTime(new Date('2026-12-13T10:45:00Z'));
+  await page.goto(base + '/tally.html');
+  await page.locator('.tally-record-amount').nth(2).waitFor();
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
+    const button = await page.locator('#tally-add-open').boundingBox();
+    assert.equal(button.width, 46);
+    assert.equal(button.height, 46);
+    assert.equal(button.x + button.width, 374);
+    assert.equal((await page.locator('#tally-daily-bars').boundingBox()).height, 68);
+    const rows = await page.locator('.tally-record-amount').evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().toJSON()));
+    assert.equal(rows.length, 6);
+    assert.ok(rows[2].bottom < button.y);
+    assert.ok(rows.every(row => row.right < button.x), 'no running amount can pass behind +');
+    assert.equal(await page.locator('#tally-today-total .editorial-fraction').textContent(), '.50');
   }
 });
 
@@ -93,8 +117,8 @@ test('weekly spending includes the opening Sunday and closing Saturday only with
   await page.clock.setFixedTime(new Date('2026-12-06T00:45:00+08:00'));
   await page.goto(base + '/tally.html');
   await page.locator('.tally-record-amount').first().waitFor();
-  assert.equal(await page.locator('#tally-today-total').textContent(), 'CN¥35.59');
-  assert.equal(await page.locator('#tally-week-total').textContent(), 'CN¥45.59');
+  assert.equal(await page.locator('#tally-today-total').textContent(), '¥35.59');
+  assert.equal(await page.locator('#tally-week-total').textContent(), '¥45.59');
 });
 
 test('watch pairing opens in ledger settings on desktop and mobile and clears the code on disconnect', async t => {
@@ -125,16 +149,25 @@ test('spending insights chart the personal ledger, navigate months and turn subs
   assert.equal(await insights.evaluate(el => el.open), true, 'open on desktop');
   assert.deepEqual(await page.evaluate(() => [document.getElementById('tally-spending-insights').previousElementSibling.id, document.getElementById('tally-spending-insights').nextElementSibling.id]),
     ['tally-quick-options', 'tally-planning'], 'placed just before Budgets & bills');
-  assert.equal(await insights.locator(':scope > summary').textContent(), 'Spending insights · 2 possible subscriptions');
+  assert.equal(await insights.locator(':scope > summary').textContent(), 'Trends & subscriptions · 2 possible subscriptions');
 
+  assert.ok(await page.locator('#ledger-category-rows').isVisible());
+  assert.equal(await insights.locator('.tally-category-bars').isVisible(), false);
+  assert.equal(await insights.locator('.tally-insight-total strong').isVisible(), false);
+  assert.equal(await insights.locator('#tally-categories-heading').textContent(), 'Month over month');
+  assert.ok(await insights.locator('.tally-insight-total span').isVisible());
+  // Narrow layouts keep the detailed breakdown. Verify it reappears without reloading.
+  await page.setViewportSize({ width: 900, height: 900 });
+  await insights.locator('.tally-category-bars').waitFor();
+  assert.equal(await page.locator('#ledger-category-rows').isVisible(), false);
   // This month by category: base currency, personal only, top six plus Other.
   assert.equal(await page.locator('#tally-categories-heading').textContent(), 'This month by category');
-  assert.equal(await insights.locator('.tally-insight-total strong').textContent(), `CN¥${THIS_MONTH_TOTAL.toFixed(2)}`);
+  assert.equal(await insights.locator('.tally-insight-total strong').textContent(), `¥${THIS_MONTH_TOTAL.toFixed(2)}`);
   const change = Math.round(Math.abs((THIS_MONTH_TOTAL - LAST_MONTH_TOTAL) / LAST_MONTH_TOTAL * 100));
-  assert.equal(await insights.locator('.tally-insight-total span').textContent(), `↑ ${change}% vs ${monthName(-1, { month: 'long' })} (CN¥${LAST_MONTH_TOTAL.toFixed(2)})`);
+  assert.equal(await insights.locator('.tally-insight-total span').textContent(), `↑ ${change}% vs ${monthName(-1, { month: 'long' })} (¥${LAST_MONTH_TOTAL.toFixed(2)})`);
   const rows = insights.locator('.tally-category-row');
   assert.deepEqual(await rows.locator('.tally-category-name').allTextContents(), ['Rent', 'Groceries', 'Dining', 'Travel', 'Coffee', 'Transport', 'Other · 4 categories']);
-  assert.equal(await rows.first().locator('.tally-category-value').textContent(), `CN¥4200.00 · ${Math.round(4200 / THIS_MONTH_TOTAL * 100)}%`);
+  assert.equal(await rows.first().locator('.tally-category-value').textContent(), `¥4200.00 · ${Math.round(4200 / THIS_MONTH_TOTAL * 100)}%`);
   assert.equal(await rows.last().getAttribute('class'), 'tally-category-row is-other');
   assert.match(await insights.locator('.tally-category-bars').getAttribute('aria-label'), new RegExp(`^Spending by category, ${monthName(0)}: Rent \\d+%, Groceries`));
   assert.equal(await rows.first().locator('.tally-category-track').getAttribute('aria-hidden'), 'true');
@@ -146,8 +179,8 @@ test('spending insights chart the personal ledger, navigate months and turn subs
   for (const text of await bars.locator('.tally-trend-value').allTextContents()) assert.ok(text.trim(), 'value text');
   assert.equal(await bars.nth(0).locator('.tally-trend-value').textContent(), '–', 'a month without spending says so');
   assert.equal(await bars.nth(5).getAttribute('aria-pressed'), 'true');
-  assert.match(await bars.nth(5).getAttribute('aria-label'), new RegExp(`^${monthName(0)} so far · CN¥${THIS_MONTH_TOTAL.toFixed(2)} · 10 expenses$`));
-  assert.match(await insights.locator('.tally-trend').getAttribute('aria-label'), /^Monthly personal spending, .+\. Highest: .+, CN¥\d+\.\d\d\.$/);
+  assert.match(await bars.nth(5).getAttribute('aria-label'), new RegExp(`^${monthName(0)} so far · ¥${THIS_MONTH_TOTAL.toFixed(2)} · 10 expenses$`));
+  assert.match(await insights.locator('.tally-trend').getAttribute('aria-label'), /^Monthly personal spending, .+\. Highest: .+, ¥\d+\.\d\d\.$/);
 
   // Choosing a bar moves the ledger to that month; the chart window stays put.
   await bars.nth(4).click();
@@ -163,10 +196,13 @@ test('spending insights chart the personal ledger, navigate months and turn subs
   assert.equal(await page.locator('#tally-month-title').textContent(), monthName(0));
   assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-pressed')), 'true');
 
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await insights.locator('.tally-category-bars').waitFor({state: 'hidden'});
+  assert.ok(await page.locator('#ledger-category-rows').isVisible());
   // "Add as bill" goes through the recurring-bill save path and records nothing yet.
   const recordsBefore = (await stored(page)).records.length;
   const netflix = insights.locator('[data-subscription-key="netflix"]');
-  assert.equal(await netflix.locator('strong').textContent(), 'Netflix · CN¥68.00 / month');
+  assert.equal(await netflix.locator('strong').textContent(), 'Netflix · ¥68.00 / month');
   await netflix.getByRole('button', { name: 'Add as bill', exact: true }).click();
   let book = await stored(page);
   assert.equal(book.records.length, recordsBefore);
@@ -174,7 +210,7 @@ test('spending insights chart the personal ledger, navigate months and turn subs
     [['Netflix', 68, 'CNY', 'Streaming', 'monthly', day(1, 1), true]]);
   assert.equal(await netflix.count(), 0);
   assert.match(await insights.locator('.tally-planning-status').textContent(), /Netflix is now a recurring bill/);
-  assert.equal(await insights.locator(':scope > summary').textContent(), 'Spending insights · 1 possible subscription');
+  assert.equal(await insights.locator(':scope > summary').textContent(), 'Trends & subscriptions · 1 possible subscription');
   await page.locator('#tally-planning > summary').click();
   assert.equal(await page.locator('#tally-planning [data-recurring-bill-id]').count(), 1);
 
@@ -190,7 +226,7 @@ test('spending insights chart the personal ledger, navigate months and turn subs
   await spotify.getByRole('button', { name: 'Not a subscription', exact: true }).click();
   await page.reload();
   assert.equal(await page.locator('[data-subscription-key="spotify"]').count(), 0);
-  assert.equal(await page.locator('#tally-spending-insights > summary').textContent(), 'Spending insights');
+  assert.equal(await page.locator('#tally-spending-insights > summary').textContent(), 'Trends & subscriptions');
   assert.deepEqual(errors, []);
 
   await t.test('quiet months show calm empty states', async () => {
@@ -200,9 +236,9 @@ test('spending insights chart the personal ledger, navigate months and turn subs
     assert.equal(await panel.locator('.tally-category-bars').isVisible(), false);
     assert.equal(await panel.locator('.tally-insight-total').isVisible(), false);
     const messages = await panel.locator('.tally-insight-empty').evaluateAll(nodes => nodes.filter(node => !node.hidden).map(node => node.textContent));
-    assert.equal(messages.length, 2);
-    assert.equal(messages[0], 'No personal expenses this month yet.');
-    assert.match(messages[1], new RegExp(`^No personal expenses in ${monthName(-5, { month: 'long' })}.+${monthName(0)}\\.$`));
+    assert.equal(await empty.page.locator('#ledger-category-empty').innerText(), 'No expenses this month.');
+    assert.equal(messages.length, 1, 'no second empty category summary');
+    assert.match(messages[0], new RegExp(`^No personal expenses in ${monthName(-5, { month: 'long' })}.+${monthName(0)}\\.$`));
     assert.equal(await panel.locator('.tally-trend').isVisible(), false);
     assert.equal(await panel.locator('#tally-subscriptions-heading').isVisible(), false);
     assert.deepEqual(empty.errors, []);
@@ -366,11 +402,12 @@ test('Quiet Hours previews converted spending without writing a filter into cale
   const chart = page.locator('#tally-daily-chart'), total = page.locator('#tally-today-total');
   const rows = page.locator('.tally-record'), clear = page.locator('#tally-show-all');
   const before = await stored(page);
+  assert.ok(await page.locator('#tally-spending-insights .tally-category-bars').isVisible(), 'trip totals never replace the whole personal breakdown');
   assert.equal(await chart.getAttribute('aria-valuemax'), '29');
-  assert.equal(await page.locator('#tally-chart-total').textContent(), 'CN¥71.00');
+  assert.equal(await page.locator('#tally-chart-total').textContent(), '¥71.00');
   const box = await chart.boundingBox();
   await page.mouse.move(box.x + 6, box.y + 24);
-  assert.equal(await total.textContent(), 'CN¥63.00');
+  assert.equal(await total.textContent(), '¥63.00');
   assert.equal(await rows.count(), 2);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width - 3, box.y + 24, { steps: 8 });
@@ -398,7 +435,7 @@ test('Quiet Hours previews converted spending without writing a filter into cale
   await chart.press('Enter');
   await page.locator('[data-tally-view="shared"]').click();
   assert.equal(await clear.isVisible(), false);
-  assert.equal(await page.locator('#tally-chart-total').textContent(), 'CN¥3.00');
+  assert.equal(await page.locator('#tally-chart-total').textContent(), '¥3.00');
   await chart.press('Home');
   await chart.press('Enter');
   await page.locator('#tally-next').click();
@@ -421,7 +458,7 @@ test('Quiet Hours chart owns the horizontal gesture on phones and clears the act
   await touch('touchEnd');
   await clear.waitFor();
   assert.equal(await chart.getAttribute('aria-valuenow'), '1');
-  assert.equal(await page.locator('#tally-today-total').textContent(), 'CN¥' + THIS_MONTH_TOTAL.toFixed(2));
+  assert.equal(await page.locator('#tally-today-total').textContent(), '¥' + THIS_MONTH_TOTAL.toFixed(2));
   assert.match(page.url(), /tally\.html$/);
   await page.locator('#tally-add-open').tap();
   assert.equal(await page.locator('#tally-date').inputValue(), day(0, 1));
@@ -437,7 +474,7 @@ test('Quiet Hours chart owns the horizontal gesture on phones and clears the act
     window.dispatchEvent(new CustomEvent('daily-space-auth-updated'));
   });
   assert.equal(await clear.isVisible(), false);
-  assert.equal(await page.locator('#tally-chart-total').textContent(), 'CN¥0.00');
-  assert.equal(await page.locator('#tally-today-total').textContent(), 'CN¥0.00');
+  assert.equal(await page.locator('#tally-chart-total').textContent(), '¥0.00');
+  assert.equal(await page.locator('#tally-today-total').textContent(), '¥0.00');
   assert.deepEqual(errors, []);
 });

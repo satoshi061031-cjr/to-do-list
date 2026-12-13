@@ -1361,18 +1361,68 @@ body.personal-workbench .today-progress { display: none; }
 /* Desktop quick add: input, due-date chip and Templates sit on one line, and the
    date's clear (×) lives inside the chip so it clearly belongs to the date. */
 @media (min-width: 820px) {
-  body.todo-bento .today-tasks .add-form { grid-template-columns: minmax(0, 1fr) auto auto; column-gap: var(--space-sm); }
-  body.todo-bento .today-tasks .add-form > .add-form-row { grid-row: 1; grid-column: 1; }
-  body.todo-bento .today-tasks .add-form > .add-form-deadline { grid-row: 1; grid-column: 2; }
-  body.todo-bento .today-tasks .add-form > .workspace-task-shortcuts { grid-row: 1; grid-column: 3; margin: 0; }
+  body.todo-bento .today-tasks #add-form {
+    grid-template-columns: minmax(0, 1fr);
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--quiet-line);
+    background: var(--panel-fill);
+    padding: var(--space-xs);
+  }
+  body.todo-bento .today-tasks #add-form:focus-within { border-color: var(--primary); }
+  body.todo-bento .today-tasks #add-form .add-form-row {
+    padding: 0;
+    gap: var(--space-xs);
+    align-items: center;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  body.todo-bento .today-tasks #todo-input {
+    min-width: 0;
+    flex: 1 1 0;
+    height: var(--touch-target);
+    min-height: var(--touch-target);
+    padding: 0 var(--space-sm);
+    border: 0;
+    box-shadow: none;
+    background: transparent;
+    text-overflow: ellipsis;
+  }
+  body.todo-bento .today-tasks #add-form .add-form-submit {
+    min-height: var(--touch-target);
+    border-radius: var(--radius-sm);
+    padding-block: 0;
+  }
+  body.todo-bento .today-tasks #add-form .workspace-task-shortcuts button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--touch-target);
+    height: var(--touch-target);
+    padding: 0;
+    font-size: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  body.todo-bento .today-tasks #add-form .workspace-task-shortcuts button::before {
+    content: '';
+    width: 18px;
+    height: 18px;
+    background: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7'%3E%3Crect x='3' y='3' width='18' height='18' rx='3'/%3E%3Cpath d='M3 9h18M10 9v12'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  body.todo-bento .today-tasks #add-form .workspace-task-shortcuts button:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+  }
   body.todo-bento .today-tasks .deadline-field {
     gap: 0;
-    padding-inline-end: var(--space-xs);
-    border: 1px solid var(--quiet-line);
+    border: 0;
     border-radius: var(--radius-pill);
-    background: var(--surface);
+    background: var(--surface-muted);
   }
-  body.todo-bento .today-tasks .deadline-field .deadline-trigger { border: 0; background: transparent; box-shadow: none; border-radius: var(--radius-pill); }
+  body.todo-bento .today-tasks .deadline-field .deadline-trigger { padding-inline: var(--space-sm); border: 0; background: transparent; box-shadow: none; border-radius: var(--radius-pill); }
   body.todo-bento .today-tasks .deadline-field .deadline-clear-btn {
     border: 0;
     border-radius: 50%;
@@ -1505,23 +1555,6 @@ body :is(.m-greet, .travel-companion h2, .workspace-tool-panel h2, .task-desktop
 }
 
 @media (min-width: 820px) {
-  body.todo-bento .today-tasks .add-form > .add-form-row {
-    padding: 0;
-    border: 0;
-    background: transparent;
-    box-shadow: none;
-    gap: var(--space-xs);
-  }
-  body.todo-bento .today-tasks #add-form :is(#todo-input, .add-form-submit, .deadline-field, .workspace-task-shortcuts button) {
-    box-sizing: border-box;
-    height: 46px;
-    min-height: 46px;
-    border: 1px solid var(--quiet-line);
-    border-radius: var(--radius-sm);
-  }
-  body.todo-bento .today-tasks #todo-input { padding-inline: var(--space-sm); background: var(--panel-fill); }
-  body.todo-bento .today-tasks #add-form .add-form-submit { border-color: var(--primary); }
-  body.todo-bento .today-tasks .quick-task-voice { border: 1px solid var(--quiet-line); border-radius: var(--radius-sm); }
   body.todo-bento .today-tasks .deadline-field .deadline-clear-btn { width: 44px; min-width: var(--touch-target); height: 44px; min-height: var(--touch-target); }
 }
 

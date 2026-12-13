@@ -2840,6 +2840,13 @@
     function render() {
       const user = currentUserId(); const dirty = user && userSnapshotSignature(collectUserSnapshotPayload()) !== userSnapshotBaseline;
       retry.hidden = true; row.hidden = !user && !localSave && userSnapshotStatus !== 'storage-error'; row.inert = row.hidden;
+      // Keep the short device acknowledgement in the phone masthead. Errors,
+      // reconnect and other cloud status messages need a full line for actions.
+      if (header.matches('.m-top')) {
+        const inline = !user && localSave && userSnapshotStatus !== 'storage-error';
+        if (inline && row.parentNode !== header) header.querySelector('.page-action-cluster')?.before(row);
+        if (!inline && row.parentNode === header) header.parentNode.append(row);
+      }
       label.hidden = !user && userSnapshotStatus !== 'storage-error' && Boolean(document.getElementById('guest-save-banner'));
       if (userSnapshotStatus === 'storage-error') { label.textContent=t('Device storage failed · sync paused','本机存储失败 · 同步已暂停');retry.hidden=false;retry.textContent=t('Retry','重试'); }
       else if (!user) label.textContent = t('Saved on this device','已保存到本机');

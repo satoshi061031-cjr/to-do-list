@@ -187,12 +187,18 @@ test("foreign amounts never borrow the base currency's symbol", () => {
   const Core = require("../tally-core.js");
   const state = Core.normalizeState({ baseCurrency: "CNY", currency: "CN¥" });
   assert.equal(Core.formatAmount(state, 20.85, "MYR"), "RM 20.85");
-  assert.equal(Core.formatAmount(state, 33.94, "CNY"), "CN¥33.94");
+  assert.equal(Core.formatAmount(state, 33.94, "CNY"), "¥33.94");
+  assert.equal(state.currency, "CN¥", "display does not change stored currency symbols");
+  assert.equal(Core.normalizeState({currency: "¥"}).baseCurrency, "JPY");
+  assert.equal(Core.formatAmount(state, 500, "JPY"), "JP¥500.00");
   assert.equal(Core.formatAmount(state, 5, "HKD"), "HK$5.00");
   assert.equal(Core.formatAmount(state, 5, "SGD"), "S$5.00");
   assert.equal(Core.formatAmount(Core.normalizeState({ baseCurrency: "NZD", currency: "$" }), 5), "NZD 5.00");
   assert.equal(Core.formatAmount(state, 5, "IDR"), "IDR 5.00");
-  assert.equal(Core.formatAmount(Core.normalizeState({ baseCurrency: "JPY", currency: "¥" }), 100, "JPY"), "¥100.00");
+  const yen = Core.normalizeState({ baseCurrency: "JPY", currency: "¥" });
+  assert.equal(Core.formatAmount(yen, 100, "JPY"), "¥100.00");
+  assert.equal(Core.formatAmount(yen, 5, "CNY"), "¥5.00 CNY", "distinguish the foreign amount from its yen conversion");
+  assert.equal(Core.formatAmount(Core.normalizeState({ baseCurrency: "USD" }), 100, "JPY"), "JP¥100.00");
 });
 
 test("per-entry merge uses stable IDs, preserves original amounts and converts into the target base", () => {
