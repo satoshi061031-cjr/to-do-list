@@ -1157,7 +1157,7 @@ body.tally-sheet-open {
 .tally-insight-total span,
 .tally-category-value,
 .tally-planning .tally-trend-bar { color: var(--text-muted); font: var(--type-meta-weight) var(--type-meta-size)/var(--type-meta-lh) var(--font-ui); }
-.tally-insight-empty { padding: var(--space-md); border-radius: var(--radius-sm); background: var(--surface); text-align: center; }
+.tally-insight-empty { padding: var(--space-md); border-radius: var(--radius-md); background: var(--surface); text-align: center; }
 .tally-insight-total { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-xs) var(--space-sm); }
 .tally-insight-total strong { color: var(--text); font: var(--type-title-weight) var(--type-title-size)/var(--type-title-lh) var(--font-ui); }
 
@@ -1260,6 +1260,7 @@ body.tally-page .tally-amount-row {
 }
 body.tally-page .tally-amount-row .tally-amount-field { grid-column: auto; }
 body.tally-page .tally-quick { flex-wrap: wrap; }
+body.tally-page:not(.has-mobile-dock) .tally-quick :is(.tally-quick-amount, .tally-quick-category) { border-radius: var(--radius-sm); }
 #tally-quick-currency, #tally-quick-rate, #tally-merge-dialog :is(input, select) {
   min-height: var(--touch-target); max-width: 100%; padding-inline: var(--space-sm);
   color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); font: inherit;

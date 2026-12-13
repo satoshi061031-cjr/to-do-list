@@ -1602,7 +1602,7 @@ body.is-calendar-review :is(#week-grid,#cal-composer,#calendar-search-options,.c
   #calendar-review .review-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 
-#calendar-review :is(.review-metrics > div,.cal-review-section) { border:1px solid var(--quiet-line);border-radius:16px; background:var(--surface); }
+#calendar-review :is(.review-metrics > div,.cal-review-section) { border:1px solid var(--quiet-line);border-radius:var(--radius-md); background:var(--surface); }
 #calendar-review .cal-review-section { padding:var(--space-md); }
 #calendar-review .review-plan-actions { align-items:center; justify-content:flex-end; }
 #calendar-review .review-plan-actions > small { flex:1 1 8rem; width:auto; }

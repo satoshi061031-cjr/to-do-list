@@ -1314,7 +1314,6 @@ body.planner-page .planner-card:is(.is-collapsed, .planner-paper) {
   min-width: 0;
   padding: 2px var(--space-md) 16px;
   border: 1px solid var(--quiet-line);
-  border-radius: 9px;
   background: color-mix(in srgb, var(--panel-fill) 66%, var(--bg));
   overflow-wrap: anywhere;
   user-select: none;
@@ -1577,7 +1576,6 @@ body.planner-page .planner-card.planner-paper {
   }
   body.planner-page .planner-status-strip .planner-status-chip:focus-visible { outline-offset: -2px; }
   body.planner-page .planner-card:is(.is-collapsed, .planner-paper) {
-    border-radius: 10px;
     box-shadow: none;
   }
   .planner-card.is-collapsed .planner-card-preview { -webkit-line-clamp: 1; }

@@ -67,7 +67,7 @@ body.notes-page.has-mobile-dock {
   & .note-capture, & .note-stream .note-card {
     background: color-mix(in srgb, var(--panel-fill) 60%, var(--bg));
     border: 1px solid var(--quiet-line);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-md);
     box-shadow: none;
     padding: var(--space-xs) 12px;
   }

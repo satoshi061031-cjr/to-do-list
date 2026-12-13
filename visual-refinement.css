@@ -168,7 +168,7 @@ body.todo-bento .today-tasks,
 .mail-inbox-panel:hover,
 .planner-card:hover { transform: none; filter: none; box-shadow: none; }
 .mail-message-item,
-.planner-card { background: var(--surface); border-color: transparent; box-shadow: none; border-radius: var(--radius-sm); }
+.planner-card { background: var(--surface); border-color: transparent; box-shadow: none; border-radius: var(--radius-md); }
 .planner-card.is-due-focus { border-color: var(--text-muted); }
 .cal-shell .cal-week { background: var(--surface); border-color: var(--quiet-line); box-shadow: none; }
 .m-task-panel,
@@ -1016,7 +1016,7 @@ body.planner-page .planner-status-chip.is-selected { background: var(--primary);
 body.planner-page .planner-status-chip.is-selected .planner-status-chip-count { color: inherit; font-weight: var(--type-action-weight); }
 body.planner-page .planner-status-strip { gap: var(--space-sm); padding: var(--space-xs) 0; }
 body.planner-page .planner-add-card:hover { background: var(--surface-hover); color: var(--text); }
-body.planner-page .planner-card { background: var(--surface); border-radius: var(--radius-sm); padding: var(--space-sm); box-shadow: none; }
+body.planner-page .planner-card { background: var(--surface); padding: var(--space-sm); box-shadow: none; }
 body.planner-page .planner-card:hover { transform: none; filter: none; box-shadow: none; }
 body.planner-page .planner-column { border-radius: var(--radius-md); }
 body.planner-page .planner-column-status[data-status="progress"] { background: var(--surface); border-color: var(--text); border-style: dashed; }
@@ -1363,7 +1363,7 @@ body.personal-workbench .today-progress { display: none; }
 @media (min-width: 820px) {
   body.todo-bento .today-tasks #add-form {
     grid-template-columns: minmax(0, 1fr);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-md);
     border: 1px solid var(--quiet-line);
     background: var(--panel-fill);
     padding: var(--space-xs);
@@ -1608,7 +1608,7 @@ body :is(.task-planning-bar,.cal-toolbar,.project-command-bar,.tally-topbar,.tal
   body.tally-page:not(.has-mobile-dock) .ledger-layout {display:grid;grid-template-columns:minmax(0,1.38fr) minmax(320px,.92fr);gap:24px;align-items:start}
   body.tally-page:not(.has-mobile-dock) .ledger-flow,body.tally-page:not(.has-mobile-dock) .ledger-analysis {display:grid;min-width:0;gap:var(--space-md)}
   body.tally-page:not(.has-mobile-dock) .ledger-layout > .tally-today-strip,body.tally-page:not(.has-mobile-dock) #tally-list-total {display:none}
-  body.tally-page:not(.has-mobile-dock) :is(.ledger-analysis section,.ledger-flow .tally-transactions) {padding:var(--space-lg);background:var(--surface);border:1px solid var(--quiet-line);border-radius:16px}
+  body.tally-page:not(.has-mobile-dock) :is(.ledger-analysis section,.ledger-flow .tally-transactions) {padding:var(--space-lg);background:var(--surface);border:1px solid var(--quiet-line);border-radius:var(--radius-md)}
   .ledger-analysis h2 {margin:0 0 var(--space-md);font-size:var(--type-title-size)}
   .ledger-analysis dl {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-sm);margin:0}
   .ledger-analysis dl div {padding:var(--space-sm);border-radius:var(--radius-md);background:var(--surface-muted)}

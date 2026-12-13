@@ -36,7 +36,7 @@
 .focus-week-nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-xs); }
 .focus-week-nav span { text-align: center; flex: 1; color: var(--text-muted); font: var(--type-meta-weight) var(--type-meta-size)/var(--type-meta-lh) var(--font-ui); }
 .focus-review-metrics { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--space-sm); margin: var(--space-md) 0; }
-.focus-review-metrics > div { padding: var(--space-sm); border-radius: var(--radius-sm); background: var(--surface); min-width: 0; }
+.focus-review-metrics > div { padding: var(--space-sm); border-radius: var(--radius-md); background: var(--surface); min-width: 0; }
 .focus-review-metrics dt { color: var(--text-muted); font: var(--type-meta-weight) var(--type-meta-size)/var(--type-meta-lh) var(--font-ui); overflow-wrap: anywhere; }
 .focus-review-metrics dd { margin: var(--space-xs) 0 0; font: var(--type-task-weight) var(--type-task-size)/var(--type-task-lh) var(--font-ui); font-variant-numeric: tabular-nums; }
 .focus-review-list { list-style: none; padding: 0; margin: 0; }

@@ -134,7 +134,7 @@ body:is(.todo-mobile,.has-mobile-dock) {
   & .editorial-period {position:relative}
   & .editorial-period summary {display:flex;align-items:center;min-height:44px;min-width:44px;font:500 12px var(--font-ui);color:var(--text-muted);cursor:pointer}
   & .editorial-period summary::before {content:'·';margin-inline:4px}
-  & .editorial-period[open] .tally-period-switcher {position:absolute;top:100%;left:0;z-index:12;min-width:200px;background:var(--surface);border:1px solid var(--quiet-line);border-radius:12px;box-shadow:var(--panel-shadow)}
+  & .editorial-period[open] .tally-period-switcher {position:absolute;top:100%;left:0;z-index:12;min-width:200px;background:var(--surface);border:1px solid var(--quiet-line);border-radius:var(--radius-md);box-shadow:var(--panel-shadow)}
   & .tally-intro-actions {gap:0}
   & .tally-intro-actions :is(button,summary) {min-width:44px;min-height:44px}
   & .tally-intro #tally-view-switch button {width:auto;padding-inline:3px;min-width:44px;font-size:12px}
@@ -144,7 +144,7 @@ body:is(.todo-mobile,.has-mobile-dock) {
 body:is(.has-mobile-dock,.todo-mobile) {
   & .editorial-home-menu {position:relative}
   & .editorial-home-menu > summary {min-width:44px; min-height:44px;display:flex;align-items:center;cursor:pointer}
-  & .editorial-home-options {position:absolute;z-index:48;top:100%;inset-inline-start:0;min-width:190px;display:grid;gap:4px;padding:8px;background:var(--surface);border:1px solid var(--quiet-line);border-radius:12px}
+  & .editorial-home-options {position:absolute;z-index:48;top:100%;inset-inline-start:0;min-width:190px;display:grid;gap:4px;padding:8px;background:var(--surface);border:1px solid var(--quiet-line);border-radius:var(--radius-md)}
   & .editorial-home-options button {width:100%;min-height:44px;color:var(--text);background:none;border:0;text-align:start}
   & .editorial-home-options .workbench-settings-toggle {display:flex;align-items:center;gap:8px}
   & .editorial-home-options .workbench-settings-toggle::after {content:attr(aria-label)}
@@ -174,7 +174,7 @@ body.has-mobile-dock.calendar-page .cal-top-copy .phone-calendar-search {
   position:relative;display:block;flex:none;margin:0;
 }
 body.has-mobile-dock.calendar-page .phone-calendar-search > summary {display:flex;align-items:center;justify-content:start;gap:4px}
-body.has-mobile-dock.calendar-page .editorial-calendar-filters {position:absolute;z-index:55;inset-inline-start:0;top:100%;width:min(290px,calc(100vw - 42px));padding:12px;background:var(--surface);border:1px solid var(--quiet-line);border-radius:12px}
+body.has-mobile-dock.calendar-page .editorial-calendar-filters {position:absolute;z-index:55;inset-inline-start:0;top:100%;width:min(290px,calc(100vw - 42px));padding:12px;background:var(--surface);border:1px solid var(--quiet-line);border-radius:var(--radius-md)}
 body.has-mobile-dock.calendar-page.is-calendar-review .editorial-calendar-filters form {display:none}
 body.has-mobile-dock.calendar-page .cal-top .cal-toolbar:not(:has(:is(button,details):not([hidden]):not(#calendar-add-event):not(#calendar-search-options))) {display:none}
 body.has-mobile-dock .editorial-calendar-filters [data-workspace-search]::after,
