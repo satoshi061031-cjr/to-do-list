@@ -630,3 +630,69 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
   });
   assert.deepEqual(errors,[]);
 });
+
+test('home greeting follows local boundaries, profile, visibility and language', async t => {
+  const { base } = await startTestServer(t);
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium',
+    args: process.env.CHROMIUM_NO_SANDBOX === '1' ? ['--no-sandbox'] : [] });
+  t.after(() => browser.close());
+  for (const width of [1440, 390, 320]) {
+    const phone = width < 820;
+    const page = await browser.newPage({ viewport: {width, height: 844}, timezoneId: 'Asia/Kuala_Lumpur',
+      isMobile: phone, hasTouch: phone, serviceWorkers: 'block' });
+    await page.route('https://**/*', route => route.abort());
+    await page.addInitScript(() => {
+      localStorage.setItem('daily-space-language-v1', 'en');
+      sessionStorage.setItem('daily-space-guest-save-dismissed-v1', '1');
+    });
+    await page.clock.install({ time: new Date('2026-12-15T04:59:00+08:00') });
+    await page.clock.pauseAt(new Date('2026-12-15T04:59:59+08:00'));
+    await page.goto(base + (phone ? '/todo-m.html' : '/todo.html'));
+    const greeting = page.locator('.home-greeting');
+    await greeting.waitFor();
+    assert.equal(await greeting.evaluate(el => getComputedStyle(el).textTransform), 'none');
+    assert.equal(await greeting.textContent(), 'Good evening');
+    await page.clock.fastForward(1000);
+    assert.equal(await greeting.textContent(), 'Good morning');
+    await page.clock.fastForward(390 * 60000);
+    assert.equal(await greeting.textContent(), 'Good afternoon');
+    await page.clock.fastForward(390 * 60000);
+    assert.equal(await greeting.textContent(), 'Good evening');
+    const profile = data => page.evaluate(data => {
+      if (data) localStorage.setItem('daily-space-auth-v1', JSON.stringify({provider:'Google', ...data}));
+      else localStorage.removeItem('daily-space-auth-v1');
+      window.dispatchEvent(new Event('daily-space-auth-updated'));
+    }, data);
+    await profile({displayName:'Junrong', name:'J', label:'Other'});
+    assert.equal(await greeting.textContent(), 'Good evening, Junrong');
+    await page.evaluate(() => window.DailySpaceI18n.setLocale('zh'));
+    assert.equal(await greeting.textContent(), '晚上好，Junrong');
+    await page.clock.setSystemTime(new Date('2026-12-16T05:00:00+08:00'));
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    assert.equal(await greeting.textContent(), '早安，Junrong');
+    await profile({name:'@Junrong'});
+    assert.equal(await greeting.textContent(), '早安，@Junrong');
+    if (phone) {
+      await greeting.evaluate(el => el.click());
+      assert.ok(await page.locator('.editorial-home-menu').evaluate(el => el.open));
+      await greeting.evaluate(el => el.click());
+    } else {
+      assert.equal(await greeting.evaluate(el =>
+        el.nextElementSibling.getBoundingClientRect().top - el.getBoundingClientRect().bottom), 5);
+    }
+    await profile({email:'testuser@example.test'});
+    assert.equal(await greeting.textContent(), '早安，testuser');
+    await profile({label:'LongName'.repeat(30)});
+    for (const theme of ['light','dark']) {
+      await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
+      assert.ok(await greeting.evaluate(el => {
+        const right = document.querySelector('.page-action-cluster').getBoundingClientRect().left;
+        return el.getBoundingClientRect().right <= right && el.clientWidth > 0 &&
+          el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === 'ellipsis';
+      }), width + ' ' + theme);
+    }
+    await profile(null);
+    assert.equal(await greeting.textContent(), '早安');
+    await page.close();
+  }
+});

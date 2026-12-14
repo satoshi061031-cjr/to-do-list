@@ -45,11 +45,54 @@
       try { applyLayoutChange(() => Preferences.applyContext(contextSelect.value)); }
       catch (_) { contextSelect.value = Preferences.read().activeContext || ''; }
     });
-    if (!document.body.classList.contains('todo-mobile')) {
+    const greeting = node('strong', '', 'home-greeting');
+    greeting.dataset.i18nIgnore = '';
+    const authKey = 'daily-space-auth-v1';
+    function accountName() {
+      try {
+        const profile = JSON.parse(localStorage.getItem(authKey));
+        if (!profile?.provider || /^(guest|anonymous|local)$/i.test(profile.provider)) return '';
+        for (const value of [profile.displayName, profile.name, profile.label, profile.email]) {
+          if (typeof value !== 'string') continue;
+          const label = value.replace(/\s*\([^)]*@[^)]*\)\s*$/, '').trim();
+          const name = /^[^\s@]+@[^\s@]+$/.test(label) ? label.split('@')[0] : label;
+          if (name && !/^(guest|游客)$/i.test(name)) return name;
+        }
+      } catch (_) { /* Storage may be unavailable in private browsing. */ }
+      return '';
+    }
+    let greetingTimer;
+    function refreshGreeting() {
+      clearTimeout(greetingTimer);
+      const now = new Date();
+      const minutes = now.getHours() * 60 + now.getMinutes();
+      const boundary = [300, 690, 1080, 1740].find(start => minutes < start);
+      const text = boundary === 690 ? t('Good morning', '早安')
+        : boundary === 1080 ? t('Good afternoon', '下午好') : t('Good evening', '晚上好');
+      const name = accountName();
+      greeting.replaceChildren(text);
+      if (name) greeting.append(t(', ', '，'), node('bdi', name));
+      const next = new Date(now);
+      next.setHours(Math.floor(boundary / 60), boundary % 60, 0, 0);
+      greetingTimer = setTimeout(refreshGreeting, next - now);
+    }
+    for (const event of ['daily-space-auth-updated', 'daily-space-locale-changed', 'pageshow']) {
+      window.addEventListener(event, refreshGreeting);
+    }
+    window.addEventListener('storage', event => {
+      if (!event.key || event.key === authKey) refreshGreeting();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) refreshGreeting();
+    });
+    refreshGreeting();
+    if (document.body.classList.contains('todo-mobile')) {
+      shell.querySelector('.m-top-copy').prepend(greeting);
+    } else {
       const progress = shell.querySelector('#daily-loop-progress');
       const context = node('div', '', 'workbench-header-context');
       const desktopDate = node('time', '', 'workbench-date'); desktopDate.dataset.i18nIgnore = '';
-      progress.before(context); context.append(desktopDate, node('span', '', 'workbench-weekday'), progress);
+      progress.before(greeting, context); context.append(desktopDate, node('span', '', 'workbench-weekday'), progress);
       const badge = shell.querySelector(".workspace-location");
       if (badge) context.append(badge);
     }

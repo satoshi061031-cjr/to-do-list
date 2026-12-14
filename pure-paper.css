@@ -267,3 +267,26 @@ body .layout :is(.segmented-control,#calendar-views,#tally-view-switch,#tally-la
     --mark-ink:6%;
   }
 }
+
+/* Home only. Keep the phone workspace summary and its hit area intact. */
+body.personal-workbench .today-hero-copy > .home-greeting,
+body.todo-mobile #m-top .phone-daily-brand .home-greeting {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 450 13px/1.3 var(--font-ui);
+  letter-spacing: .01em;
+  color: var(--text-muted);
+  text-transform: none;
+}
+.today-hero-copy > .home-greeting { margin-bottom: 5px; }
+body.todo-mobile #m-top :is(.phone-daily-brand, .editorial-home-menu) { min-width: 0; }
+body.todo-mobile #m-top .m-top-actions { flex-shrink: 0; }
+body.todo-mobile #m-top .phone-daily-brand strong.home-greeting {
+  font-size: 13.5px;
+  letter-spacing: normal;
+  line-height: 1.2;
+}
+body.todo-mobile #m-top .home-greeting bdi { color: var(--text); font-weight: 500; }
