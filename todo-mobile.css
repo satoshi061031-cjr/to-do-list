@@ -423,7 +423,7 @@ body.todo-mobile .m-agent-ghost {
 
 body.todo-mobile .m-agent-toggle.is-open,
 body.todo-mobile .m-agent-toggle[aria-expanded="true"] {
-  background: color-mix(in srgb, var(--primary) 12%, var(--m-card));
+  background: var(--surface-soft);
 }
 
 body.todo-mobile .m-composer .deadline-picker {

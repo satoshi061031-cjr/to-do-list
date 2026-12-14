@@ -142,12 +142,15 @@ components:
     textColor: "{colors.text-dark}"
     rounded: "{rounded.lg}"
   brand-mark:
-    backgroundColor: "{colors.primary}"
-    textColor: "{colors.on-primary}"
+    backgroundColor: "{colors.neutral}"
+    textColor: "{colors.text}"
     rounded: "{rounded.sm}"
   brand-mark-pressed:
-    backgroundColor: "{colors.primary-hover}"
-    textColor: "{colors.on-primary}"
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.text}"
+  brand-mark-dark:
+    backgroundColor: "{colors.neutral-dark}"
+    textColor: "{colors.text-dark}"
   tertiary-action-hover:
     backgroundColor: "{colors.tertiary-deep}"
     textColor: "{colors.on-tertiary}"
@@ -183,7 +186,7 @@ components:
 
 ## Brand
 
-The product name is **dayfly**, always lowercase in both languages. Use it in welcome, browser/install titles, assistant labels, notifications and exported filenames. Use the supplied full-bleed outline ghost artwork for browser, PWA and native launch icons. Leave masking to the platform. The desktop home link keeps a 28px outline with a 1.5px stroke in a 44px target for both account states. Give the account a separate named button. Agent uses a 22px outline in the header and a 48px smiling portrait with 8% fill in its panel. The portrait floats gently at rest and nods while busy. Reduced motion keeps it still. The native Today widget retains its original sticker. Existing storage/event keys, database paths, native application identifiers and backup format markers remain compatible.
+The product name is **dayfly**, always lowercase in both languages. Use it in welcome, browser/install titles, assistant labels, notifications and exported filenames. Use the supplied L1 matte charcoal tile with a warm paper outline for browser, PWA, iOS and watchOS icons. Preserve each export’s own padding and mask. Use the light canvas for the install manifest and match the browser bar to the active canvas. The welcome wordmark and ghosts, rail mark, Agent button, portrait and services icon use the current text color in both themes, including hover and open states. Keep SVG strokes and eyes on `currentColor` without a colored glow. The desktop home link keeps a 28px outline with a 1.5px stroke in a 44px target for both account states. Give the account a separate named button. Agent uses a 22px outline in the header and a 48px smiling portrait with 8% fill in its panel. The portrait floats gently at rest and nods while busy. Reduced motion keeps it still. The native Today widget retains its original sticker. Existing storage/event keys, database paths, native application identifiers and backup format markers remain compatible.
 
 ## CSS ownership
 

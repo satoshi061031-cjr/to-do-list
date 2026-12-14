@@ -177,6 +177,15 @@ test("browser interactions on desktop and touch screens", async t => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await page.route("https://**/*", route => route.abort());
     await page.goto(`${base}/todo-m.html`, { waitUntil: "load" });
+    const verifyInk = async (ink, surface) => {
+      assert.equal(await page.locator('meta[name="theme-color"]').getAttribute("content"), surface);
+      const icons = await page.locator(".bento-rail-brand svg, [data-workspace-agent] svg, .todo-agent-portrait").evaluateAll(nodes =>
+        nodes.map(icon => getComputedStyle(icon).stroke));
+      assert.ok(icons.length >= 2 && icons.every(color => color === ink), JSON.stringify(icons));
+    };
+    const lightInk = () => verifyInk("rgb(27, 30, 38)", "#faf9f6");
+    const darkInk = () => verifyInk("rgb(236, 239, 246)", "#111318");
+    await lightInk();
     const initialBackground = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     await page.locator("#bento-menu-toggle").tap();
     const toggle = page.locator("[data-toolbox-theme]");
@@ -195,6 +204,7 @@ test("browser interactions on desktop and touch screens", async t => {
       await page.goto(`${base}/${file}`, { waitUntil: "load" });
       assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "dark", file);
       assert.equal(await page.locator("#theme-toggle").count(), 1, file);
+      await darkInk();
       await page.locator("#bento-menu-toggle").tap();
       assert.equal(await toggle.getAttribute("aria-pressed"), "true", file);
       assert.equal(await toggle.textContent(), "Appearance · Dark", file);
@@ -213,7 +223,9 @@ test("browser interactions on desktop and touch screens", async t => {
     await page.goto(`${base}/todo.html?device=desktop`, { waitUntil: "load" });
     const desktopToggle = page.locator(".bento-rail #theme-toggle");
     assert.equal(await desktopToggle.getAttribute("aria-pressed"), "true");
+    await darkInk();
     await desktopToggle.click();
+    await lightInk();
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "light");
     await page.setViewportSize({ width: 390, height: 844 });
         await page.locator("#bento-menu-toggle").tap();
@@ -765,6 +777,8 @@ test("browser interactions on desktop and touch screens", async t => {
     await agent.click();
     const portrait = page.locator("#todo-agent-panel svg.todo-agent-portrait");
     assert.equal(await portrait.getAttribute("viewBox"), "0 0 48 48");
+    assert.equal(await portrait.evaluate(el => getComputedStyle(el).stroke), "rgb(27, 30, 38)");
+    assert.equal(await agent.evaluate(el => getComputedStyle(el).color), "rgb(27, 30, 38)");
     assert.equal(await portrait.locator("path").first().getAttribute("fill-opacity"), "0.08");
     assert.equal(await portrait.evaluate(el => getComputedStyle(el).animationName), "ghost-float");
     assert.deepEqual(await portrait.evaluate(el => [el.clientWidth, el.clientHeight]), [48, 48]);
@@ -918,6 +932,7 @@ test("browser interactions on desktop and touch screens", async t => {
     const stage = await page.locator(".welcome-stage").boundingBox();
     const images = page.locator(".welcome-cast .spirit svg");
     assert.equal(await images.count(), 9);
+    assert.ok(await images.evaluateAll(nodes => nodes.every(el => getComputedStyle(el).stroke === "rgb(27, 30, 38)")));
     assert.ok(await images.evaluateAll(nodes => nodes.every(img =>
       img.getAttribute("viewBox") === "0 0 28 28" && img.getBoundingClientRect().width > 0 && img.querySelectorAll("circle").length === 2)));
     const blinks = await page.locator(".spirit circle:last-child").evaluateAll(eyes => eyes.map(eye => {

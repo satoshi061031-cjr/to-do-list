@@ -40,14 +40,19 @@ test("outline ghost artwork and launch icons reach the web, offline shell and na
     assert.match(inline, /aria-hidden="true"/);
   }
   const sw = read("sw.js");
+  const manifest = JSON.parse(read("manifest.json"));
+  assert.equal(manifest.background_color, "#faf9f6");
+  assert.equal(manifest.theme_color, manifest.background_color);
   const icons = ["favicon.svg", "favicon-32x32.png", "favicon-64x64.png", "apple-touch-icon.png"];
   for (const name of [...icons, "dayfly-ghost.js", "dayfly-ghost-outline.svg", "dayfly-ghost-assistant.svg",
-    ...JSON.parse(read("manifest.json")).icons.map(icon => icon.src)]) {
+    ...manifest.icons.map(icon => icon.src)]) {
     assert(assets.includes(name) && fs.existsSync(path.join(root, name)), name);
     assert(sw.includes(`'/${name}'`), name);
   }
   for (const page of assets.filter(name => name.endsWith(".html"))) {
     const html = read(page);
+    const theme = [...html.matchAll(/<meta name="theme-color" content="([^"]+)"/g)];
+    assert.deepEqual(theme.map(match => match[1]), [manifest.theme_color], page);
     for (const icon of icons) assert(html.includes(`href="${icon}"`), page + " " + icon);
     const mount = html.search(/src="(?:bento-rail|welcome|agent-ui)\.js"/);
     if (mount !== -1) {

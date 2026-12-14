@@ -3229,7 +3229,7 @@ body.due-day-page-open {
   position: absolute;
   inset-inline-start: calc(-1 * var(--space-xs));
   top: calc(50% - 24px);
-  color: var(--primary);
+  color: var(--text);
   pointer-events: none;
 }
 
@@ -3606,7 +3606,7 @@ body.has-bento-rail .bento-rail-brand {
   border: 1px solid var(--quiet-line);
   border-radius: 11px;
   background: var(--panel-fill);
-  color: var(--primary);
+  color: var(--text);
   text-decoration: none;
 }
 

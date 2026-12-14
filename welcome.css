@@ -29,7 +29,7 @@
   min-height: 33rem;
   border-radius: var(--radius-lg);
   background:
-    radial-gradient(ellipse at 48% 65%, color-mix(in srgb, var(--primary) 23%, transparent), transparent 68%),
+    radial-gradient(ellipse at 48% 65%, color-mix(in srgb, var(--text) 5%, transparent), transparent 68%),
     linear-gradient(155deg, var(--bg), var(--surface-muted));
 }
 .welcome-wordmark {
@@ -38,7 +38,7 @@
   font: 900 clamp(5rem, 20cqw, 12rem)/1 var(--font-display);
   letter-spacing: -.052em;
   padding-inline-end: .07em;
-  color: var(--primary);
+  color: var(--text);
 }
 .welcome-cast {
   position: relative;
@@ -53,10 +53,10 @@
   content: "";
   position: absolute;
   inset: 82% 8% -2%;
-  background: radial-gradient(ellipse, color-mix(in srgb, var(--primary) 18%, transparent), transparent 70%);
+  background: radial-gradient(ellipse, color-mix(in srgb, var(--text) 7%, transparent), transparent 70%);
 }
 .spirit {
-  color: var(--primary);
+  color: var(--text);
   pointer-events: none;
   position: absolute;
   left: var(--left);
@@ -183,8 +183,8 @@
     padding: max(var(--space-sm), env(safe-area-inset-top)) max(var(--space-sm), env(safe-area-inset-right))
       max(var(--space-sm), env(safe-area-inset-bottom)) max(var(--space-sm), env(safe-area-inset-left));
     background:
-      radial-gradient(ellipse 80% 30% at 94% 28%, color-mix(in srgb, var(--primary) 38%, transparent), transparent),
-      radial-gradient(ellipse 66% 32% at 4% 3%, color-mix(in srgb, var(--primary) 26%, transparent), transparent),
+      radial-gradient(ellipse 80% 30% at 94% 28%, color-mix(in srgb, var(--text) 6%, transparent), transparent),
+      radial-gradient(ellipse 66% 32% at 4% 3%, color-mix(in srgb, var(--text) 4%, transparent), transparent),
       var(--bg);
   }
   .welcome-stage {

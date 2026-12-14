@@ -70,7 +70,8 @@ body :is(.auth-card, .shortcuts-sheet-panel, .todo-agent-panel, .mail-booking-pa
   background: var(--surface-muted); border: 1px solid var(--quiet-line); color: var(--text); font: inherit;
 }
 .header-focus { display:inline-flex; align-items:center; gap:var(--space-xs); padding-inline:var(--space-sm); font-variant-numeric: tabular-nums; }
-.header-focus::before, [data-workspace-agent].has-conversation::after { content:""; width: 6px; height: 6px; background: var(--primary); border-radius:50%; }
+.header-focus::before, [data-workspace-agent].has-conversation::after { content:""; width: 6px; height: 6px; background: currentColor; border-radius:50%; }
+.header-focus::before { background: var(--primary); }
 .header-focus[hidden] { display:none; }
 .header-focus-name { max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [data-workspace-agent].has-conversation { position:relative; }
