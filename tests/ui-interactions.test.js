@@ -1,36 +1,13 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
-const { spawn } = require("node:child_process");
+const { startTestServer } = require("./test-server");
 const { chromium } = require("playwright-core");
 const { readStore } = require("../server/snapshot-values");
 
 test("browser interactions on desktop and touch screens", async t => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "daily-space-ui-"));
-  const port = 45000 + Math.floor(Math.random() * 5000);
-  const base = `http://127.0.0.1:${port}`;
-  let output = "";
-  const server = spawn(process.execPath, ["--experimental-sqlite", "--disable-warning=ExperimentalWarning", "server/index.js"], {
-    cwd: path.resolve(__dirname, ".."),
-    env: { ...process.env, PORT: String(port), DAILY_SPACE_DB_PATH: path.join(directory, "test.sqlite"),
-      GROQ_API_KEY: "", OPENAI_API_KEY: "", SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "" },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  server.stdout.on("data", chunk => { output += chunk; });
-  server.stderr.on("data", chunk => { output += chunk; });
-  t.after(async () => {
-    if (server.exitCode === null) {
-      await new Promise(resolve => { server.once("exit", resolve); server.kill("SIGTERM"); });
-    }
-    fs.rmSync(directory, { recursive: true, force: true });
-  });
-  let ready = false;
-  for (let attempt = 0; attempt < 40; attempt++) {
-    try { if ((await fetch(`${base}/api/health`)).ok) { ready = true; break; } } catch (_) {}
-    await new Promise(resolve => setTimeout(resolve, 150));
-  }
+  const { base, ready, output } = await startTestServer(t);
   assert.ok(ready, output);
   const launchOptions = { executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium",
     args: process.env.CHROMIUM_NO_SANDBOX === "1" ? ["--no-sandbox"] : [] };

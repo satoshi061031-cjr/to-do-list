@@ -82,7 +82,7 @@ const ROOT_DIR = path.resolve(__dirname, "..");
 const PORT = Number(process.env.PORT || 3000);
 const SESSION_COOKIE_NAME = "daily_space_session";
 
-loadEnv();
+if (process.env.DAYFLY_SKIP_DOTENV !== "1") loadEnv();
 getDb();
 // Mailboxes survive a wiped SQLite file through a Supabase copy (when configured).
 const mailBackup = require("./mail-account-backup").createMailAccountBackup({ exportRows: exportMailAccounts, importRows: importMailAccounts });
@@ -130,8 +130,9 @@ const server = http.createServer((request, response) => {
 });
 
 server.listen(PORT, process.env.DAYFLY_BIND_HOST || undefined, () => {
-  console.log(`dayfly server running at http://localhost:${PORT}`);
+  console.log(`dayfly server running at http://localhost:${server.address().port}`);
 });
+module.exports = server;
 
 async function handleRequest(request, response) {
   const url = new URL(request.url, `http://${request.headers.host || "localhost"}`);

@@ -2,18 +2,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
+const { startTestServer } = require('./test-server');
 const { chromium } = require('playwright-core');
 
 test('task attachments: guests cannot upload; signed-in uploads save with the task, show on the row and can be removed', { timeout: 90_000 }, async t => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'dayfly-attachments-ui-'));
-  const port = 55800 + Math.floor(Math.random() * 800), base = `http://127.0.0.1:${port}`;
-  const server = spawn(process.execPath, ['--experimental-sqlite', '--disable-warning=ExperimentalWarning', 'server/index.js'], { cwd: path.resolve(__dirname, '..'), env: { ...process.env, PORT: String(port), APP_SESSION_SECRET: 'attachments-ui-secret', DAILY_SPACE_DB_PATH: path.join(directory, 'test.sqlite'), SUPABASE_URL: '', SUPABASE_SERVICE_ROLE_KEY: '', GROQ_API_KEY: '', OPENAI_API_KEY: '' }, stdio: 'ignore' });
-  t.after(async () => { if (server.exitCode === null) await new Promise(resolve => { server.once('exit', resolve); server.kill(); }); fs.rmSync(directory, { recursive: true, force: true }); });
-  let ready = false;
-  for (let count = 0; count < 80 && !ready; count++) { try { ready = (await fetch(`${base}/api/health`)).ok; } catch (_) { await new Promise(resolve => setTimeout(resolve, 100)); } }
+  const { base, ready, directory } = await startTestServer(t, { env: { APP_SESSION_SECRET: 'attachments-ui-secret' } });
   assert.ok(ready);
   const photo = path.join(directory, 'photo.png');
   fs.writeFileSync(photo, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFklEQVR42mNk+M9QzwAEjDAGNzYAAB2dAvFx3S4QAAAAAElFTkSuQmCC', 'base64'));

@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { Readable } = require('node:stream');
-const { spawn } = require('node:child_process');
+const { startTestServer } = require('./test-server');
 const { createAttachments, diskBackend, cleanName, ownerKey } = require('../server/attachments');
 const { writeStore } = require('../server/snapshot-values');
 
@@ -96,12 +96,7 @@ test('sweeps run at most twice a day per account', async t => {
 });
 
 test('HTTP: sign-in, same-origin uploads and the round trip', { timeout: 30_000 }, async t => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'dayfly-attachments-http-'));
-  const port = 54900 + Math.floor(Math.random() * 800), base = `http://127.0.0.1:${port}`;
-  const child = spawn(process.execPath, ['--experimental-sqlite', '--disable-warning=ExperimentalWarning', 'server/index.js'], { cwd: path.resolve(__dirname, '..'), env: { ...process.env, PORT: String(port), APP_SESSION_SECRET: 'attachments-secret', DAILY_SPACE_DB_PATH: path.join(directory, 'test.sqlite'), SUPABASE_URL: '', SUPABASE_SERVICE_ROLE_KEY: '' }, stdio: 'ignore' });
-  t.after(async () => { if (child.exitCode === null) await new Promise(resolve => { child.once('exit', resolve); child.kill(); }); fs.rmSync(directory, { recursive: true, force: true }); });
-  let ready = false;
-  for (let count = 0; count < 80 && !ready; count++) { try { ready = (await fetch(`${base}/api/health`)).ok; } catch (_) { await new Promise(resolve => setTimeout(resolve, 100)); } }
+  const { base, ready, directory } = await startTestServer(t, { env: { APP_SESSION_SECRET: 'attachments-secret' } });
   assert.ok(ready);
   const session = JSON.stringify({ userId: 'me@example.com', email: 'me@example.com', provider: 'Google', label: 'Me' });
   const key = crypto.createHash('sha256').update('attachments-secret').digest('hex');

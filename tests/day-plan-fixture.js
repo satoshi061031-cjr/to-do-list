@@ -1,17 +1,8 @@
 // Real local server and two separate credentials for phone and MCP. No production configuration.
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
 const crypto = require('node:crypto');
-const net = require('node:net');
-const { spawn } = require('node:child_process');
+const { startTestServer } = require('./test-server');
 async function setup() {
-  const probe = net.createServer();
-  await new Promise((resolve, reject) => probe.once('error', reject).listen(0, '127.0.0.1', resolve));
-  const port = probe.address().port;
-  await new Promise(resolve => probe.close(resolve));
-  const base = 'http://127.0.0.1:' + port;
-  const secret = crypto.randomBytes(32).toString('hex'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'day-plan-'));
+  const secret = crypto.randomBytes(32).toString('hex');
   const owner = 'preview@example.test', user = { userId: owner, email: owner, provider: 'Google', label: 'Dayfly Demo' };
   function cookieFor(account) {
     const json = JSON.stringify(account);
@@ -19,20 +10,10 @@ async function setup() {
     return 'daily_space_session=' + Buffer.from(json).toString('base64url') + '.' + signature;
   }
   const cookie = cookieFor(user);
-  const server = spawn(process.execPath, ['--experimental-sqlite', '--disable-warning=ExperimentalWarning', 'server/index.js'], {
-    cwd: path.join(__dirname, '..'), env: { PATH: process.env.PATH, PORT: String(port), DAYFLY_BIND_HOST: '127.0.0.1',
-      DAILY_SPACE_DB_PATH: path.join(dir, 'test.sqlite'), APP_SESSION_SECRET: secret, SUPABASE_URL: '', SUPABASE_SERVICE_ROLE_KEY: '', MCP_PUBLIC_URL: base }, stdio: 'ignore',
+  const { base, close, ready } = await startTestServer(null, {
+    localMcp: true, env: { APP_SESSION_SECRET: secret },
   });
-  async function close() {
-    if (server.exitCode === null && server.signalCode === null) await new Promise(resolve => { server.once('exit', resolve); server.kill(); });
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-  let ready = false;
   try {
-    for (let n = 0; n < 80; n++) {
-      try { if ((await fetch(base + '/api/health')).ok) { ready = true; break; } } catch (_) {}
-      await new Promise(r => setTimeout(r, 100));
-    }
     if (!ready) throw Error('Local test server unavailable');
     async function api(route, body, method = body ? 'POST' : 'GET') {
       const res = await fetch(base + route, { method, headers: { cookie, origin: base, 'content-type': 'application/json' }, body: body && JSON.stringify(body) });

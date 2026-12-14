@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs"); const os = require("node:os"); const path = require("node:path"); const crypto = require("node:crypto"); const http = require("node:http");
-const { spawn } = require("node:child_process");
+const crypto = require("node:crypto"); const http = require("node:http");
+const { startTestServer } = require("./test-server");
 const { createReceiptScanner, MAX_BODY_BYTES } = require("../server/receipt-scan");
 
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(300, 3)]);
@@ -151,20 +151,15 @@ test("HTTP: the receipt route needs a same-origin session, a vision model and a 
   });
   await new Promise(resolve => model.listen(0, "127.0.0.1", resolve));
   t.after(() => model.close());
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "dayfly-receipt-"));
-  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   const secretSource = "receipt-fixture-secret";
-  async function start(name, visionModel) {
-    const port = 55000 + Math.floor(Math.random() * 4000);
-    const server = spawn(process.execPath, ["--experimental-sqlite", "--disable-warning=ExperimentalWarning", "server/index.js"], { cwd: path.resolve(__dirname, ".."), stdio: "ignore",
-      env: { ...process.env, PORT: String(port), DAILY_SPACE_DB_PATH: path.join(directory, `${name}.sqlite`), APP_SESSION_SECRET: secretSource, SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "",
-        GROQ_API_KEY: "", OPENAI_API_KEY: "test-key", OPENAI_BASE_URL: `http://127.0.0.1:${model.address().port}/v1`, OPENAI_MODEL: "text-model", AGENT_VISION_MODEL: visionModel } });
-    t.after(async () => { if (server.exitCode === null) await new Promise(resolve => { server.once("exit", resolve); server.kill(); }); });
-    const base = `http://127.0.0.1:${port}`;
-    for (let i = 0; i < 80; i += 1) { try { if ((await fetch(`${base}/api/health`)).ok) return base; } catch (_) {} await new Promise(resolve => setTimeout(resolve, 100)); }
-    throw new Error(`${name} server did not start`);
+  async function start(visionModel) {
+    const { base } = await startTestServer(t, { env: {
+      APP_SESSION_SECRET: secretSource, OPENAI_API_KEY: "test-key",
+      OPENAI_BASE_URL: `http://127.0.0.1:${model.address().port}/v1`, OPENAI_MODEL: "text-model", AGENT_VISION_MODEL: visionModel,
+    } });
+    return base;
   }
-  const [base, plain] = await Promise.all([start("vision", "vision-test"), start("plain", "")]);
+  const [base, plain] = await Promise.all([start("vision-test"), start("")]);
   const json = JSON.stringify({ userId: "a@example.test", email: "a@example.test", provider: "Google", label: "a" });
   const secret = crypto.createHash("sha256").update(secretSource).digest("hex");
   const cookie = `daily_space_session=${Buffer.from(json).toString("base64url")}.${crypto.createHmac("sha256", secret).update(json).digest("base64url")}`;

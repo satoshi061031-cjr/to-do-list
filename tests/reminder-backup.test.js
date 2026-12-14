@@ -104,14 +104,9 @@ test('corrupt backup rows are skipped instead of breaking start-up', async t => 
 });
 
 test('the wake-up endpoint needs the shared secret', { timeout: 30_000 }, async t => {
-  const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-  const { spawn } = require('node:child_process');
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'dayfly-tick-'));
-  const port = 53900 + Math.floor(Math.random() * 900), base = `http://127.0.0.1:${port}`, secret = crypto.randomBytes(24).toString('base64url');
-  const child = spawn(process.execPath, ['--experimental-sqlite', '--disable-warning=ExperimentalWarning', 'server/index.js'], { cwd: path.resolve(__dirname, '..'), env: { ...process.env, PORT: String(port), DAILY_SPACE_DB_PATH: path.join(directory, 'test.sqlite'), SUPABASE_URL: '', SUPABASE_SERVICE_ROLE_KEY: '', REMINDER_TICK_SECRET: secret }, stdio: 'ignore' });
-  t.after(async () => { if (child.exitCode === null) await new Promise(resolve => { child.once('exit', resolve); child.kill(); }); fs.rmSync(directory, { recursive: true, force: true }); });
-  let ready = false;
-  for (let count = 0; count < 80 && !ready; count++) { try { ready = (await fetch(`${base}/api/health`)).ok; } catch (_) { await new Promise(resolve => setTimeout(resolve, 100)); } }
+  const { startTestServer } = require('./test-server');
+  const secret = crypto.randomBytes(24).toString('base64url');
+  const { base, ready } = await startTestServer(t, { env: { REMINDER_TICK_SECRET: secret } });
   assert.ok(ready);
   const tick = authorization => fetch(`${base}/api/reminders/tick`, { method: 'POST', headers: authorization ? { Authorization: authorization } : {} });
   assert.equal((await tick()).status, 401);

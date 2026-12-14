@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs"); const os = require("node:os"); const path = require("node:path"); const crypto = require("node:crypto");
-const { spawn } = require("node:child_process");
+const crypto = require("node:crypto");
+const { startTestServer } = require("./test-server");
 const { createQuickAdd, parseAmount, dateInZone } = require("../server/quick-add");
 
 function memoryStore(initial = {}) {
@@ -97,11 +97,8 @@ test("a concurrent sync is retried on top of the newer data, and requests are ra
 });
 
 test("HTTP routes: key creation needs a same-origin session, quick add needs the key", { timeout: 20000 }, async t => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "dayfly-quick-add-")); const port = 54000 + Math.floor(Math.random() * 3000); const base = `http://127.0.0.1:${port}`;
-  const server = spawn(process.execPath, ["--experimental-sqlite", "--disable-warning=ExperimentalWarning", "server/index.js"], { cwd: path.resolve(__dirname, ".."),
-    env: { ...process.env, PORT: String(port), DAILY_SPACE_DB_PATH: path.join(directory, "db.sqlite"), APP_SESSION_SECRET: "quick-add-fixture-secret", SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "" }, stdio: "ignore" });
-  t.after(async () => { if (server.exitCode === null) await new Promise(resolve => { server.once("exit", resolve); server.kill(); }); fs.rmSync(directory, { recursive: true, force: true }); });
-  let ready = false; for (let i = 0; i < 60; i += 1) { try { if ((await fetch(`${base}/api/health`)).ok) { ready = true; break; } } catch (_) {} await new Promise(resolve => setTimeout(resolve, 100)); } assert.equal(ready, true);
+  const { base, ready } = await startTestServer(t, { env: { APP_SESSION_SECRET: "quick-add-fixture-secret" } });
+  assert.equal(ready, true);
   const json = JSON.stringify({ userId: "a@example.test", email: "a@example.test", provider: "Google", label: "a" });
   const secret = crypto.createHash("sha256").update("quick-add-fixture-secret").digest("hex");
   const cookie = `daily_space_session=${Buffer.from(json).toString("base64url")}.${crypto.createHmac("sha256", secret).update(json).digest("base64url")}`;

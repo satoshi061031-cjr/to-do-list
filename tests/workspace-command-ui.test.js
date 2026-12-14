@@ -1,16 +1,11 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const fs=require('node:fs');
-const path=require('node:path');
-const os=require('node:os');
-const {spawn}=require('node:child_process');
+const { startTestServer } = require('./test-server');
 const {chromium}=require('playwright-core');
 
 test('grouped search commands preserve records, safe entry flows and owner boundaries',{timeout:120000},async t=>{
- const directory=fs.mkdtempSync(path.join(os.tmpdir(),'dayfly-command-')),port=55000+Math.floor(Math.random()*3000),base=`http://127.0.0.1:${port}`;
- const server=spawn(process.execPath,['--experimental-sqlite','--disable-warning=ExperimentalWarning','server/index.js'],{cwd:path.resolve(__dirname,'..'),env:{...process.env,PORT:String(port),DAILY_SPACE_DB_PATH:path.join(directory,'test.sqlite'),GROQ_API_KEY:'',OPENAI_API_KEY:'',SUPABASE_URL:'',SUPABASE_SERVICE_ROLE_KEY:''},stdio:'ignore'});
- t.after(async()=>{if(server.exitCode===null)await new Promise(resolve=>{server.once('exit',resolve);server.kill('SIGTERM');});fs.rmSync(directory,{recursive:true,force:true});});
- let started=false;for(let i=0;i<60;i++){try{if((await fetch(`${base}/api/health`)).ok){started=true;break;}}catch(_){}await new Promise(resolve=>setTimeout(resolve,100));}assert.ok(started);
+ const { base, ready: started } = await startTestServer(t);
+ assert.ok(started);
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:process.env.CHROMIUM_NO_SANDBOX==='1'?['--no-sandbox']:[]});t.after(()=>browser.close());const errors=[];
  async function pageFor(mobile=false){
   const context=await browser.newContext({viewport:{width:mobile?390:1280,height:mobile?844:768},isMobile:mobile,hasTouch:mobile,serviceWorkers:'block'});t.after(()=>context.close());

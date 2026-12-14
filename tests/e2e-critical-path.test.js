@@ -1,9 +1,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
-const { spawn } = require("node:child_process");
+const { startTestServer } = require("./test-server");
 const crypto = require("node:crypto");
 const vm = require("node:vm");
 
@@ -52,50 +51,8 @@ function todayIso() {
   return new Date().toISOString().slice(0, 10);
 }
 
-async function waitForServer(baseUrl, attempts = 40) {
-  for (let i = 0; i < attempts; i += 1) {
-    try {
-      const response = await fetch(`${baseUrl}/api/health`);
-      if (response.ok) return;
-    } catch (_) {
-      /* retry */
-    }
-    await new Promise((resolve) => setTimeout(resolve, 150));
-  }
-  throw new Error("Server did not become ready in time.");
-}
-
 test("e2e critical path: welcome personal workbench + guest today→calendar→mail task + account gates", async (t) => {
-  const port = 3100 + Math.floor(Math.random() * 200);
-  const baseUrl = `http://127.0.0.1:${port}`;
-  const dbPath = path.join(os.tmpdir(), `daily-space-e2e-${process.pid}-${Date.now()}.sqlite`);
-  const child = spawn(
-    process.execPath,
-    ["--experimental-sqlite", "--disable-warning=ExperimentalWarning", "server/index.js"],
-    {
-      cwd: path.resolve(__dirname, ".."),
-      env: {
-        ...process.env,
-        PORT: String(port),
-        STOCKS_DB_PATH: dbPath,
-        APP_SESSION_SECRET: "phase-c-e2e-secret",
-        GROQ_API_KEY: "",
-        OPENAI_API_KEY: "",
-      },
-      stdio: ["ignore", "pipe", "pipe"],
-    }
-  );
-
-  t.after(() => {
-    child.kill("SIGTERM");
-    try {
-      fs.unlinkSync(dbPath);
-    } catch (_) {
-      /* ignore */
-    }
-  });
-
-  await waitForServer(baseUrl);
+  const { base: baseUrl } = await startTestServer(t, { env: { APP_SESSION_SECRET: "phase-c-e2e-secret" } });
 
   // Public assets remain usable; no private checkout files may be downloaded.
   for (const route of ["/server/index.js", "/server/data/daily-space.sqlite", "/package.json",

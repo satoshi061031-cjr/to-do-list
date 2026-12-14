@@ -1,9 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
-const { spawn } = require('node:child_process');
+const { startTestServer } = require('./test-server');
 const { chromium } = require('playwright-core');
 
 const pad = value => String(value).padStart(2, '0');
@@ -33,12 +30,8 @@ const THIS_MONTH_TOTAL = 68 + 15 + 4200 + 600 + 300 + 250 + 120 + 80 + 30 + 70;
 const LAST_MONTH_TOTAL = 68 + 15 + 4200 + 500;
 
 async function startServer(t) {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'dayfly-insights-'));
-  const port = 52600 + Math.floor(Math.random() * 1400), base = `http://127.0.0.1:${port}`;
-  const server = spawn(process.execPath, ['--experimental-sqlite', '--disable-warning=ExperimentalWarning', 'server/index.js'], { cwd: path.resolve(__dirname, '..'), env: { ...process.env, PORT: String(port), DAILY_SPACE_DB_PATH: path.join(directory, 'test.sqlite'), SUPABASE_URL: '', SUPABASE_SERVICE_ROLE_KEY: '', GROQ_API_KEY: '', OPENAI_API_KEY: '', AGENT_VISION_MODEL: '' }, stdio: 'ignore' });
-  t.after(async () => { if (server.exitCode === null) await new Promise(resolve => { server.once('exit', resolve); server.kill(); }); fs.rmSync(directory, { recursive: true, force: true }); });
-  for (let count = 0; count < 80; count++) { try { if ((await fetch(`${base}/api/health`)).ok) return base; } catch (_) {} await new Promise(resolve => setTimeout(resolve, 100)); }
-  throw new Error('server did not start');
+  const { base } = await startTestServer(t);
+  return base;
 }
 
 async function launch(t) {

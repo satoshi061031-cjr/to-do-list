@@ -1,20 +1,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
+const { startTestServer } = require('./test-server');
 const { chromium } = require('playwright-core');
 
 test('data integrity and recovery workflows', { timeout: 120000 }, async t => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'daily-space-integrity-'));
-  const port = 51000 + Math.floor(Math.random() * 4000), base = `http://127.0.0.1:${port}`;
-  const server = spawn(process.execPath, ['--experimental-sqlite', '--disable-warning=ExperimentalWarning', 'server/index.js'], {
-    cwd: path.resolve(__dirname, '..'), env: { ...process.env, PORT: String(port), DAILY_SPACE_DB_PATH: path.join(directory, 'test.sqlite'), GROQ_API_KEY:'', OPENAI_API_KEY:'', SUPABASE_URL:'', SUPABASE_SERVICE_ROLE_KEY:'' }, stdio:'ignore'
-  });
-  t.after(async () => { if(server.exitCode===null) await new Promise(resolve=>{server.once('exit',resolve);server.kill('SIGTERM');}); fs.rmSync(directory,{recursive:true,force:true}); });
-  let ready=false;
-  for(let i=0;i<50;i++){ try{if((await fetch(`${base}/api/health`)).ok){ready=true;break;}}catch(_){} await new Promise(resolve=>setTimeout(resolve,100)); }
+  const { base, ready } = await startTestServer(t);
   assert.ok(ready,'Isolated test server starts');
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:process.env.CHROMIUM_NO_SANDBOX==='1'?['--no-sandbox']:[]});
   t.after(()=>browser.close());

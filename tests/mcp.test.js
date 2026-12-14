@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs"); const os = require("node:os"); const path = require("node:path"); const crypto = require("node:crypto");
-const { spawn } = require("node:child_process");
+const crypto = require("node:crypto");
+const { startTestServer } = require("./test-server");
 const { createMcp, nextOccurrence, serverOrigins, PROTOCOL_VERSIONS, TOOL_DEFINITIONS } = require("../server/mcp");
 const { createQuickAdd } = require("../server/quick-add");
 const { encodeValue, readStore, PREFIX } = require("../server/snapshot-values");
@@ -459,22 +459,23 @@ test("serverOrigins accepts the configured origin and, without one or on loopbac
 });
 
 test("HTTP: key creation needs a same-origin session; the endpoint speaks MCP with the key", { timeout: 30000 }, async t => {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "dayfly-mcp-")); const port = 56000 + Math.floor(Math.random() * 3000); const base = `http://127.0.0.1:${port}`;
   const secret = crypto.createHash("sha256").update("mcp-fixture-secret").digest("hex");
   const legacy = createMcp({ getSecret: () => secret }).issueKey("legacy@example.test", "UTC");
   const { DatabaseSync } = require("node:sqlite");
-  const legacyDb = new DatabaseSync(path.join(directory, "db.sqlite"));
-  legacyDb.exec("CREATE TABLE user_snapshots (user_id TEXT PRIMARY KEY, payload_json TEXT NOT NULL, updated_at TEXT NOT NULL)");
-  const legacyConnection = encodeValue(JSON.stringify({ mcpKeyId: legacy.keyId, pad: "x".repeat(2200) }));
-  assert.ok(legacyConnection.startsWith(PREFIX));
-  legacyDb.prepare("INSERT INTO user_snapshots VALUES (?, ?, ?)").run("legacy@example.test", JSON.stringify({
-    "dayfly-connections-v1": legacyConnection,
-  }), new Date().toISOString());
-  legacyDb.close();
-  const server = spawn(process.execPath, ["--experimental-sqlite", "--disable-warning=ExperimentalWarning", "server/index.js"], { cwd: path.resolve(__dirname, ".."),
-    env: { ...process.env, PORT: String(port), DAILY_SPACE_DB_PATH: path.join(directory, "db.sqlite"), APP_SESSION_SECRET: "mcp-fixture-secret", SUPABASE_URL: "", SUPABASE_SERVICE_ROLE_KEY: "", MAIL_OAUTH_BASE_URL: "", RENDER_EXTERNAL_URL: "", MCP_PUBLIC_URL: base }, stdio: "ignore" });
-  t.after(async () => { if (server.exitCode === null) await new Promise(resolve => { server.once("exit", resolve); server.kill(); }); fs.rmSync(directory, { recursive: true, force: true }); });
-  let ready = false; for (let i = 0; i < 80; i += 1) { try { if ((await fetch(`${base}/api/health`)).ok) { ready = true; break; } } catch (_) {} await new Promise(resolve => setTimeout(resolve, 100)); } assert.equal(ready, true);
+  const { base, ready } = await startTestServer(t, {
+    localMcp: true, env: { APP_SESSION_SECRET: "mcp-fixture-secret" },
+    prepare(database) {
+      const legacyDb = new DatabaseSync(database);
+      legacyDb.exec("CREATE TABLE user_snapshots (user_id TEXT PRIMARY KEY, payload_json TEXT NOT NULL, updated_at TEXT NOT NULL)");
+      const legacyConnection = encodeValue(JSON.stringify({ mcpKeyId: legacy.keyId, pad: "x".repeat(2200) }));
+      assert.ok(legacyConnection.startsWith(PREFIX));
+      legacyDb.prepare("INSERT INTO user_snapshots VALUES (?, ?, ?)").run("legacy@example.test", JSON.stringify({
+        "dayfly-connections-v1": legacyConnection,
+      }), new Date().toISOString());
+      legacyDb.close();
+    },
+  });
+  assert.equal(ready, true);
   const json = JSON.stringify({ userId: USER, email: USER, provider: "Google", label: "a" });
   const cookie = `daily_space_session=${Buffer.from(json).toString("base64url")}.${crypto.createHmac("sha256", secret).update(json).digest("base64url")}`;
   const post = (route, body, headers = {}) => fetch(`${base}${route}`, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) });
