@@ -483,21 +483,30 @@
   }
   chart.addEventListener("pointerdown", event => {
     if (event.button !== 0 || !event.isPrimary) return;
-    chartPointer = event.pointerId;
-    chart.setPointerCapture(chartPointer);
+    chartPointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    chart.setPointerCapture(event.pointerId);
     pointChart(event);
   });
+  // A fast horizontal scrub can otherwise consume the next tap as a fling stop.
+  // Leave vertical scrolling and pinch zoom to the browser.
+  chart.addEventListener("touchmove", event => {
+    if (!chartPointer || !event.cancelable || event.touches.length !== 1) return;
+    const touch = event.touches[0];
+    const dx = Math.abs(touch.clientX - chartPointer.x);
+    const dy = Math.abs(touch.clientY - chartPointer.y);
+    if (dx >= 12 && dx >= 2 * dy) event.preventDefault();
+  }, { passive: false });
   chart.addEventListener("pointermove", event => {
-    if (event.pointerId === chartPointer || (chartPointer === null && event.pointerType === "mouse")) pointChart(event);
+    if (event.pointerId === chartPointer?.id || (chartPointer === null && event.pointerType === "mouse")) pointChart(event);
   });
   chart.addEventListener("pointerup", event => {
-    if (event.pointerId !== chartPointer) return;
+    if (event.pointerId !== chartPointer?.id) return;
     pointChart(event);
     chartPointer = null;
     if (chartDays[chartIndex]) filterChart(chartDays[chartIndex].date);
   });
   function cancelChartDrag(event) {
-    if (chartPointer === event.pointerId) { chartPointer = null; restoreChartDay(); }
+    if (chartPointer?.id === event.pointerId) { chartPointer = null; restoreChartDay(); }
   }
   chart.addEventListener("pointercancel", cancelChartDrag);
   chart.addEventListener("lostpointercapture", cancelChartDrag);

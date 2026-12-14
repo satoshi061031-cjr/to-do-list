@@ -492,11 +492,14 @@ test('Pure Paper chart owns the horizontal gesture on phones and clears the acti
   assert.equal(await chart.getAttribute('aria-valuenow'), '1');
   assert.equal(await page.locator('#tally-today-total').textContent(), '¥' + THIS_MONTH_TOTAL.toFixed(2));
   assert.match(page.url(), /tally\.html$/);
+  // The very first tap after a fast chart drag must open the form.
   await page.locator('#tally-add-open').tap();
+  await page.locator('#tally-add-sheet').waitFor({ state: 'visible' });
   assert.equal(await page.locator('#tally-date').inputValue(), day(0, 1));
   await page.locator('#tally-add-close').tap();
   await page.locator('#tally-add-sheet').waitFor({ state: 'hidden' });
   await clear.tap();
+  await clear.waitFor({ state: 'hidden' });
   assert.equal(await clear.isVisible(), false);
   await chart.press('Home');
   await chart.press('Enter');
@@ -508,5 +511,26 @@ test('Pure Paper chart owns the horizontal gesture on phones and clears the acti
   assert.equal(await clear.isVisible(), false);
   assert.equal(await page.locator('#tally-chart-total').textContent(), '¥0.00');
   assert.equal(await page.locator('#tally-today-total').textContent(), '¥0.00');
+  assert.deepEqual(errors, []);
+});
+
+test('a vertical swipe starting on the daily chart scrolls the ledger without selecting a day', async t => {
+  const base = await startServer(t), browser = await launch(t);
+  const { page, errors } = await guestPage(browser, t, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  await page.goto(base + '/tally.html');
+  const chart = page.locator('#tally-daily-chart'), box = await chart.boundingBox();
+  const session = await page.context().newCDPSession(page);
+  const initialDay = await chart.getAttribute('aria-valuenow');
+  const touch = (type, dy) => session.send('Input.dispatchTouchEvent', {
+    type, touchPoints: dy == null ? [] : [{ x: box.x + 90, y: box.y + 54 + dy }],
+  });
+  await touch('touchStart', 0);
+  await touch('touchMove', -48);
+  await touch('touchMove', -118);
+  await touch('touchEnd');
+  await page.waitForFunction(() => window.scrollY > 0);
+  assert.equal(await chart.getAttribute('aria-valuenow'), initialDay);
+  assert.equal(await page.locator('#tally-show-all').isVisible(), false);
+  assert.match(page.url(), /tally\.html$/);
   assert.deepEqual(errors, []);
 });
