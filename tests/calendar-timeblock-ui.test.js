@@ -48,9 +48,9 @@ test('calendar week grid: drag tasks and reminders into time slots, with keyboar
   assert.ok(await page.locator('#task-list > li').evaluateAll(rows => rows.every(row => {
     const style = getComputedStyle(row);
     const content = getComputedStyle(row.querySelector('.calendar-item-main, .calendar-task-open'));
-    return style.borderBottomWidth === '1px' && style.borderRadius === '0px' && style.boxShadow === 'none'
+    return style.borderBottomWidth === '0px' && style.borderRadius === '0px' && style.boxShadow === 'none'
       && content.borderBottomWidth === '0px' && content.borderRadius === '0px';
-  })), 'Each timeline row has a single, straight divider');
+  })), 'Agenda rows are spaced without a card or a divider');
   const alerts = page.locator('#cal-composer .reminder-settings');
   assert.equal(await page.locator('#calendar-alerts-btn').isVisible(), false);
   await alerts.locator('summary').press('Enter');
@@ -132,6 +132,14 @@ test('calendar week grid: drag tasks and reminders into time slots, with keyboar
   await page.locator('.cal-allday[data-task-id="u1"]').focus(); await page.keyboard.press('Alt+ArrowDown');
   assert.equal((await stored('u1')).plannedTime, '09:00');
 
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.cal-top-main #calendar-grid-toggle').click();
+  await page.locator('.cal-col [data-grid-reminder-id="r1"]').click();
+  assert.ok(await page.locator('#task-list [data-reminder-id=r1] summary').isVisible(),
+    'Tapping a phone grid reminder keeps the reminder and offers its agenda menu');
+  await modes.locator('[data-calendar-view=schedule]').click();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.locator('.cal-toolbar #calendar-views').waitFor();
   await page.locator('.cal-col [data-grid-reminder-id="r1"]').click();
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('calendar-app-v1')).reminders.length), 0, 'a plain click still deletes a reminder');
   await page.evaluate(()=>window.DailySpaceTaskDetails.open('t1'));
@@ -150,19 +158,44 @@ test('calendar week grid: drag tasks and reminders into time slots, with keyboar
   assert.ok(Math.abs(slot.height - hourPx / 2) < 4,'The planned block occupies half an hour');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator('.cal-top-main .cal-mode-switch').waitFor();
-  assert.deepEqual(await modes.locator('button:visible').allTextContents(), ['Schedule', 'Review']);
+  assert.deepEqual(await modes.locator('button:visible').allTextContents(), ['Schedule', 'Week grid', 'Review']);
   assert.equal(await activeMode(), 'schedule');
   const phoneGap = () => page.evaluate(() => {
     const head = document.getElementById('week-head').getBoundingClientRect();
     const composer = document.getElementById('cal-composer');
     return [Math.round(composer.getBoundingClientRect().top - head.bottom), getComputedStyle(composer).paddingTop];
   });
-  assert.deepEqual(await phoneGap(), [14, '16px']);
+  assert.deepEqual(await phoneGap(), [20, '0px']);
+  assert.ok(await modes.evaluate(group => {
+    const style = getComputedStyle(group);
+    return style.borderWidth === '0px' && [...group.children].every(button => {
+      const box = button.getBoundingClientRect();
+      return box.height >= 44 && box.width >= 44 && box.right <= innerWidth;
+    });
+  }), 'The borderless switch has three accessible tap targets');
+  assert.ok(await selected.evaluate(day => {
+    const dot = getComputedStyle(day, '::after');
+    const style = getComputedStyle(day);
+    return dot.width === '4px' && dot.height === '4px'
+      && style.backgroundColor === getComputedStyle(document.getElementById('calendar-views')).backgroundColor;
+  }), 'Event dates have a small dot on the selected soft background');
+  await modes.locator('#calendar-grid-toggle').click();
+  assert.equal(await activeMode(), 'grid');
+  assert.ok(await page.locator('.cal-week-body').isVisible());
+  assert.ok(await page.locator('#week-grid').evaluate(grid =>
+    grid.scrollWidth > grid.clientWidth && document.documentElement.scrollWidth <= innerWidth),
+    'The time grid pans independently of the phone viewport');
+  await modes.locator('[data-calendar-view=review]').click();
+  assert.equal(await activeMode(), 'review');
+  assert.ok(await page.locator('#week-grid').isHidden());
+  await modes.locator('[data-calendar-view=schedule]').click();
+  assert.equal(await activeMode(), 'schedule');
+  assert.ok(await page.locator('.cal-week-body').isHidden());
   await page.locator('#week-head [aria-pressed=false]').first().click();
   assert.ok(await page.locator('#task-empty').isVisible());
-  assert.deepEqual(await phoneGap(), [14, '16px'], 'Empty days do not stretch the phone week strip');
+  assert.deepEqual(await phoneGap(), [20, '0px'], 'Empty days do not stretch the phone week strip');
   await page.setViewportSize({ width: 1280, height: 900 });
-  await modes.locator('#calendar-grid-toggle').waitFor();
+  await page.locator('.cal-toolbar #calendar-views').waitFor();
   assert.equal(await activeMode(), 'grid', 'A narrow viewport preserves the desktop grid preference');
   assert.deepEqual(errors, []);
 });

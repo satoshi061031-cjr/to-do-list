@@ -1,40 +1,32 @@
 /* Generated from DESIGN.md by npm run tokens:sync. */
 :root {
-  --palette-primary: #365cad;
+  --palette-primary: #365294;
   --palette-primary-hover: #2c4d96;
-  --palette-on-primary: #ffffff;
-  --palette-secondary: #647189;
+  --palette-on-primary: #faf9f6;
+  --palette-secondary: #8c909b;
   --palette-tertiary: #e5c235;
   --palette-on-tertiary: #171717;
   --palette-tertiary-deep: #c9a91c;
-  --palette-neutral: #f3f5f9;
-  --palette-surface: #eef2f8;
+  --palette-neutral: #faf9f6;
+  --palette-surface: #f1efea;
   --palette-panel: #ffffff;
-  --palette-surface-dark: #111e35;
-  --palette-panel-dark: #172640;
-  --palette-neutral-dark: #070d19;
+  --palette-surface-dark: #1b1e27;
+  --palette-panel-dark: #1b1e27;
+  --palette-neutral-dark: #111318;
   --palette-overlay-ink: #000000;
   --palette-horizon-dark: #172846;
   --palette-depth-dark: #03060d;
-  --palette-primary-dark: #8baaff;
+  --palette-primary-dark: #8fa8ee;
   --palette-primary-hover-dark: #b3c7ff;
-  --palette-danger-dark: #dfa6a1;
+  --palette-danger-dark: #e07a6d;
   --palette-success-dark: #a4bca1;
-  --palette-text-dark: #e8eefb;
-  --palette-muted-dark: #a5b4d0;
-  --palette-text: #172640;
-  --palette-accent-soft: #e7edf7;
-  --palette-danger: #a64b45;
+  --palette-text-dark: #eceff6;
+  --palette-muted-dark: #7c8292;
+  --palette-text: #1b1e26;
+  --palette-accent-soft: #f1efea;
+  --palette-danger: #b85245;
   --palette-success: #5a6b58;
-  --palette-hours-paper: #f9f8f4;
-  --palette-hours-ink: #172336;
-  --palette-hours-muted: #56657a;
-  --palette-hours-violet: #5a54a0;
-  --palette-hours-lilac: #b4a5e4;
-  --palette-hours-midnight: #080e19;
-  --palette-hours-twilight: #363047;
-  --palette-hours-dawn: #e3edf3;
-  --palette-hours-sunset: #f6e7d5;
+  --palette-dock-dark: #14171f;
   --radius-sm: 12px;
   --radius-md: 18px;
   --radius-lg: 28px;
@@ -44,7 +36,7 @@
   --space-md: 18px;
   --space-lg: 28px;
   --space-xl: 40px;
-  --font-ui: "Daily Space Gotham", "Gotham", "Montserrat", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", sans-serif;
   --heading-tracking: -0.02em;
   --copy-tracking: 0;
   --type-display-size: 2rem;
@@ -53,8 +45,8 @@
   --type-title-size: 1.5rem;
   --type-title-weight: 600;
   --type-title-lh: 1.3;
-  --type-task-size: 1rem;
-  --type-task-weight: 500;
+  --type-task-size: 0.9375rem;
+  --type-task-weight: 430;
   --type-task-lh: 1.45;
   --type-body-size: 1rem;
   --type-body-weight: 400;
@@ -89,10 +81,15 @@
   --neutral: var(--bg);
   --surface: var(--palette-surface);
   --surface-muted: var(--palette-accent-soft);
-  --surface-hover: var(--surface-muted);
+  --surface-soft: var(--surface);
+  --hover: color-mix(in srgb, var(--text) 4%, transparent);
+  --surface-hover: var(--hover);
+  --ink-secondary: color-mix(in srgb, var(--text-muted) 68%, var(--text));
+  --font-editorial: var(--font-ui);
+  --dock-tint: var(--bg);
   --text: var(--palette-text);
   --secondary: var(--palette-secondary);
-  --text-muted: color-mix(in srgb, var(--secondary) 88%, var(--text));
+  --text-muted: var(--secondary);
   --primary: var(--palette-primary);
   --on-primary: var(--palette-on-primary);
   --primary-hover: var(--palette-primary-hover);
@@ -101,10 +98,10 @@
   --accent-soft: var(--surface-muted);
   --content-surface: var(--surface);
   --panel-surface: var(--palette-panel);
-  --light-backdrop: linear-gradient(165deg, var(--bg) 0%, var(--panel-surface) 100%);
+  --light-backdrop: var(--bg);
   --content-fill: var(--content-surface);
   --panel-fill: var(--panel-surface);
-  --quiet-line: color-mix(in srgb, var(--text) 8%, transparent);
+  --quiet-line: transparent;
   --border: var(--quiet-line);
   --border-soft: var(--quiet-line);
   --glass-border: var(--quiet-line);
@@ -149,6 +146,8 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
+  --hover: color-mix(in srgb, var(--text) 4.8%, transparent);
+  --dock-tint: var(--palette-dock-dark);
   --modal-scrim: color-mix(in srgb, var(--overlay-ink) 64%, transparent);
   --bg: var(--palette-neutral-dark);
   --surface: var(--palette-surface-dark);
@@ -162,23 +161,23 @@
   --panel-surface: var(--palette-panel-dark);
   --dark-horizon: var(--palette-horizon-dark);
   --dark-depth: var(--palette-depth-dark);
-  --dark-backdrop: linear-gradient(165deg, var(--dark-horizon) 0%, var(--bg) 58%, var(--dark-depth) 100%);
+  --dark-backdrop: var(--bg);
   --danger: var(--palette-danger-dark);
   --success: var(--palette-success-dark);
   --shadow-pop: 0 12px 36px color-mix(in srgb, var(--neutral) 40%, transparent);
   --material-edge: color-mix(in srgb, var(--text) 13%, transparent);
   --material-shadow: 0 var(--space-md) var(--space-xl) color-mix(in srgb, var(--overlay-ink) 40%, transparent);
-  --text-muted: color-mix(in srgb, var(--secondary) 76%, var(--text));
+  --text-muted: var(--secondary);
 }
 
 /* The phone dock shares the page canvas. Mix opaque colors in both themes. */
 body.has-mobile-dock {
   --dock-muted: color-mix(in srgb, var(--text) 65%, var(--bg));
-  --dock-selection: color-mix(in srgb, var(--text) 8%, var(--bg));
+  --dock-selection: var(--surface-soft);
 }
 :root[data-theme="dark"] body.has-mobile-dock {
   --dock-muted: color-mix(in srgb, var(--text) 60%, var(--bg));
-  --dock-selection: color-mix(in srgb, var(--text) 11%, var(--bg));
+  --dock-selection: var(--surface-soft);
 }
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   :root {
@@ -207,11 +206,4 @@ body.has-mobile-dock {
     --material-control: var(--surface);
     --material-blur: none;
   }
-}
-
-:root {
-  --editorial-paper:#f7f6f2;
-  --editorial-ink:#161f32;
-  --editorial-midnight:#070b14;
-  --font-editorial: "New York", "Iowan Old Style", "Songti SC", "STSong", Georgia, serif;
 }

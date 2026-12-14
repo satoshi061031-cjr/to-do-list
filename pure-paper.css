@@ -1,0 +1,228 @@
+/* Pure Paper. Interactive marks and keyboard outlines retain their own ink. */
+:root[data-theme] body.has-bento-rail,
+body.has-bento-rail :is(.layout, .main-area) { background: var(--bg); color: var(--text); }
+body.has-bento-rail { font-family: var(--font-ui); font-variant-numeric: tabular-nums; }
+body.has-bento-rail :is(.page-action-cluster :is(button,summary,.workspace-icon-button),.todo-agent-trigger,.workspace-command-trigger,.rail-account,.bento-rail-brand) {
+  background: transparent; border: 0; box-shadow: none; color: var(--text);
+}
+body.has-bento-rail :is(.page-action-cluster :is(button,summary,.workspace-icon-button),.rail-account,.bento-rail-brand):hover { background: var(--hover); }
+body.has-bento-rail:not(.has-mobile-dock) .bento-rail { background: var(--bg); }
+body.has-bento-rail:not(.has-mobile-dock) .bento-rail-link svg { stroke-width: 1.5; }
+body.has-bento-rail .bento-rail-brand svg { width:28px; height:28px; }
+body.has-bento-rail :is(.btn-primary,.btn-category-submit,.tally-empty-cta),
+.welcome-screen .welcome-provider-google {
+  background:var(--text); color:var(--bg); border:0; box-shadow:none;
+}
+body.has-bento-rail :is(.btn-primary,.btn-category-submit,.tally-empty-cta):hover,
+.welcome-screen .welcome-provider-google:hover {background:var(--primary-hover); color:var(--on-primary);}
+body.has-bento-rail .toolbox-projects-link {color:var(--ink-secondary); text-decoration:none;}
+body.has-bento-rail .toolbox-projects-link:hover {color:var(--text); text-decoration:underline;}
+body.has-bento-rail :is(.todo-due,.task-detail-meta,.note-card time,.tally-record-note,.cal-day-name,.planner-card-face-note) {
+  color:var(--ink-secondary);
+}
+@media (prefers-contrast:more) {
+  :root, :root[data-theme=dark] {--text-muted:var(--text);}
+}
+body.has-mobile-dock .planner-add-card:not(.is-inline) {
+  width:48px; height:48px; min-width:48px; min-height:48px; color:var(--bg);
+  border:0; border-radius:50%; background:var(--text);
+  box-shadow:0 4px 14px color-mix(in srgb,var(--overlay-ink) 12%,transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .todo-agent-portrait circle, .workspace-agent-button .todo-agent-fab-ghost circle {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: ghost-blink 7.4s infinite;
+  }
+  @keyframes ghost-blink {
+    0%, 61%, 64%, 100% { transform: scaleY(1); }
+    62.5% { transform: scaleY(.09); }
+  }
+}
+
+
+/* The settings and account actions stay in the rail. The header is the date. */
+@media (min-width: 820px) {
+  body.personal-workbench:not(.has-mobile-dock) {
+    & .main-area { padding: 0 72px 0 56px; }
+    & .app.today-shell.bento-shell { padding:44px 0; gap:0; }
+    & .bento-rail .workbench-settings-toggle {
+      flex:none; width:44px; height:44px; margin:0; padding:0; background:none; color:var(--ink-secondary);
+      display:grid; place-items:center; border:0; box-shadow:none;
+    }
+    & .bento-rail .workbench-settings-toggle:hover { background:var(--hover); }
+    & .today-hero.workspace-page-header { margin:0 0 18px; padding:0; align-items:center; }
+    & .today-hero .default-workbench-title {
+      position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;
+    }
+    & .today-hero .workspace-location { display:none; }
+    & .today-hero-copy .workbench-header-context { display:flex; align-items:baseline; gap:12px; margin:0; }
+    & .today-hero-copy .workbench-date { display:inline; font:500 28px/1.2 var(--font-ui); color:var(--text); letter-spacing:-.03em; }
+    & .workbench-weekday { font:400 14px/1.4 var(--font-ui); color:var(--ink-secondary); }
+
+    & .workbench-columns { min-width:0; }
+    & .overview-focus-actions .overview-focus-open:hover { text-decoration:underline; }
+    & .workbench-columns:has(> [data-custom-layout=false]:not([hidden])) {
+      display:grid; grid-template-columns:minmax(0,1.85fr) 240px; gap:clamp(48px,6vw,88px); align-items:start;
+    }
+    & .workbench-columns > .workbench-sections { min-width:0; grid-column:1; grid-row:1; }
+    & .workbench-columns > [data-custom-layout=true] { margin-bottom:var(--space-md); }
+    & .workbench-columns > [data-custom-layout=false] {
+      grid-column:2; grid-row:1; margin:0; padding-block:10px;
+      & .workbench-overview-grid { display:flex; flex-direction:column; gap:38px; }
+      & .workbench-overview-grid > section:not([hidden]) {
+        display:flex; flex-direction:column; align-items:flex-start; justify-content:start;
+        flex:none; grid-area:auto; background:none; box-shadow:none; border:0; border-radius:0;
+        padding:0; gap:6px; min-height:0;
+      }
+      & .workbench-overview-grid .overview-agenda-card:not([hidden]) {
+        position:relative; display:grid; grid-template-columns:auto minmax(0,1fr);
+        align-items:baseline; gap:5px 10px;
+      }
+      & .overview-agenda-card > :is(h2,p) { grid-column:1/-1; margin:0; }
+      & .overview-agenda-card .overview-agenda-time { order:0; margin:0; color:var(--ink-secondary); font:450 14px/1.45 var(--font-ui); }
+      & .overview-agenda-card .overview-agenda-link { min-height:0; position:static; font:500 15px/1.45 var(--font-ui); color:var(--text); padding:0; display:block; overflow-wrap:anywhere; }
+      & .overview-agenda-card.is-clear .overview-agenda-link { grid-column:1/-1; }
+      & .overview-agenda-link::after { content:""; position:absolute; inset:-8px; border-radius:10px; }
+      & .overview-agenda-link:hover::after { background:var(--hover); }
+      & .overview-agenda-note, & .overview-notes-link { font:400 13px/1.5 var(--font-ui); color:var(--ink-secondary); }
+      & .overview-notes-link { display:inline-flex; align-items:center; min-height:44px; padding:0; margin-block:-12px; background:none; border:0; }
+      & .overview-spend-link { text-align:start; align-items:flex-start; display:flex; flex-direction:column; padding:0; gap:5px; }
+      & .overview-spend-link strong { font:450 26px/1.22 var(--font-ui); color:var(--text); overflow-wrap:anywhere; }
+      & .overview-spend-link :is(small,progress), & .overview-focus-meta { display:none; }
+      & .overview-focus-card { order:2; }
+      & .overview-focus-card .overview-focus-actions { display:flex; flex-direction:column; align-items:start; gap:12px; margin:0; }
+      & .overview-focus-actions button { min-height:44px; border:0; box-shadow:none; border-radius:10px; white-space:normal; max-width:100%; }
+      & .overview-focus-actions .overview-focus-open {
+        background:none; text-align:start; font:500 15px/1.45 var(--font-ui); color:var(--text); padding:0;
+        margin-block:-10px; overflow-wrap:anywhere;
+      }
+      & .overview-focus-actions [data-focus-card-start] { background:var(--text); color:var(--bg); font:500 14px/1.4 var(--font-ui); padding:0 18px; }
+      & .overview-agenda-card h2, & .overview-spend-link > span, & .overview-focus-card .overview-focus-kicker {
+        margin:0; font:450 11.5px/1.5 var(--font-ui); color:var(--text-muted); letter-spacing:0; text-transform:none;
+      }
+    }
+    & .task-planning-bar { grid-column:1/-1; margin:0; gap:10px; }
+    & .task-completion-meta { margin-inline-start:auto; color:var(--ink-secondary); font:400 13px/1.4 var(--font-ui); white-space:nowrap; }
+    & .task-planning-bar .task-planning-options { margin-inline-start:0; }
+    & .task-planning-bar :is(.task-planning-options > summary,#task-select-mode) {
+      background:none; box-shadow:none; border:0; padding-inline:6px; font:450 14px/1.4 var(--font-ui); color:var(--ink-secondary);
+    }
+    & .today-tasks #add-form {
+      padding:3px 8px; border:0; border-radius:10px; background:var(--hover); box-shadow:none;
+      & .add-form-row { position:relative; }
+      & .add-form-row::before { content:"+"; font:400 21px/1 var(--font-ui); color:var(--ink-secondary); padding-inline-start:6px; }
+      & #todo-input { border:0; background:none; font:430 15px/1.5 var(--font-ui); padding-inline:4px; }
+      &:has(#todo-input:focus-visible) { outline:2px solid var(--text); outline-offset:2px; }
+      & #todo-input:focus-visible { outline:none; }
+      & .command-hint { position:absolute; right:8px; color:var(--ink-secondary); font:400 13px/1.4 var(--font-ui); pointer-events:none; }
+      /* A touch-only screen has no hover preview. Make the idle strip focus
+         the input, even where the secondary actions will appear. */
+      @media (hover:none) {
+        &:not(:focus-within,:has(#todo-input:not(:placeholder-shown))) .command-hint {
+          display:flex; align-items:center; justify-content:flex-end; inset:0 8px 0 auto; width:100%;
+          pointer-events:auto; cursor:text; z-index:1; opacity:1;
+        }
+        &:not(:focus-within,:has(#todo-input:not(:placeholder-shown))) .add-form-row > :is(.add-form-deadline,.workspace-task-shortcuts,.quick-task-voice,.add-form-submit) { opacity:0; }
+      }
+      & .add-form-row :is(button,.deadline-field) { border:0; box-shadow:none; background:transparent; }
+      & .add-form-row .add-form-submit { color:var(--bg); background:var(--text); border-radius:8px; }
+      & .add-form-row > :is(.command-hint,.add-form-deadline,.workspace-task-shortcuts,.quick-task-voice,.add-form-submit) { transition:opacity var(--motion-fast); }
+      &:is(:focus-within,:hover,:has(#todo-input:not(:placeholder-shown))) .command-hint { opacity:0; }
+      &:not(:focus-within,:hover,:has(#todo-input:not(:placeholder-shown))) .add-form-row > :is(.add-form-deadline,.workspace-task-shortcuts,.quick-task-voice,.add-form-submit) { opacity:0; }
+    }
+    & #todo-list .todo-item { padding:13px 12px; position:relative; align-items:center; }
+    & #todo-list .todo-item .todo-block-handle { position:absolute; right:100%; width:44px; margin:0; }
+    @media (hover:hover) {
+      & #todo-list .todo-item:not(:hover,:focus-within) .task-details-open {opacity:0;}
+    }
+    & #todo-list .todo-item .todo-main { display:flex; min-height:44px; padding-block:0; flex-direction:row; align-items:center; gap:12px; flex-wrap:wrap; }
+    & #todo-list .todo-item .todo-label { flex:1 1 45%; min-width:0; }
+    & #todo-list .todo-item .todo-meta-line { margin:0; width:auto; flex:0 1 auto; }
+    & .task-planning-bar :is(#task-select-mode,.task-planning-options summary) {min-width:44px;}
+    & #todo-list .todo-item .task-planning-badge { display:inline-block; flex:none; width:5px; height:5px; min-height:0; padding:0; border-radius:50%; background:var(--accent); font-size:0; overflow:hidden; }
+  }
+}
+body.personal-workbench {
+  & .daily-loop-reminders .daily-loop-reminders-link {
+    position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;
+  }
+  & .task-filter-content :is(button,input,select) { border:0; }
+  :root[data-theme=dark] & .task-filter-content :is(button,input,select):not(.is-active,[aria-selected=true],[aria-pressed=true]) {
+    background:color-mix(in srgb,var(--text) 6%,var(--panel-surface));
+  }
+  & .task-filter-content button:is(.is-active,[aria-selected=true],[aria-pressed=true]) { background:var(--text); color:var(--bg); }
+  & .task-planning-bar .task-planning-tabs { border:0; padding:0; background:none; box-shadow:none; gap:12px; }
+  & .task-planning-bar .task-planning-tabs button[data-planning-mode] {
+    color:var(--ink-secondary); background:none; border:0; box-shadow:none; padding-inline:0;
+    font:430 15px/1.4 var(--font-ui); min-width:44px;
+  }
+  & .task-planning-bar .task-planning-tabs button[aria-pressed=true] { font-weight:600; color:var(--text); }
+  & .task-planning-bar .task-planning-tabs button::after { content:none; }
+  & #todo-list .todo-item:not(.is-dragging,.is-drop-target,.is-reordering) { border:0; border-radius:10px; background:transparent; box-shadow:none; }
+  & #todo-list .todo-item .todo-label { font:430 15px/1.5 var(--font-ui); }
+  & #todo-list .todo-item:has(.is-overdue) .todo-check { border-color:var(--danger); }
+  & #todo-list .todo-item .is-overdue { color:var(--danger); }
+  & #todo-list .todo-item .todo-main:focus-visible {outline:2px solid var(--text); outline-offset:2px;}
+}
+@media (hover:hover) {
+  body.personal-workbench #todo-list .todo-item:not(.is-dragging,.is-drop-target,.is-reordering):hover { background:var(--hover); }
+}
+@media (min-width:820px) and (max-width:1100px) {
+  body.personal-workbench:not(.has-mobile-dock) .main-area {padding-inline:24px;}
+  body.personal-workbench .task-planning-bar .task-planning-tabs {gap:4px;}
+  body.personal-workbench:not(.has-mobile-dock) #todo-list .todo-item .todo-block-handle {right:auto; left:-20px;}
+  body.personal-workbench:not(.has-mobile-dock) #todo-list .todo-item {padding-inline-start:24px;}
+  body.personal-workbench .task-completion-meta {order:2;flex-basis:100%;margin:0;}
+  body.personal-workbench .today-tasks #add-form #todo-input {min-width:94px;}
+}
+body.todo-mobile.phone-widget-home, body.has-mobile-dock .phone-swipe-home {
+  & .m-shell {gap:8px;}
+  & .editorial-hero {display:flex; align-items:center; gap:12px; min-height:44px; margin:16px 0 0;}
+  & .editorial-hero time {color:var(--text); font:500 32px/1.2 var(--font-ui); letter-spacing:-.03em;}
+  & .editorial-hero :is(.editorial-month-label,span) {font:400 15px/1.35 var(--font-ui); color:var(--ink-secondary);}
+  & .phone-overview-summary {display:flex; flex-direction:row; flex-wrap:nowrap; align-items:center; gap:0; min-width:0; padding:0; margin:0;}
+  & .phone-summary-next {display:flex; min-width:44px; width:auto; max-width:none; align-self:center; margin:0; flex:0 1 auto; flex-direction:row; gap:5px; border:0; padding:0; align-items:center; min-height:44px;}
+  & .phone-summary-next::after {display:none;}
+  & .phone-summary-next strong, & .phone-summary-next span, & .phone-notes-inbox,
+  & .phone-daily-metrics [data-phone-overview=spend] :is(.phone-overview-label,.phone-overview-value) {
+    display:block; font:450 13px/1.4 var(--font-ui); color:var(--ink-secondary); margin:0; white-space:nowrap;
+  }
+  & .phone-overview-summary :is(.phone-summary-next,.phone-notes-inbox,[data-phone-overview=spend]) { height:44px; min-height:44px; padding:0; margin:0; flex-wrap:nowrap; box-sizing:border-box; }
+  & .phone-summary-next > :is(span,strong) {width:auto; min-width:0;}
+  & .phone-summary-next span {flex:none;}
+  & .phone-summary-next strong {overflow:hidden; text-overflow:ellipsis;}
+  & .phone-summary-next span, & .phone-daily-metrics [data-phone-overview=spend] .phone-overview-value {font-weight:500; color:var(--text);}
+  & .phone-daily-metrics {display:contents;}
+  & .phone-daily-metrics [data-phone-overview=spend] {flex-direction:row-reverse; align-self:center; border:0; gap:4px; padding:0; min-width:0; flex-shrink:0;}
+  & .phone-daily-metrics [data-phone-overview=spend] .phone-overview-value {max-width:24vw; overflow:hidden; text-overflow:ellipsis;}
+  & .phone-overview-summary .phone-daily-metrics .phone-notes-inbox {display:flex; min-height:44px; height:44px; flex-direction:row; justify-content:start; align-items:center; flex-shrink:0;}
+  & .phone-overview-summary:has(.phone-summary-next:not([hidden])) [data-phone-overview=spend]::after,
+  & .phone-overview-summary:has(.phone-summary-next:not([hidden]),[data-phone-overview=spend]:not([hidden])) .phone-notes-inbox::before {
+    content:'·'; display:inline; margin-inline:6px; color:var(--text-muted);
+  }
+  & .task-planning-bar .task-planning-tabs {gap:12px; flex:0 1 auto; width:auto;}
+  & .task-planning-bar .task-planning-tabs button[data-planning-mode] {flex:0 0 auto; width:auto;}
+  & .task-planning-bar .phone-summary-tasks {margin-left:auto; flex:none;}
+  & .task-planning-bar .task-planning-options {margin-inline-start:0;}
+  & .task-planning-bar .task-planning-options > summary {
+    display:grid;place-items:center; font-size:0; border:0; background:none; box-shadow:none; width:44px; height:44px; padding:0;
+  }
+  & .task-planning-options > summary::before {
+    content:""; width:19px; height:19px; background:currentColor;
+    mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 7h18M3 17h18' stroke='black' stroke-width='1.5'/%3E%3Ccircle cx='9' cy='7' r='2.5'/%3E%3Ccircle cx='15' cy='17' r='2.5'/%3E%3C/svg%3E") center/contain no-repeat;
+  }
+  & .task-planning-options > summary::after {content:none;}
+  & .m-task-controls {margin-bottom:0;}
+  & #todo-list .todo-item {padding:13px 0;}
+  & #todo-list .todo-item .todo-main {padding-inline-end:48px;}
+  & #todo-list .todo-item .todo-meta-line > * + *::before {content:"·"; margin-right:6px;}
+  & #todo-list .todo-item .task-planning-badge {position:static; font:400 12px/1.4 var(--font-ui); background:none; color:var(--ink-secondary); width:auto; height:auto;}
+
+}
+/* Only suppress the duplicate when the linked total is already on the page. */
+body.todo-mobile.phone-widget-home:has(.phone-workbench-overview:not([hidden]) [data-phone-overview=spend]:not([hidden])) [data-workbench-section=spend] {display:none;}
+body.todo-mobile.phone-widget-home:not(.task-selecting).has-consolidated-filters .m-task-controls:not(:has(#task-select-mode)) {min-height:0; margin:0;}
+@media (prefers-reduced-motion:reduce) {
+  body.personal-workbench .today-tasks #add-form .add-form-row > * {transition:none;}
+}

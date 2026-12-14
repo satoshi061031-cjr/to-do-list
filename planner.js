@@ -167,10 +167,12 @@
   const plannerMetaLineEl = document.getElementById("planner-meta-line");
   const boardPicker = document.querySelector(".planner-board-picker");
   const boardToggle = document.getElementById("planner-board-toggle");
+  const heading = document.querySelector(".planner-heading-row h1");
+  heading.dataset.i18nIgnore = "";
   const progress = document.createElement('span');
   progress.className = 'planner-progress';
   progress.hidden = true;
-  document.querySelector('.planner-heading-row h1').after(progress);
+  heading.after(progress);
   const plannerFilterBtn = document.getElementById("planner-filter-btn");
   const plannerShareBtn = document.getElementById("planner-share-btn");
   const plannerAddColumnBtn = document.getElementById("planner-add-column");
@@ -2069,7 +2071,6 @@
     const done = plannerEntries.filter((e) => e.completed).length;
     const ratio = done + ' / ' + total;
     progress.textContent = !total ? '' : t(ratio + ' done', isMobileSidebar() ? ratio + ' 已完成' : '已完成 ' + ratio);
-    progress.style.setProperty('--completed', (total ? done / total * 100 : 0) + '%');
     if (plannerMetaLineEl) {
       if (plannerColumns.length === 0) {
         plannerMetaLineEl.textContent = isTeamMode()
@@ -2132,7 +2133,7 @@
       boardPicker.append(list);
       boardToggle.append(progress);
     } else if (!phone && current) {
-      document.querySelector(".planner-heading-row h1").after(progress);
+      heading.after(progress);
     }
   }
 
@@ -2145,6 +2146,8 @@
   }
 
   function labelPlannerTools() {
+    heading.textContent = isMobileSidebar() ? "PROJECTS" : t("Projects", "项目");
+    heading.setAttribute("aria-label", t("Projects", "项目"));
     plannerSearchInput.placeholder = t("Search this board…", "搜索此看板…");
     plannerTools.querySelector("summary").setAttribute("aria-label", isMobileSidebar()
       ? t("Search cards", "搜索卡片") : t("More options", "更多选项"));

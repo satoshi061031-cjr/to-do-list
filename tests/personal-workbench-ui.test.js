@@ -242,7 +242,7 @@ test('personal workbench settings and existing daily workflows', { timeout: 90_0
     await saveSettings(settings);
     await page.waitForFunction(() => document.querySelector('.workspace-save-status')?.textContent.includes('Synced to cloud'));
     assert.equal(await brand.getAttribute('title'), 'Bob');
-    assert.equal(await brand.locator('svg').isVisible(), false);
+    assert.equal(await brand.locator('svg').isVisible(), true);
     assert.equal(await brand.locator('[data-rail-brand-letter]').textContent(), 'B');
     assert.equal(JSON.parse(clouds.get('bob@example.com').payload[PREFERENCES_KEY]).name, 'Bob updated workspace');
     assert.equal(JSON.parse(clouds.get('alice@example.com').payload[PREFERENCES_KEY]).name, 'Alice workspace');
@@ -333,7 +333,7 @@ test('personal workbench settings and existing daily workflows', { timeout: 90_0
   await t.test('desktop overview uses current personal task counts and converted private spending without duplicating task rows', async () => {
     const page = await desktopOverviewPage();
     const counts = page.locator('.task-planning-tabs + .task-completion-meta');
-    assert.equal(await counts.innerText(), '1/3 completed · 0 overdue');
+    assert.equal(await counts.innerText(), '2 tasks · 0 overdue');
     assert.equal(await page.locator('.overview-task-card').isVisible(), false);
     assert.equal(await page.locator('.workbench-overview-grid > section:visible').count(), 3);
     assert.equal(await page.locator('.overview-task-count').textContent(), '2');
@@ -348,7 +348,7 @@ test('personal workbench settings and existing daily workflows', { timeout: 90_0
     await page.locator('#todo-list [data-id=workbench-task] .todo-check-target').click();
     await page.waitForFunction(() => document.querySelector('.overview-task-count')?.textContent === '1');
     assert.equal(await progress.getAttribute('aria-valuetext'), '2 / 3');
-    assert.equal(await counts.innerText(), '2/3 completed · 0 overdue');
+    assert.equal(await counts.innerText(), '1 task · 0 overdue');
     assert.equal(await page.locator('.overview-agenda-link').textContent(), 'Book a table');
     for (const width of [1600, 1440, 1024]) {
       await page.setViewportSize({ width, height: 900 });

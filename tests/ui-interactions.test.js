@@ -679,7 +679,7 @@ test("browser interactions on desktop and touch screens", async t => {
     assert.ok(await page.evaluate(() => matchMedia("(prefers-reduced-transparency: reduce)").matches));
     const solid = await paint();
     assert.equal(solid.paintBlur, "none"); assert.equal(solid.wallpaper, "none");
-    assert.equal(solid.background, "rgb(23, 38, 64)"); // DESIGN.md colors.panel-dark
+    assert.equal(solid.background, "rgb(27, 30, 39)"); // DESIGN.md colors.panel-dark
     await session.detach();
   });
 

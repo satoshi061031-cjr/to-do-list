@@ -32,7 +32,7 @@ test('responsive surfaces and explicit sheet handles preserve navigation and dra
     assert.equal(after.y,before.y);assert.ok(box.x>=0&&box.x+box.width<=1280&&box.y>=0&&box.y+box.height<=768,JSON.stringify(box));
     assert.equal(await tools(page).locator('[role=dialog]').getAttribute('aria-modal'),'false');assert.equal(await page.evaluate(()=>history.length),length);
     await page.keyboard.press('Escape');await tools(page).waitFor({state:'hidden'});assert.ok(await page.locator('[data-task-filters-open]').evaluate(node=>node===document.activeElement));
-    await openTools(page);await page.locator('[data-page-header] h1').click();await tools(page).waitFor({state:'hidden'});
+    await openTools(page);await page.locator('[data-page-header] .workbench-date').click();await tools(page).waitFor({state:'hidden'});
   });
   await t.test('phone templates are available in task creation and Back preserves the editor',async()=>{
     const page=await pageFor(320,680),row=await page.locator('#todo-list .todo-item').first().boundingBox();

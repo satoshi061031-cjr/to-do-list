@@ -162,11 +162,6 @@ body.todo-mobile.phone-widget-home .phone-overview-summary { display:flex; flex-
 body.todo-mobile.phone-widget-home .phone-summary-tasks { padding:0; margin:16px 0 6px; align-self:flex-start; }
 body.todo-mobile .phone-summary-tasks strong { font-size:clamp(48px,16vw,72px); line-height:1.05; font-weight:700; font-variant-numeric:tabular-nums; }
 body.todo-mobile .phone-summary-tasks span { font-size:28px; color:var(--text); font-weight:650; }
-.phone-daily-progress { display:grid; gap:10px; color:var(--text-muted); }
-.phone-daily-progress progress { appearance:none; border:0; height:3px; width:100%; border-radius:3px; overflow:hidden; background:var(--quiet-line); }
-.phone-daily-progress progress::-webkit-progress-bar { background:var(--quiet-line); }
-.phone-daily-progress progress::-webkit-progress-value { background:var(--primary); }
-.phone-daily-progress progress::-moz-progress-bar { background:var(--primary); }
 body.todo-mobile.phone-widget-home .phone-summary-next { position:relative; gap:8px; margin-top:clamp(30px,7vh,64px); padding:0 24px 16px 0; border-radius:0; }
 body.todo-mobile .phone-summary-next strong { font-size:20px; }
 .phone-summary-next::after { content:'›'; position:absolute; right:0; bottom:16px; font-size:24px; color:var(--text-muted); }
@@ -228,7 +223,6 @@ body.todo-mobile.phone-widget-home .phone-overview-summary {display:grid;grid-te
 body.todo-mobile.phone-widget-home .phone-summary-tasks,.phone-swipe-home .phone-swipe-total {margin:var(--space-xs) 0;min-height:var(--touch-target);align-items:center}
 body.todo-mobile .phone-summary-tasks strong,.phone-swipe-home .phone-swipe-total strong {font-size:36px;line-height:1.05}
 body.todo-mobile .phone-summary-tasks span,.phone-swipe-home .phone-swipe-total {font-size:var(--type-action-size)}
-.phone-daily-progress {gap:var(--space-xs)}
 body.todo-mobile.phone-widget-home .phone-summary-next {margin:0;padding:var(--space-xs) var(--space-md) var(--space-xs) 0;min-width:0;align-self:stretch;justify-content:center;border-top:1px solid var(--quiet-line)}
 body.todo-mobile .phone-summary-next strong {font-size:var(--type-action-size);overflow-wrap:anywhere}
 body.todo-mobile .phone-daily-metrics {display:flex;flex-direction:column;gap:0;padding:0;min-width:0}

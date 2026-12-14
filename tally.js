@@ -1095,7 +1095,8 @@
     const wide = window.matchMedia("(min-width: 820px)");
     const twoColumns = window.matchMedia("(min-width: 960px)");
     // The other column reflects the current ledger and trip filter. Insights are always personal.
-    const hasCategorySummary = () => twoColumns.matches && !document.body.classList.contains("has-mobile-dock") && viewMode === "personal" && !tripFilter;
+    const hasLeftColumn = () => twoColumns.matches && !document.body.classList.contains("has-mobile-dock");
+    const hasCategorySummary = () => hasLeftColumn() && viewMode === "personal" && !tripFilter;
     twoColumns.addEventListener("change", renderInsights);
     let ownerAtRender = viewOwner, trendEnd = null, subscriptionSignature = "";
     // Open on desktop and closed on phone until the person chooses; that choice lasts for the session.
@@ -1197,7 +1198,9 @@
       const compact = hasCategorySummary();
       categories.hidden = compact && !breakdown.total;
       totalValue.hidden = compact;
-      categoryHeading.textContent = compact ? tr("Month over month", "与上月对比") : isCurrent ? tr("This month by category", "本月支出分类") : tr(`${label} by category`, `${label}支出分类`);
+      categoryHeading.textContent = compact ? tr("Month over month", "与上月对比")
+        : hasLeftColumn() ? tr(`Personal spending · ${label}`, `个人支出 · ${label}`)
+        : isCurrent ? tr("This month by category", "本月支出分类") : tr(`${label} by category`, `${label}支出分类`);
       totalLine.hidden = !(breakdown.total > 0);
       totalValue.textContent = baseMoney(breakdown.total);
       const change = previousTotal > 0 ? (breakdown.total - previousTotal) / previousTotal * 100 : null, rounded = Math.round(Math.abs(change || 0));
@@ -1264,11 +1267,12 @@
       const owner = window.DailySpaceView.owner();
       if (ownerAtRender !== owner) { ownerAtRender = owner; trendEnd = null; subscriptionSignature = ""; say(""); applyOpenPreference(); }
       root.querySelectorAll("[data-insight-en]").forEach(el => { el.textContent = isZh() ? el.dataset.insightZh : el.dataset.insightEn; });
-      more.textContent = tr("Spending insights", "支出分析");
+      const heading = hasCategorySummary() ? tr("Trends & subscriptions", "趋势与订阅")
+        : hasLeftColumn() ? tr("Personal insights", "个人账本分析") : tr("Spending insights", "支出分析");
+      more.textContent = heading;
       const ok = ready(owner);
       body.hidden = !ok;
       const suggestions = ok ? Core.detectSubscriptions(state, todayIso()) : [];
-      const heading = hasCategorySummary() ? tr("Trends & subscriptions", "趋势与订阅") : more.textContent;
       summary.textContent = `${heading}${suggestions.length ? tr(` · ${suggestions.length} possible subscription${suggestions.length === 1 ? "" : "s"}`, ` · ${suggestions.length} 个可能的订阅`) : ""}`;
       if (!ok || !root.open) return;
       scope.textContent = tr(`Personal expenses in ${state.baseCurrency}, at each expense's saved exchange rate.`, `个人支出，按每笔保存的汇率折算为 ${state.baseCurrency}。`);

@@ -224,10 +224,9 @@ body.planner-page.has-bento-rail .main-area {
   font-size: var(--type-meta-size);
 }
 
-.planner-search input:focus {
-  outline: none;
-  border-color: color-mix(in srgb, var(--pl-accent) 55%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--pl-accent) 22%, transparent);
+body.planner-page :is(.planner-search input,.planner-name-input,.planner-column-title-input,.planner-card-title):focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
 }
 
 .planner-tool-btn {
@@ -1211,6 +1210,8 @@ body.planner-page.has-bento-rail .main-area {
 .project-command-bar .board-controls .sidebar-actions { margin:0; padding:0; border:0; }
 .project-command-bar .board-controls { min-width:0; }
 .project-command-bar .board-controls .category-list { width:auto; }
+/* The signed-out panel already explains how to enter shared boards. */
+#team-controls:has(#teamwork-workspace-signed-out:not([hidden])) #planner-team-hint { display:none; }
 .project-command-bar #team-controls:not([hidden]),
 .project-command-bar .teamwork-workspace-signed-in:not([hidden]) { display:contents; }
 .project-command-bar #teamwork-workspace-panel { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-sm); margin:0; padding:0; background:transparent; border:0; box-shadow:none; }
@@ -1219,7 +1220,7 @@ body.planner-page.has-bento-rail .main-area {
 .project-command-bar #teamwork-personal-draft { order:1; flex-basis:100%; }
 .project-command-bar .planner-search { min-width:0; }
 
-/* Quiet Hours: open lanes and loose paper cards. On phones the status
+/* Pure Paper: open lanes and soft cards. On phones the status
    strip remains the destination for moving between the single-column views. */
 .planner-progress:not([hidden]) {
   display: flex;
@@ -1229,12 +1230,6 @@ body.planner-page.has-bento-rail .main-area {
   font-size: .75rem;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
-}
-.planner-progress::after {
-  content: "";
-  width: clamp(32px, 10vw, 114px);
-  height: 1px;
-  background: linear-gradient(to right, var(--hours-point, var(--primary)) var(--completed), var(--quiet-line) var(--completed));
 }
 body.planner-page .planner-board .planner-column {
   background: transparent;
@@ -1246,7 +1241,7 @@ body.planner-page .planner-board .planner-column-head {
   min-height: 48px;
   gap: var(--space-sm);
   padding-inline: 2px var(--touch-target);
-  border-bottom: 1px solid var(--quiet-line);
+  border-bottom: 0;
 }
 body.planner-page .planner-board .planner-column-title-input {
   border: 0;
@@ -1270,7 +1265,7 @@ body.planner-page .planner-board .planner-column-status[data-status="done"] { ba
 body.planner-page .planner-board .planner-column-status::after { content: none; }
 .planner-column-count {
   color: var(--text-muted);
-  font: italic 18px/1 var(--font-editorial);
+  font: 500 var(--type-meta-size)/1 var(--font-ui);
   font-variant-numeric: tabular-nums;
 }
 @media (max-width: 819px) {
@@ -1282,6 +1277,7 @@ body.planner-page .planner-board .planner-column-status::after { content: none; 
   }
 }
 @media (min-width: 820px) {
+  .planner-heading-row > :first-child { display: flex; align-items: baseline; gap: var(--space-md); }
   body.planner-page .planner-board { gap: clamp(16px, 1.7vw, 32px); }
   body.planner-page .planner-board .planner-column { height: 100%; min-width: 214px; }
   body.planner-page .planner-board .planner-add-card {
@@ -1307,22 +1303,29 @@ body.planner-page .planner-board .planner-cards {
   gap: 14px;
   overflow-anchor: none;
 }
+body.planner-page .planner-board .planner-card,
+body.planner-page .planner-card.planner-paper {
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+  box-shadow: none;
+}
 body.planner-page .planner-card:is(.is-collapsed, .planner-paper) {
   position: relative;
   box-sizing: border-box;
   flex-shrink: 0;
   min-width: 0;
   padding: 2px var(--space-md) 16px;
-  border: 1px solid var(--quiet-line);
-  background: color-mix(in srgb, var(--panel-fill) 66%, var(--bg));
   overflow-wrap: anywhere;
   user-select: none;
   -webkit-user-select: none;
   cursor: grab;
 }
 body.planner-page .planner-board .planner-card.is-collapsed:is(:hover, .is-due-focus) {
-  border-color: color-mix(in srgb, var(--text-muted) 38%, transparent);
-  background: var(--panel-fill);
+  background-image: linear-gradient(var(--hover), var(--hover));
+}
+body.planner-page .planner-card.is-collapsed :is(.planner-card-preview,.planner-card-date,.planner-card-tag-chip):not(.is-overdue) {
+  color: color-mix(in srgb, var(--text-muted) 70%, var(--text));
 }
 body.planner-page .planner-card .planner-card-grip {
   align-self: flex-start;
@@ -1363,9 +1366,7 @@ body.planner-page .planner-card .planner-card-grip::before {
   background: transparent;
 }
 body.planner-page .planner-card .planner-card-face-title {
-  font-size: 1rem;
-  line-height: 1.5;
-  font-weight: 550;
+  font: 550 var(--type-task-size)/var(--type-task-lh) var(--font-ui);
 }
 body.planner-page .planner-card.is-collapsed .planner-card-face { min-height: var(--touch-target); }
 .planner-card.is-collapsed .planner-card-face::before {
@@ -1389,11 +1390,12 @@ body.planner-page .planner-card.is-collapsed .planner-card-face { min-height: va
   font-variant-numeric: tabular-nums;
 }
 .planner-card.is-done .planner-card-face::after { content: "✓"; color: var(--primary); align-self: flex-end; }
-body.planner-page .planner-board .planner-column.is-drop-target .planner-column-head { border-color: var(--primary); }
+body.planner-page .planner-board .planner-column.is-drop-target .planner-column-head { background: var(--hover); }
 body.planner-page .planner-status-chip.is-drop-target { outline: 2px solid var(--primary); outline-offset: -2px; }
 body.planner-page .planner-board.is-dragging .planner-card.is-drag-slot {
   background: color-mix(in srgb, var(--primary) 5%, transparent);
-  border: 1px dashed color-mix(in srgb, var(--primary) 45%, transparent);
+  outline: 1px dashed color-mix(in srgb, var(--primary) 45%, transparent);
+  outline-offset: -1px;
 }
 .planner-card.is-drag-slot > * { visibility: hidden; }
 body.planner-page .planner-board.is-dragging,
@@ -1403,12 +1405,11 @@ body.planner-page .planner-card.planner-paper {
   inset: 0 auto auto 0;
   pointer-events: none;
   z-index: 60;
-  background: var(--panel-fill);
   box-shadow: 0 8px 17px rgb(7 12 23 / 9%), 0 2px 4px rgb(7 12 23 / 3%);
   transition: none;
 }
 
-/* Quiet Hours command bar. The board and toolbar controls are the same DOM
+/* Pure Paper command bar. The board and toolbar controls are the same DOM
    nodes on both sides of the breakpoint, including the editable board name. */
 @media (min-width: 820px) {
   .planner-search-glyph, .planner-new-short { display: none; }
@@ -1416,16 +1417,35 @@ body.planner-page .planner-card.planner-paper {
   body.planner-page .planner-header .project-command-bar :is(.workspace-modes, .category-item, .planner-sidebar-row, .btn-sidebar-add, .planner-search input, .planner-clear-done) {
     box-sizing: border-box;
     min-height: 0;
-    height: 38px;
+    height: 36px;
+    border: 0;
+    box-shadow: none;
+    background: var(--surface-soft);
     border-radius: var(--radius-pill);
   }
   body.planner-page .project-command-bar .workspace-modes { padding: 3px; }
+  body.planner-page .project-command-bar .planner-sidebar-row:not(.is-active) :is(.planner-name-input,.planner-team-board-label) {
+    color: var(--text-muted);
+  }
+  body.planner-page .project-command-bar .planner-sidebar-row.is-active :is(.planner-name-input,.planner-team-board-label) {
+    font-weight: 600;
+  }
+  body.planner-page .planner-header .project-command-bar :is(.planner-sidebar-row, .btn-sidebar-add, .planner-clear-done):hover {
+    background-image: linear-gradient(var(--hover),var(--hover));
+    color: var(--text);
+  }
   body.planner-page .project-command-bar .workspace-modes > button {
     position: relative;
     height: 100%;
     min-height: 0;
     padding: 0 12px;
     font-size: .875rem;
+  }
+  body.planner-page .project-command-bar .workspace-modes > button[aria-pressed=true] {
+    background: var(--bg);
+    box-shadow: none;
+    color: var(--text);
+    font-weight: 600;
   }
   body.planner-page .project-command-bar .planner-sidebar-row {
     padding: 0 0 0 12px;
@@ -1437,12 +1457,16 @@ body.planner-page .planner-card.planner-paper {
     height: 100%;
     width: clamp(7rem, 10vw, 12rem);
     text-overflow: ellipsis;
+    border: 0;
+    background: transparent;
   }
   body.planner-page .project-command-bar .category-remove {
     position: relative;
     width: var(--touch-target);
     min-height: 0;
     height: 100%;
+    border: 0;
+    background: transparent;
     border-radius: inherit;
   }
   /* Extend the compact pills' hit area without adding another layout row. */
@@ -1493,15 +1517,6 @@ body.planner-page .planner-card.planner-paper {
     color: var(--text);
     font-weight: 600;
   }
-  .planner-header :is(.workspace-modes button, .planner-status-chip)[aria-pressed=true]::after {
-    content: "";
-    position: absolute;
-    inset: auto auto 2px calc(50% - 2px);
-    width: 4px;
-    height: 4px;
-    border-radius: 50%;
-    background: var(--editorial-point, var(--primary));
-  }
   .planner-options-glyph, #toggle-new-planner > :first-child { display: none; }
   body.planner-page .project-command-bar .btn-sidebar-add { width: auto; }
   body.planner-page .planner-heading-row:has(.header-focus:not([hidden])),
@@ -1513,6 +1528,11 @@ body.planner-page .planner-card.planner-paper {
     body.planner-page .planner-heading-row .workspace-modes button,
     body.planner-page .planner-header .planner-status-chip { font-size: .75rem; }
   }
+  body.planner-page #planner-tools .planner-search input {
+    border: 0;
+    background: var(--surface-soft);
+    box-shadow: none;
+  }
   body.planner-page #planner-tools [data-workspace-search] {
     display: flex;
     width: 100%;
@@ -1523,8 +1543,6 @@ body.planner-page .planner-card.planner-paper {
   .project-command-bar .board-controls {
     position: relative;
     width: 100%;
-    padding-bottom: 12px;
-    border-bottom: 1px solid var(--quiet-line);
     align-items: flex-start;
   }
   .project-command-bar .planner-board-picker { flex: 1; min-width: 0; }
@@ -1547,7 +1565,7 @@ body.planner-page .planner-card.planner-paper {
     overflow: hidden;
   }
   #planner-board-toggle .planner-progress { grid-column: 1 / -1; }
-  #planner-board-toggle .planner-progress::after { content: none; }
+  .planner-board-picker:not([open]) .planner-progress { display: none; }
   body.planner-page .project-command-bar .planner-board-picker .category-list {
     position: absolute;
     inset: calc(100% - 6px) 0 auto;
@@ -1555,13 +1573,14 @@ body.planner-page .planner-card.planner-paper {
     display: block;
     padding: var(--space-sm);
     background: var(--panel-fill);
-    border: 1px solid var(--quiet-line);
+    border: 0;
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-soft);
     max-height: min(45dvh, 22rem);
     overflow-y: auto;
   }
-  .planner-board-picker .planner-sidebar-row { padding: 0 var(--space-sm); }
+  .planner-board-picker .planner-sidebar-row { padding: 0 var(--space-sm); border: 0; }
+  .planner-board-picker .planner-sidebar-row.is-active { background: var(--surface-soft); }
   .planner-board-picker .planner-name-input { width: 0; text-overflow: ellipsis; }
   .planner-board-picker .planner-sidebar-row:not(.is-active) .planner-name-input { pointer-events: none; }
   .planner-board-picker .category-remove:not(:disabled) { opacity: .8; }
@@ -1575,9 +1594,6 @@ body.planner-page .planner-card.planner-paper {
     font-variant-numeric: tabular-nums;
   }
   body.planner-page .planner-status-strip .planner-status-chip:focus-visible { outline-offset: -2px; }
-  body.planner-page .planner-card:is(.is-collapsed, .planner-paper) {
-    box-shadow: none;
-  }
   .planner-card.is-collapsed .planner-card-preview { -webkit-line-clamp: 1; }
   @media (max-height: 800px) {
     .planner-card.is-collapsed .planner-card-face { padding-inline-end: 44px; }
@@ -1592,16 +1608,8 @@ body.planner-page .planner-card.planner-paper {
     right: max(18px, env(safe-area-inset-right));
     display: grid;
     place-items: center;
-    width: 52px;
-    height: 52px;
     padding: 0;
     margin: 0;
-    border-radius: 50%;
-    border: 1px solid var(--quiet-line);
-    background: color-mix(in srgb, var(--surface) 78%, transparent);
-    backdrop-filter: blur(12px);
-    color: var(--text);
-    box-shadow: 0 3px 14px rgb(12 22 49 / 10%);
     font-size: 0;
   }
   body.planner-page .planner-board .planner-add-card::before {
@@ -1611,8 +1619,5 @@ body.planner-page .planner-card.planner-paper {
     height: 18px;
     background: linear-gradient(currentColor, currentColor) center/18px 1.5px no-repeat,
                 linear-gradient(currentColor, currentColor) center/1.5px 18px no-repeat;
-  }
-  @media (prefers-reduced-transparency: reduce) {
-    body.planner-page .planner-board .planner-add-card { background: var(--surface); backdrop-filter: none; }
   }
 }

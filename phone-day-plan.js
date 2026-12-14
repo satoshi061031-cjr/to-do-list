@@ -1,7 +1,7 @@
 // Phone is the confirmation surface; Codex only submits a proposal.
 (function () {
   function boot() {
-    const anchor = document.querySelector('.phone-daily-progress');
+    const anchor = document.querySelector('.phone-workbench-overview .phone-overview-summary');
     if (!anchor) return;
     const t = (en, zh) => window.DailySpaceI18n?.t(en, zh) || en;
     const root = document.createElement('details');

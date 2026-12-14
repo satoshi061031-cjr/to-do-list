@@ -192,6 +192,9 @@
       const elapsed = Core.elapsed(active);
       const suggested = available && !active ? pickCandidate(Tasks.getTasks()) : null;
       quickStart.textContent = active ? t('Continue focus','继续专注') + ' · ' + formatClock(active.targetMs ? active.targetMs - elapsed : elapsed) : t('Start focus','开始专注');
+      if (!active && focusCard?.closest('[data-custom-layout=false]') && Number(mode.value)) {
+        quickStart.textContent = t('Start ', '开始 ') + mode.value + ':00';
+      }
       if (focusCard?.classList.contains('phone-workbench-overview') && (active || suggested)) {
         quickStart.textContent += ' · ' + (active?.taskTitle || suggested.text);
       }

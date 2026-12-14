@@ -34,9 +34,9 @@
 .toolbox-connect-body .toolbox-connect-scope { color: var(--text); }
 .toolbox-connect-body .toolbox-connect-status.is-error, .toolbox-connect-body .toolbox-connect-warning { color: var(--danger); }
 .toolbox-connect-actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
-.toolbox-connect button { min-width: var(--touch-target); min-height: var(--touch-target); padding: var(--space-sm) var(--space-md); border: 1px solid var(--quiet-line); border-radius: var(--radius-pill); background: var(--surface); color: var(--text); cursor: pointer; font: var(--type-action-weight) var(--type-action-size)/var(--type-action-lh) var(--font-ui); }
-.toolbox-connect button[data-connect-primary] { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
-.toolbox-connect button[data-connect-primary]:hover:not(:disabled) { border-color: var(--primary-hover); background: var(--primary-hover); }
+.toolbox-connect button { min-width: var(--touch-target); min-height: var(--touch-target); padding: var(--space-sm) var(--space-md); border: 0; border-radius: var(--radius-pill); background: var(--surface); color: var(--text); cursor: pointer; font: var(--type-action-weight) var(--type-action-size)/var(--type-action-lh) var(--font-ui); }
+.toolbox-connect button[data-connect-primary] { background: var(--text); color: var(--bg); }
+.toolbox-connect button[data-connect-primary]:hover:not(:disabled) { background: var(--primary-hover); color: var(--on-primary); }
 .toolbox-connect button:disabled { opacity: .5; cursor: default; }
 .toolbox-connect button[hidden], .toolbox-connect-reveal[hidden] { display: none; }
 .toolbox-connect-reveal { display: grid; gap: var(--space-md); padding-top: var(--space-md); border-top: 1px solid var(--quiet-line); }
@@ -48,8 +48,8 @@
 .toolbox-connect-row textarea { resize: none; word-break: break-all; }
 .toolbox-connect-row button { flex-shrink: 0; }
 .toolbox-settings { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
-.toolbox-settings button, .review-week-nav button, .review-list button { min-width: var(--touch-target); min-height: var(--touch-target); padding: var(--space-sm) var(--space-md); border: 1px solid var(--quiet-line); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); cursor: pointer; font: var(--type-action-weight) var(--type-action-size)/var(--type-action-lh) var(--font-ui); }
-.toolbox-settings button[aria-pressed=true] { border-color: var(--primary); color: var(--primary); }
+.toolbox-settings button, .review-week-nav button, .review-list button { min-width: var(--touch-target); min-height: var(--touch-target); padding: var(--space-sm) var(--space-md); border: 0; border-radius: var(--radius-sm); background: var(--surface); color: var(--text); cursor: pointer; font: var(--type-action-weight) var(--type-action-size)/var(--type-action-lh) var(--font-ui); }
+.toolbox-settings button[aria-pressed=true] { background: color-mix(in srgb, var(--text) 6%, var(--surface-soft)); color: var(--text); }
 .toolbox-status:empty { display: none; }
 .notes-page .notes-sheet { position: static; display: block; height: auto; padding: 0; }
 .notes-page .notes-backdrop { display: none; }

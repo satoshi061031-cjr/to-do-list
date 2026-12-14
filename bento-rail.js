@@ -314,9 +314,8 @@
     const links = navLinks()
       .map((item) => {
         const href = item.id === "todo" ? todoHref() : item.href;
-        const separator = !mobile && item.id === "tools" ? '<span class="bento-rail-divider" aria-hidden="true"></span>' : "";
         return (
-          separator + `<a href="${href}" class="bento-rail-link" data-rail-page="${item.id}" ${item.id === "notes" ? "data-i18n-ignore" : ""} ${mobile ? "title" : "aria-label"}="${item.title}">` +
+          `<a href="${href}" class="bento-rail-link" data-rail-page="${item.id}" ${item.id === "notes" ? "data-i18n-ignore" : ""} ${mobile ? "title" : "aria-label"}="${item.title}">` +
           item.icon +
           `<span class="bento-rail-sr">${item.title}</span></a>`
         );

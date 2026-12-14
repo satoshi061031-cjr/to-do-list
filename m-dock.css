@@ -43,6 +43,11 @@ body.has-mobile-dock.has-bento-rail .bento-rail {
   touch-action: pan-y pinch-zoom;
 }
 
+body.has-mobile-dock {
+  --dock-fade-height: 5.25rem;
+  --dock-fade-overhang: 6px;
+  --dock-fade-fill: linear-gradient(to top, var(--bg), transparent);
+}
 /* Fade into the page across the entire safe area, outside the hit surface. */
 body.has-mobile-dock .bento-rail::before {
   content: "";
@@ -50,17 +55,15 @@ body.has-mobile-dock .bento-rail::before {
   z-index: -1;
   pointer-events: none;
   inset: calc(-1 * var(--dock-fade-overhang, var(--space-xl))) calc(50% - 50vw) calc(-1 * (var(--safe-bottom) + 1.25rem));
-  background: linear-gradient(to top, var(--bg) calc(100% - var(--dock-fade-overhang, var(--space-xl))), transparent);
-}
-@media (prefers-reduced-transparency: reduce) {
-  body.has-mobile-dock .bento-rail::before {
-    top: 0;
-    background: var(--bg);
-  }
+  background: linear-gradient(to top, var(--bg), transparent 85%);
 }
 body.has-mobile-dock.has-bento-rail .bento-rail-brand { display: none; }
 body.has-mobile-dock.has-bento-rail .bento-rail-nav {
   position: relative;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--dock-tint) 78%, transparent);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
   isolation: isolate;
   overflow: hidden;
   flex-direction: row;
@@ -71,6 +74,17 @@ body.has-mobile-dock.has-bento-rail .bento-rail-nav {
   touch-action: pan-y pinch-zoom;
   user-select: none;
   -webkit-user-select: none;
+}
+@media (prefers-reduced-transparency: reduce) {
+  body.has-mobile-dock.has-bento-rail .bento-rail-nav {
+    background: var(--dock-tint);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  body.has-mobile-dock .bento-rail::before {
+    top: 0;
+    background: var(--bg);
+  }
 }
 body.has-mobile-dock.has-bento-rail .bento-rail-link {
   flex: 1 1 0;
@@ -245,20 +259,6 @@ body.has-mobile-dock .bento-rail-lens::before {
   html:has(body.todo-mobile:not(.daily-add-visible)) { scroll-padding-bottom: calc(9.5rem + var(--safe-bottom)); }
   html:has(body.tally-page.has-mobile-dock) { scroll-padding-bottom: calc(11.5rem + var(--safe-bottom)); }
 
-  body:is(.todo-mobile, .tally-page, .calendar-page).has-mobile-dock {
-    /* Limit the rail's own backdrop to the same 84px as the page fade. */
-    --dock-fade-height: 5.25rem;
-    --dock-fade-overhang: 6px;
-    --dock-fade-fill: linear-gradient(to top, var(--bg) 0%, var(--bg) 52%, transparent 100%);
-  }
-  body.travel-page.has-mobile-dock {
-    --dock-fade-height: 7.75rem;
-    --dock-fade-fill: linear-gradient(to top, var(--bg) 0 calc(var(--safe-bottom) + 5rem), transparent);
-  }
-  body.toolbox-page.has-mobile-dock {
-    --dock-fade-height: 9rem;
-    --dock-fade-fill: linear-gradient(to top, var(--bg) calc(var(--safe-bottom) + 5.75rem), transparent);
-  }
   body.has-mobile-dock:is(.todo-mobile, .travel-page, .toolbox-page, .calendar-page, .tally-page):not(:where(
     .travel-map-view, .travel-sheet-open, .calendar-editor-open, .tally-sheet-open
   ))::after {

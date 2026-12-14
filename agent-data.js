@@ -146,7 +146,7 @@
   }
 
   function tallyAmount(state, amount) {
-    const symbol = clean(state.currency, 8) || "¥";
+    const symbol = state.baseCurrency === "CNY" || state.currency === "CN¥" ? "¥" : clean(state.currency, 8) || "¥";
     const separator = /[a-z0-9]$/i.test(symbol) ? " " : "";
     return `${symbol}${separator}${Number(amount || 0).toFixed(2)}`;
   }

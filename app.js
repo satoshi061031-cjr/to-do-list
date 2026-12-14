@@ -537,7 +537,7 @@
     const days = Math.round((due - today) / 86400000);
     if (days === 0) return t("Today", "今天");
     if (days === 1) return t("Tomorrow", "明天");
-    if (days === -1) return t("Yesterday", "昨天");
+    if (days === -1) return completed ? t("Yesterday", "昨天") : t("Overdue yesterday", "昨天逾期");
     if (days < -1 && !completed) return t(`${-days} days overdue`, `逾期 ${-days} 天`);
     const options = due.getFullYear() === today.getFullYear() ? { month: "short", day: "numeric" } : { year: "numeric", month: "short", day: "numeric" };
     return due.toLocaleDateString(uiLocale(), options);
@@ -1256,7 +1256,7 @@
       main.appendChild(pill);
     }
 
-    if (opts.showDueBadge && (todo.dueDate || todo.dueTime)) {
+    if (opts.showDueBadge && (!opts.todayDate || todo.dueTime) && (todo.dueDate || todo.dueTime)) {
       const dueEl = document.createElement("span");
       dueEl.className = "todo-due";
       const overdue = todo.dueDate ? isOverdue(todo.dueDate, todo.completed) : false;
@@ -1264,7 +1264,7 @@
       dueEl.dataset.i18nIgnore = "";
       dueEl.title = todo.dueDate ? formatDueDate(todo.dueDate) : "";
       const displayDate = todo.dueDate ? relativeDueLabel(todo.dueDate, todo.completed) : (window.DailySpaceI18n?.t("Due", "截止") || "Due");
-      dueEl.textContent = todo.dueTime ? `${displayDate} · ${todo.dueTime}` : displayDate;
+      dueEl.textContent = opts.todayDate ? todo.dueTime : todo.dueTime ? `${displayDate} · ${todo.dueTime}` : displayDate;
       main.appendChild(dueEl);
     }
 
@@ -2023,6 +2023,7 @@
       renderTodoRows(listEl, visible, todo => ({
         showCategoryPill: selectedCategoryKey === "__all__" && !!todo.categoryId && categoryExists(todo.categoryId),
         showDueBadge: !!todo.dueDate,
+        todayDate: planningMode === "tasks" && taskRange === "day" && todo.dueDate === todayIso() && (filter === "today" || viewDueDateFilter === todayIso()),
         allowReorder: todoSource === "personal",
       }), completedId, removedId);
     }

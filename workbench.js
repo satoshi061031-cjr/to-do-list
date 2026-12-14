@@ -45,12 +45,11 @@
       try { applyLayoutChange(() => Preferences.applyContext(contextSelect.value)); }
       catch (_) { contextSelect.value = Preferences.read().activeContext || ''; }
     });
-    let desktopDate = null;
     if (!document.body.classList.contains('todo-mobile')) {
       const progress = shell.querySelector('#daily-loop-progress');
       const context = node('div', '', 'workbench-header-context');
-      desktopDate = node('time', '', 'workbench-date'); desktopDate.dataset.i18nIgnore = '';
-      progress.before(context); context.append(desktopDate, progress);
+      const desktopDate = node('time', '', 'workbench-date'); desktopDate.dataset.i18nIgnore = '';
+      progress.before(context); context.append(desktopDate, node('span', '', 'workbench-weekday'), progress);
       const badge = shell.querySelector(".workspace-location");
       if (badge) context.append(badge);
     }
@@ -90,7 +89,7 @@
         contextSelect.replaceChildren(...contextOptions.map(([id, label]) => new Option(label, id)));
       }
       contextSelect.value = config.activeContext || '';
-      if (desktopDate) desktopDate.textContent = new Date().toLocaleDateString(locale(), {weekday:'long',month:'long',day:'numeric'});
+      title.classList.toggle('default-workbench-title', !config.name);
       title.textContent = config.name || t('My workbench', '我的工作台');
       intro.hidden = !config.displayName;
       intro.textContent = config.displayName ? t(`A space for ${config.displayName}`, `${config.displayName}的专属空间`) : '';
@@ -153,7 +152,9 @@
     settingsButton.dataset.workbenchSettings = '';
     settingsButton.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2" fill="var(--surface)"/><circle cx="16" cy="12" r="2" fill="var(--surface)"/><circle cx="10" cy="18" r="2" fill="var(--surface)"/></svg>';
     const cluster = shell.querySelector('.page-action-cluster');
-    cluster.insertBefore(settingsButton, cluster.querySelector('.workspace-agent-button'));
+    const railAccount = !document.body.classList.contains('todo-mobile') && document.querySelector('.rail-account');
+    if (railAccount) railAccount.before(settingsButton);
+    else cluster.insertBefore(settingsButton, cluster.querySelector('.workspace-agent-button'));
     // The Agent module owns its trailing position even when actions are added later.
     const ghost = cluster.querySelector('#m-agent-toggle, #daily-loop-focus, .global-agent-trigger');
     if (ghost) cluster.append(ghost);

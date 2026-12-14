@@ -49,7 +49,7 @@
     <link rel="stylesheet" href="interaction-surfaces.css" />
     <link rel="stylesheet" href="interaction-feedback.css" />
     <link rel="stylesheet" href="quiet-editorial.css" />
-    <link rel="stylesheet" href="quiet-hours.css" />
+    <link rel="stylesheet" href="pure-paper.css" />
   </head>
   <body class="calendar-page calendar-week-workspace">
     <script>/* Apply the page-shell classes bento-rail.js will add, before first paint, so nothing jumps. */(function(b){b.classList.add("has-bento-rail");b.classList.toggle("has-mobile-dock",b.classList.contains("todo-mobile")||matchMedia("(max-width: 819px)").matches)})(document.body)</script>
@@ -94,10 +94,10 @@
                 <div class="page-action-cluster"></div>
               </div>
               <div class="cal-toolbar" aria-label="Calendar controls">
-                <div class="cal-mode-switch segmented-control" data-i18n-ignore role="group" aria-label="Calendar view">
-                  <button type="button" data-calendar-view="schedule" aria-pressed="true">Schedule</button>
+                <div id="calendar-views" class="cal-mode-switch segmented-control" data-i18n-ignore role="group" aria-label="Calendar view">
+                  <button type="button" data-calendar-view="schedule" aria-controls="week-grid cal-composer" aria-pressed="true">Schedule</button>
                   <button type="button" id="calendar-grid-toggle" data-calendar-view="grid" aria-controls="week-grid" aria-pressed="false">Week grid</button>
-                  <button type="button" data-calendar-view="review" aria-pressed="false">Review</button>
+                  <button type="button" data-calendar-view="review" aria-controls="calendar-review" aria-pressed="false">Review</button>
                 </div>
                   <div class="cal-range" role="group" aria-label="Week range">
                     <button type="button" class="cal-range-nav" id="calendar-prev" aria-label="Previous week">‹</button>
@@ -159,7 +159,7 @@
             <div class="cal-composer" id="cal-composer">
               <div class="selected-day-head">
                 <div class="selected-day-copy">
-                  <h2 class="selected-day-title" id="selected-day-title"></h2>
+                  <h2 class="selected-day-title" id="selected-day-title" data-i18n-ignore></h2>
                   <p class="selected-day-meta" id="selected-day-meta"></p>
                 </div>
                 <a class="calendar-todo-link" id="calendar-open-todo" href="todo.html#today" hidden>Open in Todo</a>

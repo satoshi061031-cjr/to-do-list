@@ -120,9 +120,9 @@
         const hero = line('div', '');
         hero.className = 'editorial-hero';
         const date = document.createElement('time');
-        date.textContent = String(new Date().getDate());
+        date.textContent = new Date().toLocaleDateString(locale,{month:'long',day:'numeric'});
         const caption = document.createElement('span');
-        caption.textContent = new Date().toLocaleDateString(locale,{month:'long',weekday:'short'});
+        caption.textContent = new Date().toLocaleDateString(locale,{weekday:'short'});
         hero.append(date, caption);
 
       }

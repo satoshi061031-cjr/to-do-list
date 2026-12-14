@@ -41,14 +41,12 @@
     header.prepend(brand);
 
     const date = document.createElement('time');
-    const progressBlock = document.createElement("div"); progressBlock.className = "phone-daily-progress";
-    progressBlock.innerHTML = '<progress max="100"></progress><div class="editorial-hours"><span></span><span></span><span></span></div>';
     const metrics = document.createElement('div');
     metrics.className = 'phone-daily-metrics';
     const hero = document.createElement('div'); hero.className = 'editorial-hero';
     const copy = document.createElement('div'); copy.className = 'editorial-date-copy';
     summary.append(next, metrics, today); copy.append(toggle);
-    hero.append(date, copy); root.append(hero, progressBlock, summary);
+    hero.append(date, copy); root.append(hero, summary);
     const details = document.createElement('div');
     details.className = 'phone-daily-details';
     details.append(grid, error);
@@ -58,6 +56,7 @@
     window.addEventListener('load', () => {
       const filter = document.querySelector('.task-filter-content');
       if (!filter) return;
+      document.querySelector('.task-planning-tabs')?.after(today);
       const tools = document.createElement('div'); tools.className = 'editorial-workbench-tools';
       for (const element of [workspace || document.querySelector('.workspace-location'), document.querySelector('[data-workbench-settings]'),
         document.querySelector('[data-focus-card-start]'), document.getElementById('notif-root')]) {
@@ -106,23 +105,22 @@
     });
     const labels = {tasks:['Open today’s tasks','打开今日待办'],schedule:['Today’s schedule','今日日程'],projects:['Projects','项目'],spend:['Today’s spending','今日支出']};
     let queued = false;
-    const hours = window.DayflyQuietHours.attach(root, () => renderAgenda(hours.time()));
     function renderAgenda(hm, stats, tasks) {
       if (root.hidden || !Preferences.ready() || renderOwner !== window.DailySpaceView.owner()) return;
-      const { item, active } = window.DayflyQuietHours.upcoming(hm, stats, tasks);
+      const { item, active } = window.DayflySummary.upcoming(hm, stats, tasks);
       const label = active ? t('In progress','正在进行') : t('Next today','接下来');
-      nextLabel.textContent = item ? label + ' · ' + item.time : t('Next up','下一项');
+      nextLabel.textContent = item?.time || '';
       nextValue.textContent = item?.text || t('No plans','暂无安排');
       next.href = item?.href || 'calendar.html#today';
-      next.title = [nextLabel.textContent,nextValue.textContent].join(' · ');
+      next.title = [item && label,nextLabel.textContent,nextValue.textContent].filter(Boolean).join(' · ');
       next.setAttribute('aria-label',next.title);
     }
     function render() {
       menuTrigger.setAttribute('aria-label',t('Dayfly workspace options','Dayfly 工作台选项'));
       root.hidden = !Preferences.ready();
-      details.hidden = root.hidden;
+      details.hidden = today.hidden = root.hidden;
       if (root.hidden) {
-        renderOwner = ''; inbox.textContent=''; todayValue.textContent = ''; todayLabel.textContent = ''; nextLabel.textContent = ''; nextValue.textContent = ''; next.href = 'calendar.html#today'; next.removeAttribute('title'); next.removeAttribute('aria-label'); error.hidden = true;
+        renderOwner = ''; inbox.textContent=''; tiles.spend.tile.removeAttribute('title'); today.removeAttribute('aria-label'); todayValue.textContent = ''; todayLabel.textContent = ''; nextLabel.textContent = ''; nextValue.textContent = ''; next.href = 'calendar.html#today'; next.removeAttribute('title'); next.removeAttribute('aria-label'); error.hidden = true;
         for (const tile of Object.values(tiles)) tile.value.textContent = ''; return;
       }
       if (renderOwner !== window.DailySpaceView?.owner()) error.hidden = true;
@@ -135,11 +133,11 @@
       toggle.title = expanded?t('Hide detailed overview','收起详细概览'):t('Show detailed overview','展开详细概览');
       add.setAttribute('aria-label', t('New task','新建任务'));
       todayValue.textContent = String(stats.dueTodayOpen);
-      todayLabel.textContent = t(stats.dueTodayOpen === 1 ? 'task left' : 'tasks left','件待办');
+      todayLabel.textContent = t(stats.dueTodayOpen === 1 ? 'task' : 'tasks','项');
       today.setAttribute('aria-label',stats.dueTodayOpen?t(`${stats.dueTodayOpen} tasks left today. Open today.`, `今天剩余 ${stats.dueTodayOpen} 项待办，打开今天。`):t('No unfinished tasks today. Open today.','今天暂无未完成任务，打开今天。'));
       next.hidden = config.hidden.includes('agenda');
       summary.classList.toggle('has-no-agenda',next.hidden);
-      renderAgenda(hours.refresh(), stats, tasks);
+      renderAgenda(window.DayflySummary.dateLabel(date, toggle), stats, tasks);
       for (const [id,label] of Object.entries(labels)) tiles[id].label.textContent = id === 'spend' ? t('Spent','支出') : t(...label);
       tiles.tasks.value.textContent = String(stats.dueTodayOpen);
       if (stats.plannedMinutes) tiles.tasks.label.textContent += t(` · ${stats.plannedMinutes} min planned`,` · 计划 ${stats.plannedMinutes} 分钟`);
@@ -149,12 +147,13 @@
       tiles.projects.value.textContent = String(planners.filter(item => item && typeof item.id === 'string' && typeof item.name === 'string').length);
       const state = window.DailySpaceTallyCore.readState();
       const amount = state.records.filter(record => record.date === stats.today && record.scope !== 'shared').reduce((sum,record) => sum + window.DailySpaceTallyCore.baseAmount(record),0);
-      window.DayflyQuietHours.amount(tiles.spend.value, window.DailySpaceTallyCore.formatAmount(state,amount,state.baseCurrency));
+      tiles.spend.value.textContent = window.DailySpaceTallyCore.formatAmount(state,amount,state.baseCurrency);
+      tiles.spend.tile.title = tiles.spend.value.textContent;
       const notesCore = window.DailySpaceNotesCore;
       inbox.textContent = t('Notes','速记');
       try {
         const notes = notesCore.normalize(JSON.parse(localStorage.getItem(notesCore.KEY))).notes;
-        inbox.textContent += ' · ' + notes.filter(note => !note.tags.length).length;
+        inbox.textContent += ' ' + notes.filter(note => !note.tags.length).length;
       } catch (_) { /* The inbox link stays usable if local storage is unavailable. */ }
       tiles.tasks.tile.hidden = false;
       tiles.schedule.tile.hidden = config.hidden.includes('agenda');

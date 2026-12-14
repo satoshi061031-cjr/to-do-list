@@ -207,7 +207,7 @@
       const pinnedCount = tasks.filter(task => !task.completed && task.todayPinDate === day()).length;
       const taskLabel = !assigned && current.mode === 'tasks' ? current.range === 'week' ? t('7 days', '近期 7 天') : effectiveDay === day() ? t('Today', '今天') : effectiveDay ? t('Selected day', '已选日期') : t('Tasks', '任务') : t('Today', '今天');
       const labels = { tasks: taskLabel, inbox: `${t('Inbox', '收集箱')} ${inboxCount}`, top: `${t('Top 3', '重点')} ${pinnedCount}/3`, matrix: t('Matrix', '四象限') };
-      for (const [mode, button] of Object.entries(tabButtons)) { button.textContent = labels[mode]; button.setAttribute('aria-pressed', String(!assigned && current.mode === mode)); }
+      for (const [mode, button] of Object.entries(tabButtons)) { button.textContent = mode === 'inbox' ? t('Inbox','收集箱') : mode === 'top' ? t('Top 3','重点') : labels[mode]; button.title = labels[mode]; button.setAttribute('aria-pressed', String(!assigned && current.mode === mode)); }
       // On a phone the matrix tab is a compact 2×2 icon; its name stays available to screen readers.
       if (document.body.classList.contains('todo-mobile')) {
         tabButtons.matrix.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>';

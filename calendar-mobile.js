@@ -154,14 +154,14 @@
         const weekNumber = Math.ceil(((Date.UTC(thursday.getFullYear(),thursday.getMonth(),thursday.getDate()) -
           Date.UTC(thursday.getFullYear(),0,1))/86400000 + 1)/7);
         year.textContent = ' · ' + day.getFullYear();
-        numeral.textContent = String(day.getMonth()+1);
-        week.textContent = day.toLocaleDateString(locale(),{month:'long'}) + ' · ' + t('Week '+weekNumber,'第 '+weekNumber+' 周');
+        numeral.textContent = day.toLocaleDateString(locale(), {month:'short'});
+        week.textContent = t('Week '+weekNumber,'第 '+weekNumber+' 周');
         let total = 0;
         for (const button of document.querySelectorAll('.cal-week-day[data-date]')) {
           const n = api.getDateCounts(button.dataset.date).total;
           button.classList.toggle('has-items',n > 0); total += n;
         }
-        count.textContent = t(total+' scheduled this week','本周 '+total+' 项安排');
+        count.textContent = t(total+' scheduled','共 '+total+' 项安排');
         searchToggle.setAttribute('aria-label',t('Calendar options and search','日历筛选与搜索'));
       }
       if (selected !== currentSelection) { currentSelection = selected; viewMonth = monthAt(selected); }

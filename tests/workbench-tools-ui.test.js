@@ -305,6 +305,10 @@ test('toolbox routes expose real tools and preserve the original records', { tim
     await page.goto(`${base}/tools.html`);
     for (const [id, sheet] of [['history', '#record-history-sheet'], ['backup', '#workspace-tools-sheet']]) { await page.locator(`[data-tool=${id}]`).click(); await page.locator(sheet).waitFor({ state: 'visible' }); await page.goBack(); await page.locator(sheet).waitFor({ state: 'hidden' }); }
     await page.locator('[data-toolbox-theme]').click(); assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), 'dark'); await page.reload(); assert.equal(await page.locator('[data-toolbox-theme]').getAttribute('aria-pressed'), 'true');
+    const appearance = page.locator('[data-toolbox-theme]');
+    assert.equal(await appearance.evaluate(el => getComputedStyle(el).borderTopWidth), '0px');
+    assert.notEqual(await appearance.evaluate(el => getComputedStyle(el).backgroundColor),
+      await page.locator('[data-toolbox-language]').evaluate(el => getComputedStyle(el).backgroundColor));
     await page.locator('[data-toolbox-language]').click(); assert.equal(await page.locator('#toolbox-title').textContent(), '工具箱');
     await page.locator('[data-toolbox-account]').click(); await page.locator('.auth-modal').waitFor({ state: 'visible' });
   });

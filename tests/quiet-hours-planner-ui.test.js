@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { chromium } = require('playwright-core');
 const { setup } = require('./day-plan-fixture');
 
-test('Quiet Hours board keeps moves local to the selected workspace', { timeout: 60000 }, async t => {
+test('Pure Paper board keeps moves local to the selected workspace', { timeout: 60000 }, async t => {
   const fx = await setup();
   t.after(fx.close);
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium',
@@ -12,7 +12,7 @@ test('Quiet Hours board keeps moves local to the selected workspace', { timeout:
   const errors = [];
   async function load(phone) {
     const page = await browser.newPage({ viewport: { width: phone ? 390 : 1440, height: 844 }, hasTouch: phone,
-      isMobile: phone, serviceWorkers: 'block', reducedMotion: phone ? 'reduce' : 'no-preference' });
+      isMobile: phone, colorScheme: 'light', serviceWorkers: 'block', reducedMotion: phone ? 'reduce' : 'no-preference' });
     page.setDefaultTimeout(5000);
     page.on('pageerror', e => errors.push(e.message));
     await page.route('https://**/*', route => route.abort());
@@ -44,29 +44,50 @@ test('Quiet Hours board keeps moves local to the selected workspace', { timeout:
       .evaluateAll(nodes => nodes.map(node => { const { top, height } = node.getBoundingClientRect(); return [top, height]; }));
     const checkBar = async () => {
       const controls = await geometry();
-      assert.deepEqual(controls, Array.from({ length: 4 }, () => [controls[0][0], 38]));
+      assert.deepEqual(controls, Array.from({ length: 4 }, () => [controls[0][0], 36]));
+      assert.equal(await page.locator('.planner-column-head').first().evaluate(el => getComputedStyle(el).borderBottomWidth), '0px');
+      const surfaces = await toolbar.locator('.workspace-modes, .planner-sidebar-row, #toggle-new-planner, .planner-search input')
+        .evaluateAll(async nodes => {
+          // Resizing out of phone mode starts the new-board button's color transition.
+          await Promise.all(nodes.flatMap(el => el.getAnimations().map(animation => animation.finished)));
+          return nodes.map(el => [getComputedStyle(el).borderWidth, getComputedStyle(el).backgroundColor]);
+        });
+      assert.deepEqual(surfaces, Array.from({ length: 4 }, () => ['0px', 'rgb(241, 239, 234)']));
+    };
+    const checkCard = async () => {
+      const card = page.locator('[data-entry-id=alpha]');
+      assert.deepEqual(await card.evaluate(el => {
+        const css = getComputedStyle(el);
+        return [css.borderWidth, css.borderRadius, css.backgroundColor];
+      }), ['0px', '12px', 'rgb(241, 239, 234)']);
     };
     await checkBar();
+    await checkCard();
     await page.setViewportSize({ width: 390, height: 844 });
     const picker = page.locator('#planner-board-toggle');
     await picker.waitFor();
     assert.equal(await picker.locator('#planner-month-title').textContent(), 'Exhibition');
     assert.equal(await page.locator('.planner-heading-row [data-project-mode]').count(), 2);
+    assert.equal(await page.locator('.planner-heading-row h1').textContent(), 'PROJECTS');
+    assert.equal(await picker.locator('.planner-progress').isVisible(), false);
+    await checkCard();
     const chip = page.locator('.planner-status-chip[aria-pressed=true]');
-    assert.deepEqual(await chip.evaluate(el => [getComputedStyle(el).backgroundColor, getComputedStyle(el, '::after').width]), ['rgba(0, 0, 0, 0)', '4px']);
+    assert.deepEqual(await chip.evaluate(el => [getComputedStyle(el).backgroundColor, getComputedStyle(el).fontWeight]), ['rgba(0, 0, 0, 0)', '600']);
     const add = page.locator('.planner-add-card:visible');
     const fab = await add.boundingBox();
     const dock = await page.locator('.bento-rail').boundingBox();
-    assert.ok(fab.width === fab.height && fab.width >= 44 && fab.y + fab.height < dock.y);
+    assert.ok(fab.width === fab.height && fab.width === 48 && fab.y + fab.height < dock.y);
     await page.locator('#toggle-new-planner').click();
     await page.locator('#new-planner-name').fill('Winter');
     await page.locator('#save-planner').click();
     assert.equal(await picker.locator('#planner-month-title').textContent(), 'Winter');
     await picker.press('Enter');
+    assert.equal(await picker.locator('.planner-progress').isVisible(), false);
     await page.locator('[aria-label="Planner Exhibition"]').press('Enter');
     assert.equal(await page.locator('.planner-board-picker').evaluate(el => el.open), false);
     assert.equal(await picker.locator('#planner-month-title').textContent(), 'Exhibition');
     await picker.click();
+    assert.equal(await picker.locator('.planner-progress').isVisible(), true);
     page.once('dialog', dialog => dialog.accept());
     await page.locator('[aria-label="Delete planner Winter"]').press('Enter');
     assert.equal(await page.locator('#planner-workspace-list li').count(), 1);

@@ -93,14 +93,23 @@ test('phone totals stay above the fade and clear of the capture button across da
   for (const theme of ['light', 'dark']) {
     await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
     const button = await page.locator('#tally-add-open').boundingBox();
-    assert.equal(button.width, 46);
-    assert.equal(button.height, 46);
+    assert.equal(button.width, 48);
+    assert.equal(button.height, 48);
     assert.equal(button.x + button.width, 374);
-    assert.equal((await page.locator('#tally-daily-bars').boundingBox()).height, 68);
+    assert.equal((await page.locator('#tally-daily-bars').boundingBox()).height, 56);
+    const groups = await page.locator('.tally-record-group').evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().toJSON()));
+    assert.equal(groups[1].top - groups[0].bottom, 24);
+    assert.equal(await page.locator('.tally-record').evaluateAll(nodes => nodes.every(n => {
+      const style = getComputedStyle(n);
+      return style.borderTopWidth === '0px' && style.borderBottomWidth === '0px' && n.getBoundingClientRect().height >= 44;
+    })), true);
     const rows = await page.locator('.tally-record-amount').evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().toJSON()));
     assert.equal(rows.length, 6);
     assert.ok(rows[2].bottom < button.y);
     assert.ok(rows.every(row => row.right < button.x), 'no running amount can pass behind +');
+    assert.ok(rows[4].bottom < 844 - 5.25 * 16, 'the first five expense amounts clear the dock fade');
+    assert.ok(await page.locator('.tally-record-group-title span').evaluateAll((values, left) =>
+      values.every(value => value.getBoundingClientRect().right < left), button.x));
     assert.equal(await page.locator('#tally-today-total .editorial-fraction').textContent(), '.50');
   }
 });
@@ -152,6 +161,15 @@ test('spending insights chart the personal ledger, navigate months and turn subs
   assert.equal(await insights.locator(':scope > summary').textContent(), 'Trends & subscriptions · 2 possible subscriptions');
 
   assert.ok(await page.locator('#ledger-category-rows').isVisible());
+  const categories = await page.locator('#ledger-category-rows').boundingBox();
+  const firstRow = page.locator('.tally-record').first();
+  assert.ok(categories.x + categories.width < (await firstRow.boundingBox()).x, 'categories belong in the left column');
+  assert.equal(await firstRow.evaluate(row => getComputedStyle(row).borderBottomWidth), '0px');
+  await firstRow.hover();
+  await page.waitForFunction(() => {
+    const row = document.querySelector('.tally-record:hover');
+    return row && getComputedStyle(row).backgroundColor !== 'rgba(0, 0, 0, 0)';
+  });
   assert.equal(await insights.locator('.tally-category-bars').isVisible(), false);
   assert.equal(await insights.locator('.tally-insight-total strong').isVisible(), false);
   assert.equal(await insights.locator('#tally-categories-heading').textContent(), 'Month over month');
@@ -247,6 +265,18 @@ test('spending insights chart the personal ledger, navigate months and turn subs
   await t.test('on a 320px phone the panel starts closed, fits and keeps 44px targets', async () => {
     const phone = await guestPage(browser, t, { viewport: { width: 320, height: 700 }, isMobile: true, hasTouch: true });
     await phone.page.goto(`${base}/tally.html`, { waitUntil: 'load' });
+    for (const width of [320, 360, 381, 390]) {
+      await phone.page.setViewportSize({ width, height: width === 320 ? 568 : 700 });
+      const period = await phone.page.locator('.editorial-period summary').boundingBox();
+      const personal = await phone.page.locator('#tally-view-switch button').first().boundingBox();
+      assert.ok(personal.y >= period.y + period.height || personal.x >= period.x + period.width,
+        'Month and Personal must not overlap at ' + width + 'px');
+      const views = await phone.page.locator('#tally-layout-switch').boundingBox();
+      const fab = await phone.page.locator('#tally-add-open').boundingBox();
+      assert.ok(views.y + views.height <= fab.y || views.x + views.width <= fab.x,
+        'Layout switch clears expense action at ' + width + 'px');
+    }
+    await phone.page.setViewportSize({ width: 320, height: 700 });
     const panel = phone.page.locator('#tally-spending-insights');
     assert.equal(await panel.evaluate(el => el.open), false);
     await panel.locator(':scope > summary').click();
@@ -387,7 +417,7 @@ test('receipt scanning fills the expense form for signed-in people and never sav
   });
 });
 
-test('Quiet Hours previews converted spending without writing a filter into calendar or ledger state', async t => {
+test('Pure Paper previews converted spending without writing a filter into calendar or ledger state', async t => {
   const base = await startServer(t), browser = await launch(t);
   const { page, errors } = await guestPage(browser, t, { viewport: { width: 1440, height: 900 } }, {
     baseCurrency: 'CNY', records: [
@@ -403,6 +433,8 @@ test('Quiet Hours previews converted spending without writing a filter into cale
   const rows = page.locator('.tally-record'), clear = page.locator('#tally-show-all');
   const before = await stored(page);
   assert.ok(await page.locator('#tally-spending-insights .tally-category-bars').isVisible(), 'trip totals never replace the whole personal breakdown');
+  assert.equal(await page.locator('#tally-spending-insights .tally-category-track:visible').count(), 0, 'only the left ledger has progress bars');
+  assert.equal(await page.locator('#tally-categories-heading').textContent(), 'Personal spending · February 2024');
   assert.equal(await chart.getAttribute('aria-valuemax'), '29');
   assert.equal(await page.locator('#tally-chart-total').textContent(), '¥71.00');
   const box = await chart.boundingBox();
@@ -444,7 +476,7 @@ test('Quiet Hours previews converted spending without writing a filter into cale
   assert.deepEqual(errors, []);
 });
 
-test('Quiet Hours chart owns the horizontal gesture on phones and clears the active day at account change', async t => {
+test('Pure Paper chart owns the horizontal gesture on phones and clears the active day at account change', async t => {
   const base = await startServer(t), browser = await launch(t);
   const { page, errors } = await guestPage(browser, t, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
   await page.goto(base + '/tally.html');

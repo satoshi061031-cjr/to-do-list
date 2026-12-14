@@ -25,14 +25,7 @@
         if (destination !== context.parentElement) destination.append(context);
       }
       const label = t('Detailed note','详细笔记');
-      if (!mobile) {
-        advanced.classList.remove('editorial-note-full');
-        advanced.removeAttribute('aria-label'); advanced.removeAttribute('title'); advanced.textContent=label;
-        page.querySelector('.stream-filters').append(advanced); return;
-      }
-      advanced.classList.add('editorial-note-full'); advanced.setAttribute('aria-label',label); advanced.title=label;
-      advanced.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 4h11l3 3v13H5zM8 10h8M8 14h6"/></svg>';
-      page.querySelector('.note-capture-bar').before(advanced);
+      advanced.setAttribute('aria-label',label); advanced.title=label;
     }
     if (standalone) {
       phoneLayout.addEventListener('change',placeNoteTools);
@@ -190,6 +183,7 @@
       context: 'M4 5h7v14H4z M14 7h6m-6 5h6m-6 5h4',
       more: 'M4 12h1m6 0h1m6 0h1', tag: 'M3 4h8l10 10-7 7L3 10z M7 7h1',
       plus: 'M12 5v14M5 12h14',
+      detail: 'M5 4h11l3 3v13H5zM8 10h8M8 14h6',
     };
     function iconButton(key, label, run) {
       const btn = action('', run, 'note-icon');
@@ -279,7 +273,6 @@
       }),'note-classify');
       const labelCat=()=>{
         const label=node('span',tags.join(' · ') || t('Inbox','待整理'));
-        if(!tags.length) label.append(node('span',t(' (uncategorized)','（未分类）'),'note-category-hint'));
         cat.replaceChildren(label);
       }; labelCat();
       cat.setAttribute('aria-expanded','false');
@@ -289,7 +282,8 @@
       });
       const send=node('button',t('Save note','记一笔'),'notes-primary'); send.type='submit';
       const bar=node('div','','note-capture-bar'); const slot=node('div','','note-menu-slot');slot.append(cat);
-      bar.append(slot,tag,extra,send); capture.append(text,bar);
+      const advanced=iconButton('detail',t('Detailed note','详细笔记'),()=>open());advanced.dataset.noteNew='';
+      bar.append(slot,tag,extra,advanced,send); capture.append(text,bar);
       let ime=false;
       capture.addEventListener('compositionstart',()=>{ime=true;});capture.addEventListener('compositionend',()=>{ime=false;stashQuick();});
       capture.addEventListener('input',stashQuick);capture.addEventListener('change',stashQuick);
@@ -307,9 +301,7 @@
       const controls=node('div','','notes-controls stream-filters'),chips=node('div','','note-filter-chips'),search=node('input');
       search.type='search';search.placeholder=t('Search notes','搜索笔记'); search.setAttribute('aria-label',search.placeholder);search.value=query;
       const list=node('ul','','notes-list note-stream');list.id='notes-list';
-      const advanced=action(t('Detailed note','详细笔记'),()=>open());advanced.dataset.noteNew='';
-      controls.append(advanced);
-      controls.prepend(chips,search);content.append(capture,controls,list);
+      controls.append(chips,search);content.append(capture,controls,list);
       placeNoteTools();
       function fitCapture() {
         text.style.height='auto';

@@ -249,6 +249,14 @@ test("requires confirmation for deletes and budget changes", () => {
   assert.equal(api.needsConfirmation([{ type: "todo_add", text: "Safe" }]), false);
 });
 
+test("CNY action labels match the ledger without changing its stored symbol", () => {
+  const { api, values } = createAgentData();
+  values.set("tally-book-v1", JSON.stringify({ version: 1, baseCurrency: "CNY", currency: "CN¥", records: [] }));
+  const [result] = api.applyActions([{type:"tally_add_expense", amount:86.5, category:"Lunch", date:"2026-12-14"}]);
+  assert.equal(result.label, "Lunch ¥86.50");
+  assert.equal(api.getSnapshot().tally.currency, "CN¥");
+});
+
 test("preserves a custom Tally currency in snapshots and Agent results", () => {
   const { api, values } = createAgentData();
   values.set(

@@ -148,6 +148,23 @@ test('private notes capture, relations and explicit Agent context on phone', { t
     await view.goBack(); await view.locator('#notes-sheet').waitFor({ state: 'hidden' });
     assert.ok(await view.locator('.task-desktop-editor').isVisible());
   });
+  async function checkPaperLayout(view) {
+    const layout = await view.evaluate(() => {
+      const rect = selector => document.querySelector(selector).getBoundingClientRect();
+      const bar = rect('.note-capture-bar');
+      const controls = ['.note-capture .note-classify', '.note-extra summary', '[data-note-new]', '.note-capture [type=submit]'].map(rect);
+      const panels = ['.note-capture', '.note-card', '.note-card-foot', '.note-filter'];
+      return {
+        soft: ['.note-capture', '.note-card', '.note-filter[aria-pressed=false]'].every(s =>
+          getComputedStyle(document.querySelector(s)).backgroundColor === getComputedStyle(document.querySelector('.note-card')).backgroundColor &&
+          getComputedStyle(document.querySelector(s)).backgroundColor !== 'rgba(0, 0, 0, 0)'),
+        borderless: panels.every(s => getComputedStyle(document.querySelector(s)).borderWidth === '0px'),
+        oneRow: controls.every(r => r.height >= 44 && r.width >= 44 && r.top === bar.top && r.right <= bar.right + 1),
+      };
+    });
+    assert.deepEqual(layout, { soft: true, borderless: true, oneRow: true });
+  }
+
   await t.test('mobile notebook fits a pinned note and a checklist above the Dock with one scrollable filter row', async () => {
     const view = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
     t.after(() => view.close());
@@ -184,6 +201,7 @@ test('private notes capture, relations and explicit Agent context on phone', { t
     assert.ok(layout.singleRow && layout.scrollable && layout.header, JSON.stringify(layout));
     assert.ok(layout.first < layout.second && layout.second + 24 <= layout.dock, JSON.stringify(layout));
     assert.equal(layout.pageWidth, 390);
+    await checkPaperLayout(view);
     await view.locator('[data-note-filter="tag:手记"]').click();
     assert.equal(await view.locator('.note-card').count(), 0);
     await view.locator('[data-note-filter=all]').click();
@@ -223,6 +241,7 @@ test('private notes capture, relations and explicit Agent context on phone', { t
     const inbox=view.locator('[data-note-filter=inbox]');await inbox.click();
     const card=view.locator('.note-card');
     assert.equal(await card.count(),1);
+    await checkPaperLayout(view);
     await card.locator('input[type=checkbox]').check();
     await card.getByRole('button',{name:'+ Categorize…'}).click();
     assert.ok(await view.locator('.note-category-menu:popover-open').isVisible());

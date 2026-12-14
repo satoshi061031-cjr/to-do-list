@@ -103,6 +103,7 @@
     button.addEventListener('click', () => {
       const url = new URL(location.href);
       if (button.dataset.calendarView === 'review') url.searchParams.set('view', 'review');
+      else if (isPhoneCalendar() && button.dataset.calendarView === 'grid') url.searchParams.set('view', 'grid');
       else {
         url.searchParams.delete('view');
         // The phone timeline never overwrites the user's desktop grid preference.
@@ -147,7 +148,6 @@
   const reminderEndInput = document.getElementById("reminder-end-time");
   const reminderPriorityInput = document.getElementById("reminder-priority");
   const reminderListEl = document.getElementById("reminder-list");
-  const gridToggle = document.getElementById("calendar-grid-toggle");
   const taskListEl = document.getElementById("task-list");
   const taskEmptyEl = document.getElementById("task-empty");
   const dayTaskForm = document.getElementById("day-task-form");
@@ -648,6 +648,8 @@
       if (!el) return;
       let start = null;
       el.addEventListener("touchstart", (event) => {
+        // The time grid pans across seven days. Only the compact week strip pages by swipe.
+        if (el === weekHeadEl && document.body.classList.contains('cal-grid')) { start = null; return; }
         if (!phone.matches || event.touches.length !== 1 || event.target.closest("input, textarea, select, [contenteditable='true'], .task-swipe-actions")) { start = null; return; }
         start = { x: event.touches[0].clientX, y: event.touches[0].clientY, t: Date.now() };
       }, { passive: true });
@@ -1088,6 +1090,7 @@
       col.addEventListener("click", (event) => {
         if (event.target !== col) return;
         selectDate(iso);
+        if (isPhoneCalendar()) return;
         if (reminderStartInput instanceof HTMLInputElement && !reminderStartInput.value) {
           reminderStartInput.value = "09:00";
         }
@@ -1191,11 +1194,17 @@
         block.querySelector(".cal-event-title").textContent = reminder.text;
         block.querySelector(".cal-event-time").textContent =
           formatTimeRange(reminder.startTime, reminder.endTime) || reminder.startTime;
-        block.title = t("Click to delete reminder · drag to move", "点击删除提醒 · 拖动可改时间");
+        block.title = isPhoneCalendar() ? t("View day", "查看当天") : t("Click to delete reminder · drag to move", "点击删除提醒 · 拖动可改时间");
         block.dataset.gridReminderId = reminder.id;
         block.addEventListener("click", (e) => {
           e.stopPropagation();
           if (consumeDragClick()) return;
+          if (isPhoneCalendar()) {
+            // Touch opens the day. Destructive actions stay behind the agenda's menu.
+            selectDate(iso);
+            taskListEl.querySelector(`[data-reminder-id="${CSS.escape(reminder.id)}"] summary`)?.focus();
+            return;
+          }
           removeReminder(reminder.id);
         });
         attachScheduleDrag(block, { kind: "reminder", id: reminder.id, iso, startMin, duration: endMin - startMin, range: { rangeStart, rangeEnd, rangeSpan } });
@@ -1335,13 +1344,14 @@
     agenda.sort((a, b) => (a.time || "99:99").localeCompare(b.time || "99:99"));
     const today = selectedDate === todayIso();
     const dayLabel = date.toLocaleDateString(uiLocale(), { month: "long", day: "numeric" });
-    selectedDayTitleEl.textContent = today ? `${t("Today", "今天")} · ${dayLabel}` : dayLabel;
+    const weekday = date.toLocaleDateString(uiLocale(), {weekday:"short"});
+    selectedDayTitleEl.replaceChildren(dayLabel, reviewNode("small", " " + weekday, "cal-weekday"));
     selectedDayMetaEl.textContent = t(`${agenda.length} scheduled`, `${agenda.length} 项安排`);
     calendarOpenTodo.hidden = !today;
     const done = dayTasks.filter(task => task.completed).length;
-    document.getElementById("cal-month-number").textContent = String(date.getMonth()+1).padStart(2, "0");
-    document.getElementById("cal-month-year").textContent = t(date.toLocaleDateString(uiLocale(), {month:"short"}), "月") + "\n" + date.getFullYear();
-    document.getElementById("cal-day-count").textContent = date.toLocaleDateString(uiLocale(), {weekday:"long"}) + " · " + selectedDayMetaEl.textContent;
+    document.getElementById("cal-month-number").textContent = date.toLocaleDateString(uiLocale(), { month: "long" });
+    document.getElementById("cal-month-year").textContent = String(date.getFullYear());
+    document.getElementById("cal-day-count").textContent = selectedDayMetaEl.textContent;
     document.getElementById("cal-day-completed").textContent = t(`${done} completed`, `${done} 已完成`);
 
     taskListEl.replaceChildren(...agenda.map(({node, time, end, duration}) => {
@@ -1475,9 +1485,8 @@
     text.textContent = reminder.text;
     main.appendChild(text);
 
-    const time = formatTimeRange(reminder.startTime, reminder.endTime);
     const parts = [];
-    if (time) parts.push(time);
+    if (reminder.endTime) parts.push(t(`Until ${reminder.endTime}`, `${reminder.endTime} 结束`));
     parts.push(formatPriorityLabel(reminder.priority));
     if (parts.length) {
       const sub = document.createElement("div");
@@ -1550,11 +1559,12 @@
 
   function syncScheduleLayout() {
     const phone = isPhoneCalendar();
-    const grid = !phone && window.DailySpaceView.read('calendar').weekGrid === true;
+    const grid = phone ? new URLSearchParams(location.search).get('view') === 'grid'
+      : window.DailySpaceView.read('calendar').weekGrid === true;
     const selected = isReview() ? 'review' : grid ? 'grid' : 'schedule';
     const labels = { schedule: t('Schedule', '日程'), grid: t('Week grid', '周网格'), review: t('Review', '复盘') };
     document.body.classList.toggle('cal-timeline', selected === 'schedule');
-    gridToggle.hidden = phone;
+    document.body.classList.toggle('cal-grid', selected === 'grid');
     modes.setAttribute('aria-label', t('Calendar view', '日历视图'));
     for (const button of viewButtons) {
       const view = button.dataset.calendarView;
@@ -1564,6 +1574,7 @@
   }
   matchMedia("(max-width: 819px)").addEventListener("change", () => {
     syncScheduleLayout();
+    renderWeekGrid();
     renderSelectedDay();
   });
 

@@ -1,76 +1,68 @@
 ---
 version: alpha
 name: dayfly
-description: Restrained productivity workspace combining Luma open lists with translucent surfaces, geometric Latin typography, coordinated cool-white and navy palettes, and a minimal outline ghost on a midnight-blue tile.
+description: Pure Paper combines warm paper and charcoal canvases with system typography, airy open lists and the Dayfly outline ghost.
 colors:
-  primary: "#365cad"
+  primary: "#365294"
   primary-hover: "#2c4d96"
-  on-primary: "#ffffff"
-  secondary: "#647189"
+  on-primary: "#faf9f6"
+  secondary: "#8c909b"
   tertiary: "#e5c235"
   on-tertiary: "#171717"
   tertiary-deep: "#c9a91c"
-  neutral: "#f3f5f9"
-  surface: "#eef2f8"
+  neutral: "#faf9f6"
+  surface: "#f1efea"
   panel: "#ffffff"
-  surface-dark: "#111e35"
-  panel-dark: "#172640"
-  neutral-dark: "#070d19"
+  surface-dark: "#1b1e27"
+  panel-dark: "#1b1e27"
+  neutral-dark: "#111318"
   overlay-ink: "#000000"
   horizon-dark: "#172846"
   depth-dark: "#03060d"
-  primary-dark: "#8baaff"
+  primary-dark: "#8fa8ee"
   primary-hover-dark: "#b3c7ff"
-  danger-dark: "#dfa6a1"
+  danger-dark: "#e07a6d"
   success-dark: "#a4bca1"
-  text-dark: "#e8eefb"
-  muted-dark: "#a5b4d0"
-  text: "#172640"
-  accent-soft: "#e7edf7"
-  danger: "#a64b45"
+  text-dark: "#eceff6"
+  muted-dark: "#7c8292"
+  text: "#1b1e26"
+  accent-soft: "#f1efea"
+  danger: "#b85245"
   success: "#5a6b58"
-  hours-paper: "#f9f8f4"
-  hours-ink: "#172336"
-  hours-muted: "#56657a"
-  hours-violet: "#5a54a0"
-  hours-lilac: "#b4a5e4"
-  hours-midnight: "#080e19"
-  hours-twilight: "#363047"
-  hours-dawn: "#e3edf3"
-  hours-sunset: "#f6e7d5"
+  dock-dark: "#14171f"
 typography:
   display:
-    fontFamily: '"Daily Space Gotham", "Gotham", "Montserrat", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif'
+    fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", sans-serif'
     fontSize: 2rem
     fontWeight: 600
     lineHeight: 1.2
     letterSpacing: -0.02em
   title:
-    fontFamily: '"Daily Space Gotham", "Gotham", "Montserrat", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif'
+    fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", sans-serif'
     fontSize: 1.5rem
     fontWeight: 600
     lineHeight: 1.3
     letterSpacing: -0.02em
   body-md:
-    fontFamily: '"Daily Space Gotham", "Gotham", "Montserrat", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif'
+    fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", sans-serif'
     fontSize: 1rem
     fontWeight: 400
     lineHeight: 1.5
     letterSpacing: 0
   task:
-    fontFamily: '"Daily Space Gotham", "Gotham", "Montserrat", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif'
-    fontSize: 1rem
-    fontWeight: 500
+    fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", sans-serif'
+    fontSize: 0.9375rem
+    fontWeight: 430
     lineHeight: 1.45
     letterSpacing: 0
   meta:
-    fontFamily: '"Daily Space Gotham", "Gotham", "Montserrat", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif'
+    fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", sans-serif'
     fontSize: 0.875rem
     fontWeight: 400
     lineHeight: 1.4
     letterSpacing: 0
   action:
-    fontFamily: '"Daily Space Gotham", "Gotham", "Montserrat", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif'
+    fontFamily: '-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", sans-serif'
     fontSize: 0.9375rem
     fontWeight: 600
     lineHeight: 1.3
@@ -88,7 +80,7 @@ spacing:
   xl: 40px
 components:
   button-primary:
-    backgroundColor: "{colors.primary}"
+    backgroundColor: "{colors.text}"
     textColor: "{colors.on-primary}"
     rounded: "{rounded.pill}"
     padding: 12px
@@ -133,9 +125,9 @@ components:
     backgroundColor: "{colors.success}"
     textColor: "{colors.on-primary}"
     rounded: "{rounded.sm}"
-  border-quiet:
-    backgroundColor: "{colors.neutral}"
-    textColor: "{colors.secondary}"
+  selected-navigation:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.text}"
     rounded: "{rounded.sm}"
   editor-panel:
     backgroundColor: "{colors.panel}"
@@ -172,7 +164,7 @@ components:
   modal-overlay:
     backgroundColor: "{colors.overlay-ink}"
   button-primary-dark:
-    backgroundColor: "{colors.primary-dark}"
+    backgroundColor: "{colors.text-dark}"
     textColor: "{colors.neutral-dark}"
     rounded: "{rounded.pill}"
     typography: "{typography.action}"
@@ -181,44 +173,33 @@ components:
     textColor: "{colors.neutral-dark}"
   danger-action-dark:
     textColor: "{colors.danger-dark}"
-  quiet-day:
-    backgroundColor: "{colors.hours-paper}"
-    textColor: "{colors.hours-ink}"
-  quiet-evening:
-    backgroundColor: "{colors.hours-twilight}"
-    textColor: "{colors.hours-lilac}"
-  quiet-dawn:
-    backgroundColor: "{colors.hours-dawn}"
-    textColor: "{colors.hours-muted}"
-  quiet-sunset:
-    backgroundColor: "{colors.hours-sunset}"
-    textColor: "{colors.hours-violet}"
-  quiet-night:
-    backgroundColor: "{colors.hours-midnight}"
-    textColor: "{colors.hours-lilac}"
+  priority-dot-dark:
+    backgroundColor: "{colors.primary-dark}"
+  dock-night:
+    backgroundColor: "{colors.dock-dark}"
   success-badge-dark:
     textColor: "{colors.success-dark}"
 ---
 
 ## Brand
 
-The product name is **dayfly**, always lowercase in both languages. Use it in welcome, browser/install titles, assistant labels, notifications and exported filenames. Use the supplied full-bleed outline ghost artwork for browser, PWA and native launch icons. Leave masking to the platform. The 44px desktop home link uses a primary 28px outline on a quiet 11px-radius stamp. Signed-in users retain their initial and accessible account name. Keep the separate account button. Agent uses a 22px outline in the header and a 48px smiling portrait with 8% fill in its panel. The portrait floats gently at rest and nods while busy. Reduced motion keeps it still. The native Today widget retains its original sticker. Existing storage/event keys, database paths, native application identifiers and backup format markers remain compatible; the internal font-family alias `Daily Space Gotham` remains a technical name.
+The product name is **dayfly**, always lowercase in both languages. Use it in welcome, browser/install titles, assistant labels, notifications and exported filenames. Use the supplied full-bleed outline ghost artwork for browser, PWA and native launch icons. Leave masking to the platform. The desktop home link keeps a 28px outline with a 1.5px stroke in a 44px target for both account states. Give the account a separate named button. Agent uses a 22px outline in the header and a 48px smiling portrait with 8% fill in its panel. The portrait floats gently at rest and nods while busy. Reduced motion keeps it still. The native Today widget retains its original sticker. Existing storage/event keys, database paths, native application identifiers and backup format markers remain compatible.
 
 ## CSS ownership
 
-The front matter specifies the palette and type scale. Run `npm run tokens:sync` after editing these primitives. The unit suite checks that the generated block matches this document. The semantic roles below that block are maintained once in CSS. All 12 entry points load `tokens.css` first. It maps those values to the light and dark runtime roles, including stroke, scrim, blur, safe-area insets, motion and easing. Add global roles there. A feature stylesheet may derive a local value from a role for its own state. All type roles share one family. Display and title share heading tracking; all other roles share body tracking. The generator checks these agreements. Use `--type-{display,title,task,body,meta,action}-*` at every breakpoint. Display and title elements that opt into tight tracking use `--heading-tracking` (−0.02em for Latin, zero for Chinese). Light muted ink mixes 88% secondary with text; dark uses 76%.
+The front matter specifies the palette and type scale. Run `npm run tokens:sync` after editing these primitives. The unit suite checks that the generated block matches this document. The semantic roles below that block are maintained once in CSS. All 12 entry points load `tokens.css` first. It maps those values to the light and dark runtime roles, including stroke, scrim, blur, safe-area insets, motion and easing. Add global roles there. A feature stylesheet may derive a local value from a role for its own state. All type roles share one family. Display and title share heading tracking; all other roles share body tracking. The generator checks these agreements. Use `--type-{display,title,task,body,meta,action}-*` at every breakpoint. Display and title elements that opt into tight tracking use `--heading-tracking` (−0.02em for Latin, zero for Chinese). Use the palette secondary and muted-dark values for quiet captions. Use the stronger ink-secondary mix for small controls, dates and essential information.
 
 Shared buttons, fields, selected controls, scrims and editor panels live in `components.css`. The minimum touch target is 44px. Page CSS owns layout and local states. `m-dock.css` owns phone scrolling clearance and bottom fades. Respect the opaque fallback and reduced-transparency preference when applying glass; reduced motion keeps keyboard focus and navigation intact. Keep local CSS URLs unversioned so the web shell, service worker and native bundle resolve the same files.
 
 ## Visual direction
 
-The user approved the Apple-inspired Obsidian material preview while retaining the current dayfly framework and workflows. Keep the Luma-derived open lists, generous spacing and outline ghost identity. Light mode pairs a cool-white background with navy text and restrained blue primary actions; dark primary actions use a lighter cool blue. Workspace pages use a continuous translucent surface. Desktop separates the rail from the canvas with one quiet line and has no outer window shadow. The welcome page pairs its login controls with nine copies of the outline ghost on a cool-white and blue stage that turns deep navy in dark mode. The ghosts blink at different times and look toward the pointer or a fingertip. Reduced motion shows the original still artwork. On phones, place the wordmark and ghosts on a translucent frosted panel with softly blurred edges. Keep the artwork sharp and show an opaque surface when reduced transparency is requested. Center the heading and sign-in description below the panel on phones. Center the panel and sign-in controls together within the visible safe area when they fit, and allow vertical scrolling on shorter screens. The sign-in area starts with the heading at every screen size. Keep the outline artwork consistent in light and dark themes. Primary actions use the same blue role on desktop and phone. Task completion uses a quiet circular checkbox inside a separate 44px target, and expense categories use monochrome line icons rather than emoji. In dark mode, use the user-approved deep navy and cool blue direction inspired by the Odyssey reference without changing the framework or layout.
+Pure Paper uses a continuous warm paper or charcoal canvas. Use 4–6px gaps within groups and 36–44px between sections. Reserve visible strokes for functional elements such as checkboxes, chart scales, drag targets and keyboard focus. Lists have open edges and soft hover feedback. Keep the welcome ghost group, pointer tracking, reduced-motion still artwork and centered sign-in controls. Expense categories use monochrome icons.
 
 ## Personal workbench
 
 dayfly is a personal workbench for daily work, life and plans. Evolve the existing todo.html and todo-m.html home routes; preserve their task IDs, capture/details controls, links and navigation gestures. Label the home navigation Workbench / 工作台, with My workbench / 我的工作台 as the default page title. Phone navigation retains the localized accessible names Home, Calendar, Tally and More. The welcome keeps the ghost and Google/Guest choices with the message “Your work, life and plans, together.” Do not restrict accounts merely because the product is personal.
 
-The home header keeps workspace search, one Customize workbench icon and the trailing ghost in a single cluster. Allow long personal titles to wrap and retain the 32px display role. At home widths of 360px or less, use the 24px title role so the full name remains readable beside the action cluster. On the narrowest phones wrap the secondary header actions within their single cluster and reserve the top trailing corner for the ghost, retaining room for the title. The default reading order is a compact next appointment today, the original task list, quiet common-tool links, a single-line personal spending total and an active trip summary. Show the next appointment only when one exists and trips only while active; derive amounts from the ledger’s saved exchange rates and base currency. Do not fetch full inboxes or initialize maps on home. Full reminder information follows the task list. The same task must never be copied into a separate home store.
+Place search and the outline ghost opposite the local date. Workbench customization lives in the desktop rail and phone wordmark menu. Keep an explicitly configured personal title and context picker. Account and sync errors retain their own actions.
 
 Customize workbench is an existing-style keyboard-safe sheet with name, display name, section visibility/order and up to four common tool links. Tasks remain visible. Use explicit 44px up/down controls and labelled checkbox targets; keep Save in a fixed footer and body content scrollable. Back closes before leaving and preserves unfinished changes for reopening within the page; account changes clear that draft. Hide the dock/capture while customizing and retain modal isolation and focus restoration. Reuse the existing title/body/meta/action tokens, open task rows and fine separators. Desktop summary groups follow the widget layout below; editors keep the shared sheet design.
 
@@ -228,13 +209,13 @@ Personal home configuration belongs to the loaded account/Guest workspace and us
 
 Keep the centered two-column workbench inside the full-width desktop shell. In the default layout, put the task list on the left and agenda, spending with Notes Inbox, and Focus on the right. Explicitly customized widget layouts retain the original Today card, order and widths. Use the same surface, text and primary color roles in both themes.
 
-On desktop, keep the date and workspace controls in the header. Show completed out of due today and the overdue count beside the task tabs in tabular figures. When a custom Today card already presents those numbers, omit the inline copy. The spending card owns today’s personal spending and follows its saved visibility preference. The evening card provides wrap-up actions and relevant reminders, mail and travel context.
+Show open tasks due today and overdue counts beside the task tabs with completed progress in the accessible tooltip. Custom Today layouts keep their saved order and dedicated counts. Today hides only redundant due dates. Preserve times, notes and overdue labels. The spending link follows the saved visibility preference. The evening card keeps its actions and reminder context.
 
-The overview uses summaries from the existing stores, never a second task collection or invented chart data. Its execution card makes Start focus the primary action when available, while the title or quiet details action opens the original task. Timing remains optional; empty states invite normal task entry or Calendar. Respect the existing home section visibility choices and common links; auxiliary link order follows personal configuration. Keep active trips in their original section. Keep the desktop grid isolated from the phone widget layout and its configurable section order, including explicit todo-m.html on wide preview windows. No inbox or map fetch is added. Keep overview content keyboard accessible, clear it when the workspace is not ready, and retain the header ghost and settings positions.
+The overview uses summaries from the existing stores, never a second task collection or invented chart data. Its execution card makes Start focus the primary action when available, while the title or quiet details action opens the original task. Timing remains optional; empty states invite normal task entry or Calendar. Respect the existing home section visibility choices and common links; auxiliary link order follows personal configuration. Keep active trips in their original section. Keep the desktop grid isolated from the phone widget layout and its configurable section order, including explicit todo-m.html on wide preview windows. No inbox or map fetch is added. Keep overview content keyboard accessible, clear it when the workspace is not ready, and keep both the ghost and settings reachable.
 
 ## Phone widgets and schedule layout
 
-The user approved compact phone overview tiles, grouped task/appointment cards and a calendar date selector inspired by the supplied mobile references, explicitly keeping the current fonts and colors. Reuse the existing Gotham/Montserrat/native stack, typography roles, white/navy surfaces and blue primary actions. Do not import the references’ purple, peach or green colors, fake avatars, meeting platforms or activity records.
+Keep the wordmark, local date, summary and text tabs in one column. Keep task row gestures separate from page and Dock gestures. The Focus timer appears only when active.
 
 Phone Workbench defaults to a compact summary of actual open tasks today and the next real timed arrangement, with a clear empty-day state. Private base-currency spending and Notes Inbox remain in the glance. An explicit overview toggle reveals extra task, reminder and personal-project shortcuts; remember this choice in the existing personal home preferences. Do not reshuffle the page whenever a count changes from zero. Keep the full tiles available and continue to respect configured section visibility. Task activation resets the original list to personal/active/today and clears category filtering without creating new tasks or opening the keyboard. Other tiles link to Calendar today, Projects and Tally. Home preferences hide the associated schedule, spending and pinned-project tiles; Tasks remains available. Respect workspace readiness, clear private counts on account transitions, keep existing section order and update counts in place. Task cards use quiet surface fills, thin borders and rounded.md, with separate 44px completion targets, original details/drafts/Undo and optional swipe actions.
 
@@ -244,25 +225,25 @@ Phone Calendar keeps its compact week strip. The existing month label toggles a 
 
 Desktop Calendar places untimed due tasks in a dedicated All-day row aligned with the weekday columns. Timed blocks use a 3px leading stripe, left-aligned titles and tabular times. The tint mixes 11% of the stripe color into the panel. The event tones use primary, muted text and success; a high-priority task uses danger. The time grid scrolls independently. Keep drag scheduling, keyboard moves, and the selected-day agenda available.
 
-Tally uses the same pill track, 44px controls and selected surface for month navigation, ledger scope and transaction layout. On phones, center month navigation and reserve readable space above the fixed capture button and Dock.
+Use lightweight month and ledger controls. Phone Tally reserves space to the right of amounts for the fixed capture button. Keep transaction groups 24px apart. Render CNY with ¥, preserve explicit foreign-currency disambiguation and keep legacy currency values unchanged.
 
-On phone Workbench, give the remaining-task count, completion line and next appointment one visible place in the daily summary. Show schedule and spending on a quiet divided row. The expanded task shortcut opens today without repeating the hero count. Use blue for navigation actions.
+The phone summary links the next timed plan, personal spending and unclassified notes in one row. The task count opens Today from the tab row. The weekday toggles the detailed overview. Pending day-plan proposals follow the summary.
 
 ## Colors and depth
 
-Map the existing light and dark tokens through the same CSS roles. Keep solid panel and surface colors as the fallbacks. On desktop, the workspace paint layer uses panel at 72% opacity in light mode and panel-dark at 60% in dark mode, with 28px backdrop blur and 1.05 saturation. The light phone shell uses 82% panel opacity and 20px blur for readability. The dark phone shell uses neutral-dark at 36% opacity with the same blur, allowing the navy-to-near-black background to remain visible; its editors stay opaque panel-dark. Its paint layer stays fixed to the viewport so a long list does not create a full-document blur surface. Put blur on a separate noninteractive pseudo-element, never on a container of fixed dialogs or navigation; do not isolate the workspace into a stacking context that traps its drawer beneath the shared backdrop. Light mode uses a fixed 165-degree tonal gradient from neutral at 0% to panel at 100%, keeping colored imagery out of the reading surface. Use text for navy reading content, primary for main actions and accent links, surface for quiet secondary controls and accent-soft for selection backgrounds. The light metadata role mixes text-muted 88% with text 12% to maintain readable contrast on tinted controls. Primary buttons use on-primary text and primary-hover on hover. Dark mode replaces the image with a fixed 165-degree gradient from horizon-dark at 0%, through neutral-dark at 58%, to depth-dark at 100%. Use neutral-dark for the solid fallback, surface-dark for quiet controls and panel-dark for opaque editors. Dark primary actions use primary-dark with neutral-dark text, and primary-hover-dark on hover. Keep main reading text text-dark, metadata a muted-dark/text-dark mix, and reserve blue for primary actions and the existing accent roles. Dark danger and success use danger-dark and success-dark. Keep one background paint layer with no animated gradients or additional per-row blur. Thin window borders derive from text at 12% in light mode and 13% in dark mode. Compact secondary controls use surface at 48% opacity. Dark metadata mixes muted-dark 76% with text-dark 24% to stay readable on the material. Content rows remain open, without individual backdrop blur or shadows. Editors stay opaque panel or panel-dark; modal backdrops remain overlay-ink and unblurred.
+Use neutral for the canvas and surface for soft selections and paper cards. Hover uses ink at 4% in light mode and 4.8% in dark mode. Main actions invert ink and canvas. Accent indicates activity or importance. Danger denotes overdue work. Keep opaque alternatives to translucent panels.
 
-The phone dock uses the page canvas. Omit any plate, outline, shadow or backdrop blur. Use four centered 26px icons in 48px-high targets. The four-square icon opens More. Keep names in the accessibility tree and show the keyboard focus ring. Mix text into the background at 65% in light mode and 60% in dark mode for inactive icons. The selected icon uses full text color and a heavier stroke. Its moving pill mixes 8% or 11% text into the respective canvas, inset 8px horizontally and 2px vertically inside the measured target. Fade scrolling content above the icons and fill the safe area without adding a touch surface. Reduced transparency makes the navigation backing solid. Success and danger remain semantic, accompanied by checked state, strikethrough, or explicit labels.
+The four named phone Dock icons sit on a borderless pill with 18px blur and 78% neutral or dock-dark fill. Use an opaque fallback when transparency is reduced. A single soft lens follows the finger. Limit the fade to 5.25rem plus the safe inset. The 48px round capture action sits above the Dock and clears row text.
 
 ## Typography
 
-Use Gotham for Latin text on both phone and desktop when available under a suitable license. This repository includes local-only Gotham Book/Medium/Bold faces and the self-hosted Montserrat upright Latin variable font as a clearly named geometric fallback; it does not distribute Gotham. Preload the single 38 KB WOFF2 before blocking page scripts, keep font-display swap, and precache it for offline use. Genuine Gotham on all devices requires licensed webfont files. Chinese and other missing glyphs fall back to the native system stack. Display is 32px/600, section and sheet title 24px/600, task title 16px/500, body and input 16px/400, metadata 14px/400, actions 15px/600. Use -0.02em tracking for Latin display and title roles. Chinese interfaces and all other roles use zero tracking. Use sentence case, readable CJK fallbacks, and tabular time and amount numerals. Phone inputs remain at least 16px to avoid focus zoom. The Tally amount field uses the 32px display role and tabular numerals, while category, date and secondary fields keep the body role. For CJK on Apple devices, retain PingFang through the native fallback stack; Android follows its installed Noto fonts. Keep task titles at medium weight, metadata at regular weight, and reserve semibold for headings and actions. Do not download platform fonts.
+Use the system sans stack from the front matter throughout. Home dates use 28px on desktop and 32px on phones at 500 weight with −0.03em tracking, beside a 14–15px weekday. Task text is 15px at 430. Module labels are 11.5px at 450. Use tabular numerals for times, counts and currency.
 
 ## Layout and shapes
 
-At 820px and wider, desktop workspaces fill the viewport edge to edge. The full-height rail has a quiet separator and a surface tint (45% surface mixed into the canvas, solid surface with reduced transparency). The main area scrolls independently at the right edge, with symmetric gutters of `clamp(1.5rem, 3vw, 2.75rem)`. Center the Workbench at up to 1380px and Mail and Toolbox reading pages at up to 1120px. Calendar, Projects, Tally, Travel and Teamwork fill the available content width. Keep the guest Mail prompt centered, fixed dialogs in viewport coordinates and editing controls reachable on short windows. Phone uses spacing.md horizontal padding, spacing.lg between sections, open rows with a 72px minimum and spacing.sm vertical padding. Long titles wrap and grow naturally. Metadata starts underneath the title. Empty space is intentional.
+Desktop workspaces fill the viewport from 820px with the rail on the same background. The main area scrolls independently. Workbench uses 44px 72px 44px 56px padding, a flexible list and a 240px overview with a 48–88px gutter. Compact screens use narrower margins. Keep guest Mail centered, preserve fixed dialog geometry and wrap long titles.
 
-Use rounded.md for standalone cards, module panels and grouped entry forms across desktop and phone. Keep the same outline when a board card opens or moves. Use rounded.sm for individual fields and inset controls, rounded.lg for sheets and rounded.pill for compact actions and navigation. Task and reminder lists use open rows, with only a subtle separator where it helps. Avoid nested rounded boxes. Selectors use quiet text, a neutral capsule, or the blue primary role for an explicit selected control; no yellow filled navigation.
+Use 10px corners on open task rows and the capture bar, 12px on paper cards and 11px on the 38px rail selection. Sheets retain rounded.lg. Preserve functional keyboard, drag and drop states in both themes.
 
 ## Navigation and interactions
 
@@ -276,11 +257,11 @@ Each editor has one primary commit action, quiet secondary actions and inline fe
 
 New sign-in choices are Google and local Guest only. Show the same choices on the welcome page, account dialog and guest reminder. Guest continues without OAuth or cloud writes and keeps local data. Do not expose Outlook or WeChat sign-in buttons. Existing account data and linked mailboxes remain available; Mail offers new Google connections only.
 
-Desktop uses a 64px full-height icon rail. Each 20px navigation icon sits in a 44px target with a 10px corner radius and a localized accessible name. Hover and keyboard focus show the page name to the right. Mark the current page with the primary color, a 13% tint and a 3 × 22px leading bar. A 24px divider separates Notes from Toolbox; language and theme use borderless controls at the foot. Phone keeps one centered fixed dock (Workbench / Calendar / Tally / More), sized to its contents even on landscape and wide windows, with theme and language inside More. The current icon sits on one moving neutral capsule. Horizontal dragging anywhere inside the dock, including its blank padding, previews a destination with the capsule following the finger; release activates the nearest control once. Native touch input works independently of pointer capture, and duplicate touch/pointer/click events must never activate twice. Vertical motion, pointer cancellation, focus loss, or releasing well outside the dock restores the current selection. Dragging to More opens the Toolbox page, which retains the selected More capsule; Back returns to the previous page. Plain clicks and keyboard activation remain native; modified link clicks open normally. Keep the dock touch-action as pan-y/pinch-zoom so vertical scrolling remains available. A valid cross-page navigation carries only its temporary capsule position to the destination for a 220ms slide, with a restrained 160ms/8px page entrance. Respect reduced motion by switching instantly while keeping the gesture. Keep all interactive targets at least 44px and preserve safe-area padding, including every Toolbox link and appearance/account control. One action cluster per page region; no overlapping corner controls.
+Use a full-height 60px rail with 20px line icons inside named 44px controls. The current link has a soft inset. Hover and keyboard focus show its localized name. Place account, language and appearance at the foot. Phone keeps one centered fixed dock (Workbench / Calendar / Tally / More), sized to its contents even on landscape and wide windows, with theme and language inside More. The current icon sits on one moving neutral capsule. Horizontal dragging anywhere inside the dock, including its blank padding, previews a destination with the capsule following the finger; release activates the nearest control once. Native touch input works independently of pointer capture, and duplicate touch/pointer/click events must never activate twice. Vertical motion, pointer cancellation, focus loss, or releasing well outside the dock restores the current selection. Dragging to More opens the Toolbox page, which retains the selected More capsule; Back returns to the previous page. Plain clicks and keyboard activation remain native; modified link clicks open normally. Keep the dock touch-action as pan-y/pinch-zoom so vertical scrolling remains available. A valid cross-page navigation carries only its temporary capsule position to the destination for a 220ms slide, with a restrained 160ms/8px page entrance. Respect reduced motion by switching instantly while keeping the gesture. Keep all interactive targets at least 44px and preserve safe-area padding, including every Toolbox link and appearance/account control. One action cluster per page region; no overlapping corner controls.
 
 Today phone keeps title, date and a compact remaining summary, a single Today / Inbox / Top 3 view bar, separate completion controls and task detail actions. To do / Completed status remains available inside Filter rather than occupying another persistent tab row. A compact bottom New task action stays above the dock within thumb reach. Use the shared outline ghost for the assistant. The bottom editor retains title, date shortcuts, folded category/time/repeat, saved drafts, consecutive entry, IME handling, keyboard-safe Save, and Back-to-close. Hide dock and capture while editing. Delete remains in details with Undo.
 
-Desktop Today uses the header ghost for the assistant. Group the task field, date pill, Templates, available dictation and Add inside one rounded.md panel with a quiet hairline. Preserve slash commands, one Filter entry and Select above the list. Occasional tools have their own Toolbox navigation destination. Keep save feedback near the header. On phones, place local save feedback beside the wordmark. Keep errors and cloud actions on their own line and leave 8px between the overview and tasks. Place linked reminders and trips after the primary list. Keep repeat editing and Delete inside task details with Undo; rows show a quiet label only for an active repeat rule. Calendar desktop keeps the week grid and inline forms. Calendar task titles open the shared task details sheet in place with notes/checklist, date/time/category/repeat editing, drafts and Back-to-close. Completion belongs only to a separate 44px checkbox target, with keyboard-accessible title activation. Preserve source links and completion when saving details. Phone shows its stable Calendar title, compact week strip and selected day agenda; local filters live in a disclosure and one Add to this day action sits above the dock. The task/reminder editor reuses the existing forms inside a keyboard-safe sheet with a fixed Save footer, draft restoration and Back-to-close. Show a reminder once when its linked Todo also exists; keep orphaned linked tasks visible. Tally phone leads with today’s total and recent records. Quick entry and weekly insights use disclosures; CSV export and budget settings live in More. One Add expense action sits above the dock, and its editor preserves drafts, closes on Back and keeps Save visible above the keyboard. Use one Add expense / Edit expense heading, a prominent amount field, up to three quiet recent-category suggestions and the same Save label for creating and editing. Selected month and personal/shared view stay in session preferences scoped to the current identity. Planner phone shows one status at a time and uses explicit move controls; desktop retains the four-column board. Its header search menu exposes board-local search, Clear completed and board management on phone; desktop keeps local search in the toolbar. Moving between layouts preserves the search value and clearing availability. Shared Teamwork and personal private notes retain distinct labels and a quiet dashed separator. Private notes remain local for Guest and sync only with the personal account when signed in; never describe them as device-only or imply workspace members can read them. Mail uses an aligned vertical reading column with a compact title, account picker, refresh and notification icons, and More menu for PDF import and mailbox management. Inbox rows remain open: sender and time, a two-line subject and one-line preview, without inline action buttons. Today’s digest starts collapsed and shows up to three points, with the full summary available inside. Unavailable summaries use quiet text. Tapping a message opens a keyboard-accessible reader sheet with summary, preview, Gmail original link, contextual booking import and one primary Add to Today action. Select mode reveals checkboxes and a batch bar above the phone dock; leave enough scroll space for the last row. Refresh preserves the inbox, digest and selection while pending or failed. In-memory caches are scoped to each mailbox and cleared when the user changes or signs out. Guest Mail has one Gmail prompt and Google sign-in action. Center its envelope mark, title, short explanation and action horizontally, placing the group slightly above the midpoint between the header and phone dock. Use plain page space rather than a contained card; keep the header in place and let short screens scroll. Apply this layout only while no readable mailbox is connected, including the signed-in mailbox authorization prompt. Travel keeps a stable title and trip/day metadata. On phone, Travel day / Itinerary / Map switches expose the reading view, full itinerary or map and place search. A fresh phone visit defaults to Travel day and selects today when it falls within the trip; explicit saved views/dates take precedence. Desktop defaults to the full itinerary/map layout. Exact trip search and invitation links keep their existing targets visible without overwriting the saved view. Desktop keeps the contained map and stop panel below the shared header; storage/sharing explanations use a disclosure. Initialize the phone map only when Map is first opened, and initialize it on entry to the desktop layout. Reuse its instance and preserve its view when returning; keep the current trip and day in sync. Do not remove controls merely to simplify the first screen.
+Desktop Today groups the input, date, templates, available dictation and Add in a single soft row. Focus, hover and entered text reveal the controls. Keep slash commands, Filter and Select. Preserve save errors, sync actions, reminders and active trips.
 
 Every app page uses a stable page title, quiet context and one header action cluster for workspace search, notifications and page-specific More actions. The Agent entry always occupies the top trailing corner of this cluster on both phone and desktop, including Travel. Use the same 44px round monochrome button and a 22px outline ghost in the text color, changing to primary when active; reserve its space while other actions wrap on narrow screens. Keep one entry per page and do not mount it in the navigation dock or desktop rail. Its expanded state reflects the shared dialog, and closing restores the actual opening control. Agent uses one history entry: Back closes it before leaving the page, Forward reopens it with unsent text, and late replies do not take focus from the page. Agent requests and status checks belong to the opening identity and a request generation: cancel them, clear transcript/input and discard late success/error on an identity change, including a switch back to the original identity. Keep one submission busy through status discovery. Offline fallback only accepts explicit task commands and always applies the same destructive-action confirmation as online execution; preserve unanswered questions for retry instead of turning them into tasks. Distinguish unconfigured, configured-but-unverified, failed and successfully-responded status; configuration presence alone must never imply model connectivity. Reuse Mail’s notification placement throughout. Keep 32px page headings and 44px action targets; do not let page-specific typography override these roles. Guest save prompts stay compact below the header. Avoid startup focus changes that scroll users away from the title. Restore account-scoped reading positions in the actual scroll container: the document on phone, the workspace content pane on desktop. Wait for asynchronously loaded content, and let user interaction or explicit search targets take precedence over restoration.
 
@@ -328,7 +309,7 @@ Show an open-app prompt for missing/unverified data, retain the last app update 
 
 ## Implementation
 
-Use tokens from this file for colors, typography, spacing, and radii. Shared presentation lives in visual-refinement.css, loaded after page styles. Keep page behavior in the existing vanilla JS modules. Shared typography applies to both themes. Light mode uses cool white, navy text and a restrained blue accent; dark mode uses the navy-to-near-black palette. Keep the existing user theme preference. Browser and native status-bar colors follow the current page background token.
+Use tokens.css for shared roles, page styles for local states and pure-paper.css for final shell and Workbench rules. Preserve theme preferences, browser theme color and native safe areas.
 
 ## User-directed layout continuity
 
@@ -360,35 +341,25 @@ Keep the home and Toolbox focused on real content and explicit actions. Do not r
 
 Notes follows Tally on the desktop rail. Phone opens Notes from Toolbox. Capture accepts plain text, inline hashtags and Markdown checkboxes. Untagged notes belong to Inbox; pins and custom categories are independent of the title and links. Use one, two or three readable columns according to available width, in a masonry flow. Capture grows with the text up to a scrollable limit. Pinning uses a tinted icon, task conversion and Agent context have visible labels, and category pickers open in the top layer beside the chosen card. The advanced editor retains its return animation, account-scoped drafts and conflict checks.
 
-Calendar shares its selected week between Schedule and Review. Review places recorded completions and focus time beside current overdue work and Inbox. Quiet bordered cards group each metric and list. Show Move to today inline and reveal the keyboard-accessible date field or unscheduling action on request. Both modes use the same week arrows and Today control; schedule filters belong to Schedule.
+Calendar shares one selected week across Schedule, Week grid and Review. Keep the week strip 18–24px from the phone agenda. Preserve one reminder notification entry. Review groups completion and focus records with overdue work and Inbox. Keep Move to today, keyboard rescheduling and unscheduling available.
 
 
 ### Shared workspace navigation
 
-On desktop the rail ends with Toolbox after six primary destinations. The task filter owns category management. Projects groups Personal and Team, board tabs and local search in one wrapping toolbar and keeps workspace membership and invitations within Team. The fourth Workbench card links personal spending and the monthly budget (or month total) to Tally, and unclassified captures to Notes Inbox. Keep configured bookmarks available.
+On desktop the rail ends with Toolbox after six primary destinations. The task filter owns category management. Projects groups Personal and Team, board tabs and local search in one wrapping toolbar and keeps workspace membership and invitations within Team. The spending summary opens Tally. The note link opens Notes Inbox when unclassified notes exist. Keep configured bookmarks.
 
 On phone Home the active focus clock sits beside the daily wordmark. On other pages an active focus session appears in the page action cluster with a timestamp-derived clock and, on wide screens, the task title. The Agent indicator marks an existing conversation for this tab and account; opening a page preserves reading focus. Clearing the conversation or changing identity clears its history.
 
 ### Device and cloud workspaces
 
-The workspace name beside the desktop date or phone wordmark opens the account panel. The cloud label includes the active account. The selector changes which records are visible. Copying a device task, note or personal expense is a separate action with an item preview, a named destination and an explicit confirmation. Use the standard touch target, muted header text and visible keyboard focus.
+The desktop account button and phone wordmark menu provide workspace access. The cloud label includes the active account. The selector changes which records are visible. Copying a device task, note or personal expense is a separate action with an item preview, a named destination and an explicit confirmation. Use the standard touch target, muted header text and visible keyboard focus.
 
 ### Page controls and summary cards
 
-Calendar and Projects use a quiet segmented track on desktop. Home and Tally use lighter text selectors. Desktop Workbench uses a line calendar icon for an empty agenda. Phone Home groups the next plan and personal spending with task and Notes Inbox counts. Keep task controls and the first actionable task visible at normal text size, with one floating New task button.
+Calendar combines three modes in one soft track. Home uses text tabs with a 600-weight selected label. The default desktop summary separates Schedule, Spending with Notes, and Focus by 38px. Each action has its own keyboard target.
 
 From 960px, desktop Tally uses a centered canvas up to 1380px wide. In list view, totals, budget and category shares use the active ledger on the left. Records appear on the right. Keep one personal category breakdown, retaining the full personal comparison when the main column is showing a trip or shared ledger. Keep week totals, month-over-month change, trends and subscription actions available. Smaller screens keep the single-column flow.
 
-### Quiet Editorial on phones
+### Projects and Notes
 
-With the mobile Dock, the canvas is paper white (#f7f6f2) with ink (#161f32), or midnight (#070b14) with a faint violet wash. Reduced transparency uses a solid canvas and solid capture buttons. The local day, selected month and today's expense use the editorial serif role. Other numbers keep UI typography and tabular figures. Hairlines separate records, small violet dots mark day progress, priority, active views and scheduled dates. Circular capture controls sit above the four-destination Dock. The workbench Filter holds batch selection. The DAYFLY eyebrow opens workspace, customization and focus actions. Calendar’s schedule search opens on demand.
-
-### Quiet Hours
-
-Use paper, ink and a dawn wash above the existing work surfaces. Honor the saved theme. The Home clock uses device time. The 44px dot target previews a minute, daylight and the next active arrangement without changing task times, totals, the selected day or stored appearance. Escape or the time button restores now. The water rests after 2.7 seconds and is still with reduced motion or transparency. The outline assistant keeps its original actions and blinks only with motion enabled.
-
-Home, Calendar and Tally use a 5.25rem bottom fade plus the device safe inset. Home keeps its real links, expand preference and four-place dock. Only the dot claims a touch drag along the ruler. Keep task and navigation swipes separate.
-
-Desktop Calendar combines Schedule, Week grid and Review in one segmented control. Separate timeline rows with a hairline and keep one notification entry. Phone Calendar leaves 14px after the week strip even on empty days. Tally previews and filters the active ledger by local calendar day. Display CNY with ¥ and keep currency codes and legacy symbol parsing in storage. Align phone record values to clear the 46px capture button.
-
-Projects aligns its four desktop toolbar controls to 38px. On phones retain 44px targets, an inline mode and search row, board picker with progress, text lanes and rounded.md paper cards. Keep drag, keyboard and menu moves. Notes places the phone capture area below the Toolbox link and title. Category filters scroll horizontally above a single column of paper cards. Keep detailed editing and task creation available.
+Align desktop project controls at 36px. On phones use a two-level header, inline modes, a board picker with progress, text lanes and a floating add button. Keep drag, keyboard and menu moves. Notes uses soft capture and paper cards with a single horizontal filter strip and reachable classification and conversion actions.

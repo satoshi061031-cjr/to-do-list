@@ -3610,20 +3610,8 @@ body.has-bento-rail .bento-rail-brand {
   text-decoration: none;
 }
 
-:root[data-theme="dark"] .bento-rail .bento-rail-brand { background: var(--surface); }
-body.has-bento-rail .bento-rail-brand:active { background: var(--surface-muted); }
-.bento-rail-brand [data-rail-brand-letter]:not(:empty) {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 100%;
-  background: var(--palette-primary);
-  color: var(--palette-on-primary);
-  border-radius: inherit;
-}
-.bento-rail-brand svg { width: var(--space-lg); height: var(--space-lg); pointer-events: none; }
-.bento-rail-brand [data-rail-brand-letter]:empty,
-.bento-rail-brand [data-rail-brand-letter]:not(:empty) + svg { display: none; }
+.bento-rail-brand [data-rail-brand-letter] { display: none; }
+.bento-rail-brand svg { width: 28px; height: 28px; pointer-events: none; }
 
 body.has-bento-rail .bento-rail-nav {
   display: flex;
