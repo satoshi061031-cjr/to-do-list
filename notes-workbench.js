@@ -22,7 +22,7 @@
       for (const card of page.querySelectorAll('.note-card')) {
         const destination = card.querySelector(mobile ? '.note-more' : '.note-operations');
         const context = card.querySelector('.note-context');
-        if (destination !== context.parentElement) destination.append(context);
+        if (destination !== context.parentElement) destination.insertBefore(context, destination.querySelector('.note-delete'));
       }
       const label = t('Detailed note','详细笔记');
       advanced.setAttribute('aria-label',label); advanced.title=label;
@@ -366,6 +366,9 @@
         task.append(node('span',t('Create task','转为任务')));context.append(node('span',t('Agent context','Agent 资料')));
         context.classList.add('note-context');
         actions.append(task); (phoneLayout.matches ? more : actions).append(context);
+        more.append(action(t('Delete note', '删除笔记'), () => {
+          if (current() && item.isConnected) deleteNote(note.id, JSON.stringify(note));
+        }, 'note-delete'));
         foot.append(actions);item.append(foot);return item;
       }
       function renderCards(){
@@ -493,9 +496,13 @@
       include.addEventListener('change', () => { try { selectNote(workingId, include.checked); message(''); } catch (error) { include.checked = false; message(error); } });
       const more = node('div', '', 'notes-note-actions');
       more.append(action(t('Create task', '生成任务'), () => createTask()), action(t('Ask Agent', '询问代理'), () => askAgent()));
-      if (stored) more.append(action(t('Delete note', '删除笔记'), () => deleteNote(stored)));
       fields.append(relationLabel, picker, linked, selectedLabel, more);
-      const footer = node('div', '', 'notes-footer'), save = node('button', t('Save note', '保存笔记'), 'notes-primary'); save.type = 'submit'; save.setAttribute('form', 'notes-form'); footer.append(save);
+      const footer = node('div', '', 'notes-footer'), save = node('button', t('Save note', '保存笔记'), 'notes-primary');
+      const remove = action(t('Delete note', '删除笔记'), () => {
+        if (footer.isConnected && activeId) deleteNote(activeId, baseline);
+      }, 'note-delete');
+      remove.hidden = !stored;
+      save.type = 'submit'; save.setAttribute('form', 'notes-form'); footer.append(remove, save);
       form.append(fields); content.append(back, form); panel.querySelector('.notes-footer')?.remove(); panel.append(footer);
       form.addEventListener('input', stash); form.addEventListener('change', stash);
       form.addEventListener('compositionstart', () => { composing = true; }); form.addEventListener('compositionend', () => { composing = false; stash(); });
@@ -511,7 +518,9 @@
       const preview = node('details'); preview.append(node('summary', t('View saved version', '查看已保存版本')), node('p', saved?.title || t('This note was deleted.', '这篇笔记已删除。')), node('pre', saved?.body || ''));
       const choices = node('div', '', 'notes-note-actions');
       choices.append(action(t('Continue with my draft', '继续使用我的草稿'), () => {
-        baseline = JSON.stringify(saved || null); activeId = saved?.id || null; box.remove(); stash(); message(t('Draft kept. Review it and save when ready.', '已保留草稿，检查后可重新保存。'));
+        baseline = JSON.stringify(saved || null); activeId = saved?.id || null;
+        panel.querySelector('.notes-footer .note-delete').hidden = !activeId;
+        box.remove(); stash(); message(t('Draft kept. Review it and save when ready.', '已保留草稿，检查后可重新保存。'));
       }), action(t('Use saved version', '使用已保存版本'), () => {
         try { localStorage.removeItem(draftKey); } catch (_) {}
         if (saved) { showEditor(saved.id); message(''); } else { draftKey = ''; form = null; showList(); }
@@ -528,30 +537,72 @@
         const next = write(Core.upsert(current, input));
         const saved = next.notes.find(note => note.id === workingId);
         activeId = saved.id; baseline = JSON.stringify(saved);
+        // Back stashes the visible fields. Match the generated title, inline
+        // hashtags and canonical URL so a saved note isn't mistaken for a draft.
+        form.elements.title.value = saved.title;
+        form.elements.body.value = saved.body;
+        form.elements.tags.value = saved.tags.join(', ');
+        form.elements.sourceUrl.value = saved.sourceUrl || '';
+        heading.textContent = t('Note', '笔记');
+        panel.querySelector('.notes-footer .note-delete').hidden = false;
         try { localStorage.removeItem(draftKey); } catch (_) {}
         draftKey = draftName(saved.id); historyController.push({ mode: 'edit', id: saved.id });
         message(t('Saved on this device.', '已保存到本机。'), 'success'); return saved;
       } catch (error) { message(error); return null; }
     }
-    function deleteNote(note) {
+    function deleteNote(id, expected) {
       if (!active()) return;
       try {
-        const who = owner(), current = read(), latest = current.notes.find(item => item.id === note.id);
-        if (!latest) { showList(); return; }
-        if (JSON.stringify(latest) !== baseline) { stash(); showConflict(latest); message(t('The note changed. Review it before deleting.', '笔记已有更改，请检查后再删除。')); return; }
-        note = latest;
-        write({ ...current, notes: current.notes.filter(item => item.id !== note.id) });
-        try { localStorage.removeItem(draftKey); selectNote(note.id, false); } catch (_) {}
-        draftKey = ''; form = null; historyController.push({ mode: 'list' }); showList();
+        const who = owner(), editing = mode === 'edit', current = read();
+        const index = current.notes.findIndex(item => item.id === id), note = current.notes[index];
+        if (!note || JSON.stringify(note) !== expected) {
+          if (editing) { stash(); showConflict(note); }
+          else refresh();
+          message(t('The note changed. Review it before deleting.', '笔记已有更改，请检查后再删除。'));
+          return;
+        }
+        // Leaving the editor also stashes unchanged fields. Only interrupt a
+        // card deletion when there are actual edits to review.
+        const key = draftName(id), rawDraft = localStorage.getItem(key);
+        if (!editing && rawDraft) {
+          let draft;
+          try { draft = JSON.parse(rawDraft); } catch (_) { /* Keep unreadable drafts until reviewed. */ }
+          if (!draft || typeof draft !== 'object') {
+            open(id);
+            message(t('This draft could not be read. Check the saved note before deleting.', '无法读取草稿，请检查已保存的笔记后再删除。'));
+            return;
+          }
+          if (draft.title !== note.title || draft.body !== note.body || draft.sourceUrl !== (note.sourceUrl || '') ||
+              draft.tags !== note.tags.join(', ') || JSON.stringify(draft.links) !== JSON.stringify(note.links)) {
+            open(id);
+            message(t('Review your unsaved draft before deleting.', '有未保存的草稿，请检查后再删除。'));
+            return;
+          }
+        }
+        write({ ...current, notes: current.notes.filter(item => item.id !== id) });
+        try { if (rawDraft && localStorage.getItem(key) === rawDraft) localStorage.removeItem(key); } catch (_) {}
+        try { selectNote(id, false); } catch (_) {}
+        if (editing) {
+          draftKey = ''; form = null; historyController.push({ mode: 'list' }); showList();
+        }
+        message('');
         const undo = () => {
           if (!ready() || owner() !== who) return;
-          try { const value = read(); if (!value.notes.some(item => item.id === note.id)) write({ ...value, notes: [note, ...value.notes] }); } catch (error) { message(error); }
+          try {
+            const value = read();
+            if (value.notes.some(item => item.id === id)) return;
+            value.notes.splice(index, 0, note);
+            write(value);
+            if (rawDraft && !localStorage.getItem(key)) localStorage.setItem(key, rawDraft);
+          } catch (error) { message(error); }
         };
-        // The shared bar is outside a modal's focus trap. Keep the same undo
-        // reachable inside the note sheet until its normal six-second expiry.
-        const inlineUndo = action(t('Undo delete', '撤销删除'), undo); content.querySelector('.notes-controls')?.append(inlineUndo);
-        setTimeout(() => inlineUndo.remove(), 6000);
-        window.DailySpaceUndo?.offer(t('Note deleted', '已删除笔记'), undo);
+        // Offer one reachable action. The shared bar is outside a modal's focus trap.
+        if (standalone && window.DailySpaceUndo) {
+          window.DailySpaceUndo.offer(t('Note deleted', '已删除笔记'), undo);
+        } else {
+          const inlineUndo = action(t('Undo delete', '撤销删除'), undo); content.querySelector('.notes-controls')?.append(inlineUndo);
+          setTimeout(() => inlineUndo.remove(), 6000);
+        }
       } catch (error) { message(error); }
     }
     function createTask(savedNote) {

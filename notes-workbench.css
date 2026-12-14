@@ -27,6 +27,7 @@
 .notes-editor-body { overflow-y: auto; min-height: 0; }
 .notes-footer { padding: var(--space-md); padding-bottom: max(var(--space-md),var(--safe-bottom)); border-top: 1px solid var(--quiet-line); flex-shrink: 0; }
 .notes-footer .notes-primary { flex: 1; background: var(--primary); color: var(--on-primary); border-color: transparent; border-radius: var(--radius-pill); }
+.notes-panel button.note-delete { color: var(--danger); background: transparent; border-color: transparent; }
 .notes-status { padding-inline: var(--space-md); margin: var(--space-sm) 0; color: var(--danger); max-height: 72px; overflow-y: auto; font: var(--type-meta-weight) var(--type-meta-size)/var(--type-meta-lh) var(--font-ui); }
 .notes-link-picker select { flex: 1; min-width: 0; width: auto; }
 .notes-links { list-style: none; padding: 0; margin: var(--space-sm) 0; }

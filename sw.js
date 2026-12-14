@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dayfly-v366-charcoal-icons';
+const CACHE_NAME = 'dayfly-v367-note-delete';
 const SCOPE_PATH = new URL(self.registration.scope).pathname.replace(/\/$/, '');
 const withScope = (path) => `${SCOPE_PATH}${path}`;
 const urlsToCache = [

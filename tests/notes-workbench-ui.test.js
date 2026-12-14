@@ -7,7 +7,7 @@ const { spawn } = require('node:child_process');
 const { chromium } = require('playwright-core');
 
 
-// Contextual editor regression tests; standalone navigation is covered in workbench-tools-ui.
+// Contextual editor and standalone notebook. Navigation is also covered in workbench-tools-ui.
 async function focusContextOpener(page) { await page.locator('[data-workspace-agent]').focus(); }
 
 
@@ -111,6 +111,7 @@ test('private notes capture, relations and explicit Agent context on phone', { t
     await sheet.getByRole('button', { name: 'Delete note', exact: true }).click();
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('dayfly-notes-v1')).notes.length), 0);
     await sheet.getByRole('button', { name: 'Undo delete', exact: true }).click();
+    assert.equal(await page.locator('#undo-bar:visible').count(), 0);
     assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('dayfly-notes-v1')).notes[0].links), links);
     await sheet.locator('.notes-list-open').click();
   });
@@ -147,6 +148,122 @@ test('private notes capture, relations and explicit Agent context on phone', { t
     assert.equal(await view.locator('#notes-sheet [name=body]').inputValue(), 'Original source material');
     await view.goBack(); await view.locator('#notes-sheet').waitFor({ state: 'hidden' });
     assert.ok(await view.locator('.task-desktop-editor').isVisible());
+  });
+  async function notebook(phone) {
+    const view = await browser.newPage({ viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 },
+      isMobile: phone, hasTouch: phone, serviceWorkers: 'block' });
+    t.after(() => view.close());
+    view.on('pageerror', error => errors.push(error.message));
+    view.setDefaultTimeout(6000);
+    await view.route('https://**/*', route => route.abort());
+    await view.addInitScript(mobile => {
+      sessionStorage.setItem('daily-space-guest-save-dismissed-v1', '1');
+      localStorage.setItem('daily-space-language-v1', mobile ? 'zh' : 'en');
+      localStorage.setItem('todo-theme', mobile ? 'dark' : 'light');
+    }, phone);
+    await view.goto(base + '/notes.html');
+    await view.locator('.note-capture').waitFor();
+    return view;
+  }
+  await t.test('a newly saved detailed note can be deleted immediately from the visible phone footer', async () => {
+    const view = await notebook(true);
+    await view.locator('[data-note-new]').tap();
+    const remove = view.locator('.notes-footer').getByRole('button', { name: '删除笔记' });
+    assert.equal(await remove.count(), 0);
+    await view.locator('#notes-form [name=body]').fill('新建后直接删除');
+    await view.locator('.notes-footer [type=submit]').tap();
+    await remove.waitFor();
+    const box = await remove.boundingBox();
+    assert.ok(box.height >= 44 && box.width >= 44 && box.y >= 0 && box.y + box.height <= 844);
+    await remove.tap();
+    await view.locator('.note-capture').waitFor();
+    assert.deepEqual(await view.evaluate(() => window.DailySpaceNotes.list()), []);
+    await view.locator('#undo-bar').getByRole('button', { name: '撤销' }).tap();
+    assert.equal(await view.locator('.note-card-text').innerText(), '新建后直接删除');
+    await view.locator('[data-note-new]').tap();
+    await view.locator('#notes-form [name=body]').fill('周末计划 #读书');
+    await view.locator('#notes-form [name=sourceUrl]').fill('https://example.com');
+    await view.locator('.notes-footer [type=submit]').tap();
+    await view.getByRole('button', { name: '全部笔记', exact: true }).tap();
+    const saved = view.locator('.note-card').filter({ hasText: '周末计划' });
+    await saved.locator('summary').tap();
+    await saved.getByRole('button', { name: '删除笔记' }).tap();
+    assert.equal(await saved.count(), 0, 'autofilled title and hashtag are saved, not a pending draft');
+    assert.equal(await view.locator('.note-card-text').innerText(), '新建后直接删除');
+  });
+  await t.test('phone card deletion keeps filters and quick drafts, offers Undo above the Dock and survives reload', async () => {
+    const view = await notebook(true);
+    const before = await view.evaluate(() => {
+      const notes = Array.from({ length: 12 }, (_, i) => ({ id: 'n' + i, body: '手记 ' + i, pinned: true,
+        tags: ['灵感'], links: [{ type: 'todo', id: 'task-' + i }] }));
+      localStorage.setItem('dayfly-notes-v1', JSON.stringify({ version: 1, notes }));
+      window.dispatchEvent(new CustomEvent('daily-space-notes-updated'));
+      return window.DailySpaceNotes.list();
+    });
+    const capture = view.locator('.note-capture textarea'), filter = view.locator('[data-note-filter=pinned]');
+    await capture.fill('还在写的速记');
+    await filter.tap();
+    await view.getByRole('searchbox').fill('手记');
+    const card = view.locator('[data-card-id=n10]');
+    async function remove() {
+      await card.locator('.note-more summary').tap();
+      await card.getByRole('button', { name: '删除笔记' }).tap();
+      await card.waitFor({ state: 'detached' });
+    }
+    await remove();
+    const undo = view.locator('#undo-bar button');
+    await undo.waitFor();
+    assert.ok(await undo.evaluate(button => button.getBoundingClientRect().bottom < document.querySelector('.bento-rail').getBoundingClientRect().top));
+    assert.equal(await filter.getAttribute('aria-pressed'), 'true');
+    assert.equal(await capture.inputValue(), '还在写的速记');
+    assert.equal(await view.getByRole('searchbox').inputValue(), '手记');
+    await undo.tap();
+    assert.deepEqual(await view.evaluate(() => window.DailySpaceNotes.list()), before);
+    await remove();
+    await view.reload();
+    await capture.waitFor();
+    assert.deepEqual(await view.evaluate(() => window.DailySpaceNotes.list()), before.filter(note => note.id !== 'n10'));
+    assert.equal(await capture.inputValue(), '还在写的速记');
+  });
+  await t.test('desktop deletion checks stale versions and unsaved drafts, and Undo cannot replace a newer note', async () => {
+    const view = await notebook(false);
+    await view.evaluate(() => window.DailySpaceNotes.save({ id: 'check', body: 'Original' }));
+    const card = view.locator('[data-card-id=check]'), menu = card.locator('.note-more summary');
+    const remove = card.getByRole('button', { name: 'Delete note' });
+    await menu.press('Enter');
+    await view.evaluate(() => {
+      const state = JSON.parse(localStorage.getItem('dayfly-notes-v1'));
+      state.notes[0].body = 'Updated elsewhere';
+      localStorage.setItem('dayfly-notes-v1', JSON.stringify(state));
+    });
+    await remove.press('Enter');
+    assert.equal(await card.locator('.note-card-text').innerText(), 'Updated elsewhere');
+    await card.locator('.note-stamp').click();
+    const editor = view.locator('#notes-form [name=body]');
+    await editor.fill('Private draft');
+    await view.getByRole('button', { name: 'All notes', exact: true }).click();
+    await menu.click();
+    await remove.click();
+    assert.equal(await editor.inputValue(), 'Private draft');
+    assert.equal(await view.evaluate(() => window.DailySpaceNotes.list()[0].body), 'Updated elsewhere');
+    await view.locator('.notes-footer').getByRole('button', { name: 'Delete note' }).click();
+    await view.locator('#undo-bar button').click();
+    await card.locator('.note-stamp').click();
+    assert.equal(await editor.inputValue(), 'Private draft');
+    await view.locator('.notes-footer [type=submit]').click();
+    await view.getByRole('button', { name: 'All notes', exact: true }).click();
+    await menu.click();
+    await remove.click();
+    assert.equal(await card.count(), 0);
+    await view.evaluate(() => window.DailySpaceNotes.save({ id: 'check', body: 'Newer record' }));
+    await view.locator('#undo-bar button').click();
+    assert.equal(await card.locator('.note-card-text').innerText(), 'Newer record');
+    await view.evaluate(() => localStorage.setItem('dayfly-note-draft:guest:check', '{broken'));
+    await menu.click();
+    await remove.click();
+    assert.equal(await editor.inputValue(), 'Newer record');
+    assert.match(await view.locator('.notes-status').innerText(), /could not be read/);
+    assert.equal(await view.evaluate(() => localStorage.getItem('dayfly-note-draft:guest:check')), '{broken');
   });
   async function checkPaperLayout(view) {
     const layout = await view.evaluate(() => {
