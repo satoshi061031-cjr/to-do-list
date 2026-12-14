@@ -1525,7 +1525,7 @@
     if (perm === "granted") {
       calendarAlertsBtn.textContent = "Reminder alerts on";
       calendarAlertsBtn.disabled = true;
-      calendarAlertsBtn.title = "Browser will notify you for today’s timed reminders while dayfly is open.";
+      calendarAlertsBtn.title = "Browser will notify you for today’s timed reminders while ghostly is open.";
     } else if (perm === "denied") {
       calendarAlertsBtn.textContent = "Alerts blocked in browser";
       calendarAlertsBtn.disabled = true;

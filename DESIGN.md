@@ -1,7 +1,7 @@
 ---
 version: alpha
-name: dayfly
-description: Pure Paper combines warm paper and charcoal canvases with system typography, airy open lists and the Dayfly outline ghost.
+name: ghostly
+description: Pure Paper combines warm paper and charcoal canvases with system typography, airy open lists and the ghostly outline ghost.
 colors:
   primary: "#365294"
   primary-hover: "#2c4d96"
@@ -186,7 +186,7 @@ components:
 
 ## Brand
 
-The product name is **dayfly**, always lowercase in both languages. Use it in welcome, browser/install titles, assistant labels, notifications and exported filenames. Use the supplied L1 matte charcoal tile with a warm paper outline for browser, PWA, iOS and watchOS icons. Preserve each export’s own padding and mask. Use the light canvas for the install manifest and match the browser bar to the active canvas. The welcome wordmark and ghosts, rail mark, Agent button, portrait and services icon use the current text color in both themes, including hover and open states. Keep SVG strokes and eyes on `currentColor` without a colored glow. The desktop home link keeps a 28px outline with a 1.5px stroke in a 44px target for both account states. Give the account a separate named button. Agent uses a 22px outline in the header and a 48px smiling portrait with 8% fill in its panel. The portrait floats gently at rest and nods while busy. Reduced motion keeps it still. The native Today widget retains its original sticker. Existing storage/event keys, database paths, native application identifiers and backup format markers remain compatible.
+The product name is **ghostly**, always lowercase in both languages. Use it in welcome, browser/install titles, assistant labels, notifications and exported filenames. Use the supplied L1 matte charcoal tile with a warm paper outline for browser, PWA, iOS and watchOS icons. Preserve each export’s own padding and mask. Use the light canvas for the install manifest and match the browser bar to the active canvas. The welcome wordmark and ghosts, rail mark, Agent button, portrait and services icon use the current text color in both themes, including hover and open states. Keep SVG strokes and eyes on `currentColor` without a colored glow. The desktop home link keeps a 28px outline with a 1.5px stroke in a 44px target for both account states. Give the account a separate named button. Agent uses a 22px outline in the header and a 48px smiling portrait with 8% fill in its panel. The portrait floats gently at rest and nods while busy. Reduced motion keeps it still. The native Today widget retains its original sticker. Existing storage/event keys, database paths, native application identifiers and backup format markers remain compatible.
 
 ## CSS ownership
 
@@ -200,7 +200,7 @@ Pure Paper uses a continuous warm paper or charcoal canvas. Use 4–6px gaps wit
 
 ## Personal workbench
 
-dayfly is a personal workbench for daily work, life and plans. Evolve the existing todo.html and todo-m.html home routes; preserve their task IDs, capture/details controls, links and navigation gestures. Label the home navigation Workbench / 工作台, with My workbench / 我的工作台 as the default page title. Phone navigation retains the localized accessible names Home, Calendar, Tally and More. The welcome keeps the ghost and Google/Guest choices with the message “Your work, life and plans, together.” Do not restrict accounts merely because the product is personal.
+ghostly is a personal workbench for daily work, life and plans. Evolve the existing todo.html and todo-m.html home routes; preserve their task IDs, capture/details controls, links and navigation gestures. Label the home navigation Workbench / 工作台, with My workbench / 我的工作台 as the default page title. Phone navigation retains the localized accessible names Home, Calendar, Tally and More. The welcome keeps the ghost and Google/Guest choices with the message “Your work, life and plans, together.” Do not restrict accounts merely because the product is personal.
 
 Place search and the outline ghost opposite the local date. Workbench customization lives in the desktop rail and phone wordmark menu. Keep an explicitly configured personal title and context picker. Account and sync errors retain their own actions.
 

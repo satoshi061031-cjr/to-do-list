@@ -82,7 +82,7 @@
       const keep = document.activeElement?.closest('[data-connect]') ? document.activeElement : null;
       host.replaceChildren(); status.textContent = '';
       document.getElementById('toolbox-title').textContent = t('Toolbox', '工具箱');
-      document.title = `${document.getElementById('toolbox-title').textContent} · dayfly`;
+      document.title = `${document.getElementById('toolbox-title').textContent} · ghostly`;
       document.getElementById('toolbox-description').textContent = t('A place for ideas, progress and the tools you need.', '想法、进展和日常工具，都在这里。');
       try { renderTools(); } catch (error) { report(error); }
       if (selector) { const target = host.querySelector(selector); if (target && !target.hidden && !target.disabled) target.focus({ preventScroll: true }); }

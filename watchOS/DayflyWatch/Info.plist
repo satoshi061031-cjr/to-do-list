@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDisplayName</key>
-	<string>dayfly</string>
+	<string>ghostly</string>
 	<key>DayflyKeychainGroup</key>
 	<string>$(AppIdentifierPrefix)app.dailyspace.watch.read</string>
 	<key>DayflyServerURL</key>

@@ -34,7 +34,7 @@ const TIME_PATTERN = "^([01]\\d|2[0-3]):[0-5]\\d$";
 const VIEWS = ["today", "overdue", "upcoming", "inbox", "all"];
 const PRIORITIES = ["low", "normal", "high"];
 const REPEATS = [...TaskFields.REPEAT_UNITS];
-const INACTIVE = "This dayfly key is not active. Create a new key in dayfly under Toolbox → Connect an AI assistant.";
+const INACTIVE = "This ghostly key is not active. Create a new key in ghostly under Toolbox → Connect an AI assistant.";
 
 /** A problem the assistant can fix or explain: answered as a tool result with isError, never as a protocol error. */
 class ToolError extends Error {}
@@ -102,7 +102,7 @@ function serverOrigins(request, publicUrl = "") {
   return { hostOrigin, publicOrigin: configured || hostOrigin, allowed: [configured, !configured || loopback ? hostOrigin : ""].filter(Boolean) };
 }
 
-const unreadable = what => new ToolError(`dayfly could not read your ${what}. Open dayfly once so it can repair them, then try again.`);
+const unreadable = what => new ToolError(`ghostly could not read your ${what}. Open ghostly once so it can repair them, then try again.`);
 
 /** A parsed store object; a fresh empty one when the store is absent; never a damaged one (it would be overwritten). */
 function storeObject(payload, key, what, empty) {
@@ -264,7 +264,7 @@ const date = description => ({ type: "string", format: "date", description });
 const TOOL_DEFINITIONS = [
   {
     name: "list_tasks", title: "List tasks",
-    description: "List the owner's dayfly tasks. view: today (due today, the default), overdue (open tasks due before today), upcoming (due after today), inbox (captured, not yet planned) or all. Each task has an id for complete_task and update_task.",
+    description: "List the owner's ghostly tasks. view: today (due today, the default), overdue (open tasks due before today), upcoming (due after today), inbox (captured, not yet planned) or all. Each task has an id for complete_task and update_task.",
     inputSchema: { type: "object", properties: {
       view: { type: "string", enum: VIEWS, description: "Which tasks to list. Default: today." },
       include_completed: { type: "boolean", description: "Also list completed tasks (overdue lists open tasks only). Default: false." },
@@ -274,7 +274,7 @@ const TOOL_DEFINITIONS = [
   },
   {
     name: "add_task", title: "Add a task",
-    description: "Add a task to dayfly. Dates are YYYY-MM-DD and times HH:MM (24-hour) in the owner's time zone. category must name an existing category (matched case-insensitively); otherwise the task stays uncategorized.",
+    description: "Add a task to ghostly. Dates are YYYY-MM-DD and times HH:MM (24-hour) in the owner's time zone. category must name an existing category (matched case-insensitively); otherwise the task stays uncategorized.",
     inputSchema: { type: "object", properties: {
       text: { type: "string", minLength: 1, maxLength: 500, description: "What needs doing." },
       due_date: date("Due date, YYYY-MM-DD."),
@@ -343,7 +343,7 @@ const TOOL_DEFINITIONS = [
   },
   {
     name: "add_reminder", title: "Add a calendar reminder",
-    description: "Add a reminder to the owner's dayfly calendar on date, optionally from start_time to end_time (HH:MM, 24-hour). Like every calendar reminder in dayfly, it also appears as a task.",
+    description: "Add a reminder to the owner's ghostly calendar on date, optionally from start_time to end_time (HH:MM, 24-hour). Like every calendar reminder in ghostly, it also appears as a task.",
     inputSchema: { type: "object", properties: {
       text: { type: "string", minLength: 1, maxLength: 200 },
       date: date("YYYY-MM-DD."),
@@ -354,7 +354,7 @@ const TOOL_DEFINITIONS = [
   },
   {
     name: "propose_day_plan", title: "Plan today on the phone",
-    description: "For requests to arrange today, send a draft to the phone workbench. Only the owner confirms there. Omit task_ids to use today’s unscheduled open tasks or choose up to eight existing IDs. Check Dayfly timed tasks and reminders. Reuse request_id when retrying the same request.",
+    description: "For requests to arrange today, send a draft to the phone workbench. Only the owner confirms there. Omit task_ids to use today’s unscheduled open tasks or choose up to eight existing IDs. Check ghostly timed tasks and reminders. Reuse request_id when retrying the same request.",
     inputSchema: { type: "object", properties: {
       request_id: { type: "string", pattern: "^[A-Za-z0-9_-]{1,80}$" },
       task_ids: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 8, uniqueItems: true },
@@ -405,7 +405,7 @@ function createMcp({ getSecret, getSnapshotStore, fetchRate = Expenses.defaultFe
   async function authenticate(token, ip) {
     const unauthorized = message => fail(401, message, { headers: { "WWW-Authenticate": 'Bearer realm="dayfly"' } });
     const key = verify(token);
-    if (!key) { limitFailures(`ip:${ip || "unknown"}`); throw unauthorized("Invalid or missing dayfly key."); }
+    if (!key) { limitFailures(`ip:${ip || "unknown"}`); throw unauthorized("Invalid or missing ghostly key."); }
     limitUser(`user:${key.userId}`);
     if (!await isActive(key)) { limitFailures(`ip:${ip || "unknown"}`); throw unauthorized(INACTIVE); }
     return { key };
@@ -440,7 +440,7 @@ function createMcp({ getSecret, getSnapshotStore, fetchRate = Expenses.defaultFe
           } catch (error) {
             // Another device synced in between: re-read and apply the change on top of it.
             if (error?.code === "SNAPSHOT_CONFLICT") continue;
-            if (error?.statusCode === 413) throw new ToolError("Your dayfly account has reached its storage limit, so nothing was saved.");
+            if (error?.statusCode === 413) throw new ToolError("Your ghostly account has reached its storage limit, so nothing was saved.");
             throw error;
           }
         }
@@ -602,7 +602,7 @@ function createMcp({ getSecret, getSnapshotStore, fetchRate = Expenses.defaultFe
         const nextOut = next && taskOut(next, categories);
         const lines = [`Updated ${quote(task.text)}: ${changes.join(", ")}.`, taskLine(out)];
         if (nextOut) lines.push(`It repeats ${nextOut.repeat}; the next one is due ${nextOut.due_date}:`, taskLine(nextOut));
-        if (linked && !out.due_date) lines.push("This task follows a calendar reminder or project card, which still has its date; dayfly restores that date when it syncs.");
+        if (linked && !out.due_date) lines.push("This task follows a calendar reminder or project card, which still has its date; ghostly restores that date when it syncs.");
         return { payload: rescheduleLinked(writeStore(payload, TASKS_KEY, store), task), result: {
           text: lines.join("\n"), data: { task: out, changed: changes, next: nextOut || null },
         } };
@@ -740,7 +740,7 @@ function createMcp({ getSecret, getSnapshotStore, fetchRate = Expenses.defaultFe
   }
 
   function instructions(ctx) {
-    return `dayfly is the owner's personal workbench. These tools read and change their tasks, Tally expenses and calendar reminders. ` +
+    return `ghostly is the owner's personal workbench. These tools read and change their tasks, Tally expenses and calendar reminders. ` +
       `Dates are YYYY-MM-DD and times HH:MM (24-hour) in the owner's time zone, ${ctx.timeZone}; today is ${ctx.today}. ` +
       `For arranging today's work use propose_day_plan, then let the owner confirm on their phone. Use list_tasks to find a task's id. Changes reach the owner's devices when they next sync.`;
   }
@@ -758,7 +758,7 @@ function createMcp({ getSecret, getSnapshotStore, fetchRate = Expenses.defaultFe
       return success(id, { content: [{ type: "text", text: clip(text, MAX_TEXT_CHARS) }], structuredContent: data });
     } catch (error) {
       if (!(error instanceof ToolError)) log(`MCP tool ${params.name} failed:`, error);
-      const message = error instanceof ToolError ? error.message : "dayfly could not finish this right now. Try again in a moment.";
+      const message = error instanceof ToolError ? error.message : "ghostly could not finish this right now. Try again in a moment.";
       return success(id, { content: [{ type: "text", text: message }], isError: true });
     }
   }
@@ -829,7 +829,7 @@ function createMcp({ getSecret, getSnapshotStore, fetchRate = Expenses.defaultFe
       const status = error?.statusCode >= 400 && error.statusCode < 600 ? error.statusCode : 500;
       if (!error?.expose && status >= 500) log("MCP request failed:", error);
       const headers = { ...(error?.headers || {}), ...(error?.retryAfter ? { "Retry-After": String(error.retryAfter) } : {}) };
-      const message = error?.expose || status < 500 ? error.message : "dayfly could not handle this request right now.";
+      const message = error?.expose || status < 500 ? error.message : "ghostly could not handle this request right now.";
       return answer(status, failure(null, status === 401 ? -32001 : -32000, message), headers);
     }
   }

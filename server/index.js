@@ -130,7 +130,7 @@ const server = http.createServer((request, response) => {
 });
 
 server.listen(PORT, process.env.DAYFLY_BIND_HOST || undefined, () => {
-  console.log(`dayfly server running at http://localhost:${server.address().port}`);
+  console.log(`ghostly server running at http://localhost:${server.address().port}`);
 });
 module.exports = server;
 
@@ -823,7 +823,7 @@ async function handleApi(request, response, url) {
     };
     response.setHeader(
       "Content-Disposition",
-      `attachment; filename="dayfly-export-${exportedAt.slice(0, 10)}.json"`
+      `attachment; filename="ghostly-export-${exportedAt.slice(0, 10)}.json"`
     );
     sendJson(response, body);
     return;
@@ -1946,7 +1946,7 @@ async function serveStatic(request, response, url) {
   }
   const relative = cleanPath === "/" ? "index.html" : cleanPath.replace(/^\/+/, "");
   if (relative === "stocks" || relative === "stocks.html") {
-    sendText(response, "Stock signals were removed from dayfly.", 410);
+    sendText(response, "Stock signals were removed from ghostly.", 410);
     return;
   }
   if (!(await staticAssets.serve(request, response, relative, url.searchParams))) sendText(response, "Not found", 404);

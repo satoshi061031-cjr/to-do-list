@@ -203,7 +203,7 @@
     let incoming, ignored = 0;
     if (format === 'json') { let parsed; try{parsed=JSON.parse(source);}catch(_){fail('Invalid JSON file.');}
       const payload=parsed?.payload||(parsed?.source==='daily-space'&&parsed.local&&typeof parsed.local==='object'?parsed.local:parsed);
-      if (!payload || typeof payload!=='object'||Array.isArray(payload))fail('Use a dayfly JSON backup.'); incoming={}; for(const [key,value] of Object.entries(payload)){if(!KEYS.includes(key)){ignored++;continue;} try{incoming[key]=typeof value==='string'?JSON.parse(value):value;}catch(_){fail('Invalid JSON data section.');}} if(!Object.keys(incoming).length)fail('No supported workspace data found.');
+      if (!payload || typeof payload!=='object'||Array.isArray(payload))fail('Use a ghostly JSON backup.'); incoming={}; for(const [key,value] of Object.entries(payload)){if(!KEYS.includes(key)){ignored++;continue;} try{incoming[key]=typeof value==='string'?JSON.parse(value):value;}catch(_){fail('Invalid JSON data section.');}} if(!Object.keys(incoming).length)fail('No supported workspace data found.');
     } else incoming=csvPayload(source,format, Tally.normalizeState(read('tally-book-v1')||{}));
     const payload={}, summary=[]; const merge=(oldItems,newItems)=>{const oldIds=new Set(oldItems.map(item=>item.id));return{items:[...oldItems,...newItems.filter(item=>!oldIds.has(item.id))],added:newItems.filter(item=>!oldIds.has(item.id)).length,skipped:newItems.filter(item=>oldIds.has(item.id)).length};};
     // Saved view sections may precede tasks in a JSON file. Resolve imported

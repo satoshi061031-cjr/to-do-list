@@ -20,7 +20,7 @@ private struct SpendingScreen: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
                         if case .unpaired = state {
-                            Text(WatchCopy.text("Get a pairing code in your dayfly ledger under Budget settings → Apple Watch.", "在网站账本的「预算设置 → Apple Watch」生成配对码。"))
+                            Text(WatchCopy.text("Get a pairing code in your ghostly ledger under Budget settings → Apple Watch.", "在网站账本的「预算设置 → Apple Watch」生成配对码。"))
                                 .font(.footnote)
                             TextField(WatchCopy.text("Pairing code", "配对码"), text: $code)
                                 .autocorrectionDisabled()

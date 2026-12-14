@@ -85,7 +85,7 @@
   const mobileTodo = document.body.classList.contains("todo-mobile");
   const host = document.getElementById("todo-agent-host");
   const onMail = currentPage() === "mail";
-  const agentTitle = pageMode ? "Ask to add a task" : onMail ? "Ask about your inbox" : "dayfly Agent";
+  const agentTitle = pageMode ? "Ask to add a task" : onMail ? "Ask about your inbox" : "ghostly Agent";
   const agentPlaceholder = pageMode
     ? "e.g. Add buy milk today…"
     : onMail
@@ -100,7 +100,7 @@
   const panel = document.createElement("div");
   panel.className = "todo-agent";
   panel.innerHTML = `
-    <button type="button" class="todo-agent-fab" aria-expanded="false" aria-controls="todo-agent-overlay" aria-label="Open dayfly Agent">
+    <button type="button" class="todo-agent-fab" aria-expanded="false" aria-controls="todo-agent-overlay" aria-label="Open ghostly Agent">
       <span class="todo-agent-fab-ghost" aria-hidden="true">${window.DayflyGhost?.outline || ""}</span>
     </button>
     <div data-dialog-root class="todo-agent-overlay" id="todo-agent-overlay" hidden>
@@ -109,7 +109,7 @@
         <header class="todo-agent-header">
           <div>
             ${window.DayflyGhost?.assistant || ""}
-            <p class="todo-agent-kicker">dayfly</p>
+            <p class="todo-agent-kicker">ghostly</p>
             <h2 class="todo-agent-title" id="todo-agent-title">${agentTitle}</h2>
           </div>
           <button type="button" class="btn btn-ghost" id="agent-clear-chat" hidden>Clear conversation</button>
@@ -122,7 +122,7 @@
             type="text"
             maxlength="2000"
             placeholder="${agentPlaceholder}"
-            aria-label="Message for dayfly Agent"
+            aria-label="Message for ghostly Agent"
           />
           <button class="btn btn-primary todo-agent-send" type="submit">Send</button>
         </form>
@@ -291,7 +291,7 @@
     }
     overlay.hidden = !open;
     fab.setAttribute("aria-expanded", String(open));
-    fab.setAttribute("aria-label", open ? "Close dayfly Agent" : "Open dayfly Agent");
+    fab.setAttribute("aria-label", open ? "Close ghostly Agent" : "Open ghostly Agent");
     panel.classList.toggle("is-open", open);
     document.body.classList.toggle("todo-agent-open", open);
     document.body.classList.toggle("m-agent-sheet-open", mobileTodo && open);

@@ -48,7 +48,7 @@ function getAgentConfig() {
 
 function buildSystemPrompt(today) {
   return [
-    "You are the dayfly Agent — an optional assistant for the user's personal workbench.",
+    "You are the ghostly Agent — an optional assistant for the user's personal workbench.",
     "Help the user manage personal tasks, projects, reminders and expenses across Todo, Planner, Calendar and Tally when asked.",
     "Interpret the user's intent and return actions. Prefer concrete mutations over clarifying questions when intent is clear.",
     "The user may request a change to any module regardless of the currently open page.",

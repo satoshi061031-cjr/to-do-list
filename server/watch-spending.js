@@ -60,7 +60,7 @@ function createWatchSpending(db, getSnapshotStore, now = Date.now, pushSender = 
     const snapshot = await getSnapshotStore().getSnapshot(owner);
     if (reader.get(key)?.owner !== owner) throw error("Pair this watch again.", 401);
     const raw = readStore(snapshot?.payload, Tally.STORAGE_KEY);
-    if (!raw || !Array.isArray(raw.records)) throw error("Open the ledger and sync it to dayfly.", 409);
+    if (!raw || !Array.isArray(raw.records)) throw error("Open the ledger and sync it to ghostly.", 409);
     const book = Tally.normalizeState(raw);
     const checkedAt = now();
     const date = dateInZone(checkedAt, timeZone);

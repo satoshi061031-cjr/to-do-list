@@ -111,7 +111,7 @@
     let items=[],activeIndex=0,renderOwner='',composing=false,closing=false;
     const historyController=window.DailySpaceDialogHistory?.create('workspace-command',{isOpen:()=>!palette.hidden&&!closing,restore:()=>open(true),close:()=>close(true)});
     function labels(){
-      input.placeholder=t('Search records or choose an action…','搜索记录或选择操作…');input.setAttribute('aria-label',t('Search dayfly','搜索 dayfly'));
+      input.placeholder=t('Search records or choose an action…','搜索记录或选择操作…');input.setAttribute('aria-label',t('Search ghostly','搜索 ghostly'));
       dismiss.setAttribute('aria-label',t('Close search','关闭搜索'));help.textContent=t('↑ ↓ to move · Enter to open · Esc to close','↑ ↓ 选择 · Enter 打开 · Esc 关闭');
       panel.setAttribute('aria-label',t('Search and commands','搜索与操作'));
     }

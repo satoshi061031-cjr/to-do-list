@@ -29,7 +29,7 @@
     summary.append(icon, title, chevron);
 
     const body = node('div', 'toolbox-connect-body');
-    const help = copy(node('p'), 'Let Claude, ChatGPT or another assistant that supports MCP work with your dayfly data.', '让 Claude、ChatGPT 或其他支持 MCP 的助手使用你的 dayfly 数据。');
+    const help = copy(node('p'), 'Let Claude, ChatGPT or another assistant that supports MCP work with your ghostly data.', '让 Claude、ChatGPT 或其他支持 MCP 的助手使用你的 ghostly 数据。');
     const scope = copy(node('p', 'toolbox-connect-scope'), 'The key can read and change your tasks, expenses and reminders. Keep it private; you can turn it off here at any time.', '密钥可以读取和修改你的待办、账目和提醒。请妥善保管；随时可以在这里停用。');
     const status = node('p', 'toolbox-connect-status'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
     const create = button('Create key', '生成密钥', createKey); create.dataset.connectPrimary = '';

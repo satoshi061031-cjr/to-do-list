@@ -105,8 +105,8 @@
       else if (/为什么|为何|空档|冲突|日程|上午|下午|why|busy|free|morning|afternoon|overlap/i.test(question)) {
         const why = item.start === item.originalStart ? t('First available slot in task order. ', '按任务顺序取最早能放下整段的空档。') :
           t('You moved the original suggestion from ' + item.originalStart + '. ', '你把最初建议的 ' + item.originalStart + ' 改到了这个时间。');
-        feedback.textContent = why + t('Proposal window ' + p.start + '–' + p.end + '. ' + item.start + '–' + item.end + ' reserves ' + item.duration + ' min. Timed Dayfly entries at proposal creation: ' + (busy || 'none') + '.',
-          '这份提案使用的时段是 ' + p.start + '–' + p.end + '。这项安排从 ' + item.start + ' 到 ' + item.end + '，预留 ' + item.duration + ' 分钟。提案生成时 Dayfly 已有的定时安排：' + (busy || '无') + '。');
+        feedback.textContent = why + t('Proposal window ' + p.start + '–' + p.end + '. ' + item.start + '–' + item.end + ' reserves ' + item.duration + ' min. Timed ghostly entries at proposal creation: ' + (busy || 'none') + '.',
+          '这份提案使用的时段是 ' + p.start + '–' + p.end + '。这项安排从 ' + item.start + ' 到 ' + item.end + '，预留 ' + item.duration + ' 分钟。提案生成时 ghostly 已有的定时安排：' + (busy || '无') + '。');
       } else feedback.textContent = t('Ask why this time, how long, or enter “move to 16:00”.', '可以问「为什么是这个时间」「需要多久」，或输入「改到 16:00」。');
     }
     form.addEventListener('submit', e => { e.preventDefault(); answer(); });

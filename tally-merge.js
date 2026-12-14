@@ -114,7 +114,7 @@
     const originals = { exportedAt: new Date().toISOString(), local: JSON.parse(session.local), cloud: JSON.parse(session.cloud) };
     const url = URL.createObjectURL(new Blob([JSON.stringify(originals, null, 2)], { type: "application/json" }));
     const link = node("a"); link.href = url;
-    link.download = "dayfly-ledgers-" + originals.exportedAt.replace(/[:.]/g, "-") + ".json";
+    link.download = "ghostly-ledgers-" + originals.exportedAt.replace(/[:.]/g, "-") + ".json";
     document.body.append(link); link.click(); link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
   }

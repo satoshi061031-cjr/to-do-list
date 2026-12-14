@@ -1,6 +1,6 @@
 {
-  "name": "dayfly",
-  "short_name": "dayfly",
+  "name": "ghostly",
+  "short_name": "ghostly",
   "description": "Your personal workbench for work, life and plans — tasks, calendar, projects, expenses and travel.",
   "id": "/",
   "start_url": "/todo.html",

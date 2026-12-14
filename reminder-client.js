@@ -145,8 +145,8 @@
       for (const job of due) {
         const tag = `${job.source}:${job.dueAt}`; if (fired[tag]) continue;
         const data = { href: job.href, source: job.source, owner: currentOwner };
-        if (reg) await reg.showNotification('dayfly', { body: job.title, tag, data, actions: [{ action: 'snooze', title: t('10 min later', '10 分钟后') }, { action: 'tomorrow', title: t('Tomorrow', '明天') }] });
-        else { const note = new Notification('dayfly', { body: job.title, tag }); note.onclick = () => { location.href = job.href; note.close(); }; }
+        if (reg) await reg.showNotification('ghostly', { body: job.title, tag, data, actions: [{ action: 'snooze', title: t('10 min later', '10 分钟后') }, { action: 'tomorrow', title: t('Tomorrow', '明天') }] });
+        else { const note = new Notification('ghostly', { body: job.title, tag }); note.onclick = () => { location.href = job.href; note.close(); }; }
         fired[tag] = Date.now();
       }
       for (const [key, time] of Object.entries(fired)) { if (time < Date.now() - 2 * 86400000) delete fired[key]; }
@@ -181,7 +181,7 @@
       const pending = (await plugin.getPending?.())?.notifications || [];
       if (pending.length) await plugin.cancel({ notifications: pending.map(item => ({ id: item.id })) });
       const upcoming = jobs().filter(job => job.dueAt > Date.now() + 5000).sort((a, b) => a.dueAt - b.dueAt).slice(0, NATIVE_LIMIT);
-      const notifications = upcoming.map(job => ({ id: nativeId(`${owner()}|${job.source}`), title: 'dayfly', body: job.title, schedule: { at: new Date(job.dueAt), allowWhileIdle: true }, extra: { href: job.href } }));
+      const notifications = upcoming.map(job => ({ id: nativeId(`${owner()}|${job.source}`), title: 'ghostly', body: job.title, schedule: { at: new Date(job.dueAt), allowWhileIdle: true }, extra: { href: job.href } }));
       if (notifications.length) await plugin.schedule({ notifications });
       nativeScheduled = notifications.length;
       render();

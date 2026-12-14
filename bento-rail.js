@@ -141,18 +141,18 @@
   function readAuthLabel() {
     try {
       const parsed = JSON.parse(localStorage.getItem("daily-space-auth-v1") || "null");
-      if (!parsed || typeof parsed !== "object") return { letter: "", title: "dayfly" };
+      if (!parsed || typeof parsed !== "object") return { letter: "", title: "ghostly" };
       let name = typeof parsed.label === "string" ? parsed.label.trim() : "";
       name = name.replace(/\s*\([^)]*@[^)]*\)\s*$/, "").trim();
       if (!name && typeof parsed.email === "string") {
         name = String(parsed.email).split("@")[0].trim();
       }
       const ch = name ? Array.from(name)[0] : "";
-      if (!ch) return { letter: "", title: "dayfly" };
+      if (!ch) return { letter: "", title: "ghostly" };
       const letter = /[a-z]/i.test(ch) ? ch.toUpperCase() : ch;
-      return { letter, title: name || "dayfly" };
+      return { letter, title: name || "ghostly" };
     } catch (_) {
-      return { letter: "", title: "dayfly" };
+      return { letter: "", title: "ghostly" };
     }
   }
 
@@ -338,7 +338,7 @@
       rail.className = "bento-rail";
       rail.setAttribute("aria-label", "Pages");
       rail.innerHTML =
-        `<a class="bento-rail-brand" href="${todoHref()}" title="dayfly" aria-label="dayfly"><span data-rail-brand-letter aria-hidden="true"></span></a>` +
+        `<a class="bento-rail-brand" href="${todoHref()}" title="ghostly" aria-label="ghostly"><span data-rail-brand-letter aria-hidden="true"></span></a>` +
         `<div class="bento-rail-nav" data-rail-pages="${railPagesKey()}">${buildNavHtml()}</div>`;
       layout.insertBefore(rail, layout.firstChild);
     } else {

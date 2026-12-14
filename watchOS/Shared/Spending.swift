@@ -55,7 +55,7 @@ enum SpendState {
 
     var hint: String {
         switch self {
-        case .unpaired: return WatchCopy.text("Pair in dayfly", "打开 dayfly 配对")
+        case .unpaired: return WatchCopy.text("Pair in ghostly", "打开 ghostly 配对")
         case .unsynced: return WatchCopy.text("Sync your ledger", "请先同步网站账本")
         case .unavailable: return WatchCopy.text("Awaiting update", "等待更新")
         case .value(_, let offline): return offline ? WatchCopy.text("Last known", "上次同步") : WatchCopy.text("Updated", "更新于")

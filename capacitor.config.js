@@ -17,7 +17,7 @@ const serverUrl = String(process.env.CAPACITOR_SERVER_URL || "")
 /** @type {import('@capacitor/cli').CapacitorConfig} */
 const config = {
   appId: "app.dailyspace.mobile",
-  appName: "dayfly",
+  appName: "ghostly",
   webDir: "www",
   bundledWebRuntime: false,
   backgroundColor: "#e7e9ea",

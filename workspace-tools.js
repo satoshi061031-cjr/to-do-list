@@ -3,10 +3,10 @@
   const Core = window.DailySpaceWorkspaceCore;
   const t = (en, zh) => window.DailySpaceI18n?.t(en, zh) || en;
   function errorText(error) {
-    const message=(error.message||String(error)).replaceAll('Daily Space', 'dayfly'), translations={
+    const message=(error.message||String(error)).replaceAll('Daily Space', 'ghostly'), translations={
       'Invalid date.':'日期无效。','Invalid time.':'时间无效。','Invalid expense.':'费用记录无效。','Invalid currency.':'币种无效，请填写有效的三字母币种代码。','Invalid completion state.':'任务完成状态必须为 true 或 false。',
       'Invalid JSON file.':'JSON 文件格式无效。','Invalid JSON data section.':'JSON 数据段格式无效。',
-      'Use a dayfly JSON backup.':'请选择 dayfly JSON 备份。','No supported workspace data found.':'没有找到可导入的工作区数据。',
+      'Use a ghostly JSON backup.':'请选择 ghostly JSON 备份。','No supported workspace data found.':'没有找到可导入的工作区数据。',
       'Task text is required.':'任务标题不能为空。','Template name is required.':'模板名称不能为空。','A template needs at least one task.':'模板至少需要一条任务。',
       'Invalid template day offset.':'模板的相对日期需在 0 至 365 天之间。','Too many or invalid records.':'记录过多或数据格式不正确。',
       'Duplicate record IDs in this file.':'文件内存在重复的记录 ID。','Invalid record ID.':'记录 ID 无效。',
@@ -84,7 +84,7 @@
       }catch(error){status.textContent=errorText(error);}});save.className='btn btn-primary';footer.append(action(t('Back to templates','返回模板'),templates),save);name.focus({preventScroll:true});
     }
     function transfer(){
-      title.textContent=t('Import & backup','导入与备份');const label=node('label',t('File format','文件格式'));const format=node('select');format.id='workspace-import-format';for(const [key,en,zh]of[['json','dayfly JSON backup','dayfly JSON 备份'],['todo','Task CSV','待办 CSV'],['tally','Expense CSV','记账 CSV']])format.add(new Option(t(en,zh),key));label.append(format);
+      title.textContent=t('Import & backup','导入与备份');const label=node('label',t('File format','文件格式'));const format=node('select');format.id='workspace-import-format';for(const [key,en,zh]of[['json','ghostly JSON backup','ghostly JSON 备份'],['todo','Task CSV','待办 CSV'],['tally','Expense CSV','记账 CSV']])format.add(new Option(t(en,zh),key));label.append(format);
       const fileLabel=node('label',t('Choose a file','选择文件'));const file=node('input');file.type='file';file.accept='.json,.csv,application/json,text/csv';file.id='workspace-import-file';fileLabel.append(file);
       const preview=node('div','','workspace-import-preview');preview.id='workspace-import-preview';const commit=action(t('Merge import','合并导入'),()=>{
         try{if(motion.closing||!pending||pendingOwner!==window.DailySpaceView.owner())return;Core.apply(pending,localStorage);const domains=Object.keys(pending.payload).map(key=>({'todo-app-v2':'todo','calendar-app-v1':'calendar','planner-app-v1':'planner','tally-book-v1':'tally','travel-book-v1':'travel','task-templates-v1':'templates','daily-space-workbench-v1':'workbench','dayfly-task-views-v1':'task-views','dayfly-focus-v1':'focus','dayfly-notes-v1':'notes','dayfly-history-v1':'history','dayfly-habits-v1':'habits'}[key]));
@@ -100,7 +100,7 @@
       file.addEventListener('change',inspect);format.addEventListener('change',()=>{file.accept=format.value==='json'?'.json,application/json':'.csv,text/csv';inspect();});
       const help=node('details');help.append(node('summary',t('Supported formats','支持的格式')),node('p',t('JSON restores tasks, calendar, projects, expenses, personal trips, templates, workbench settings, saved views, notes, focus and record history. Existing records and workbench settings keep this device’s version. Account access and shared-trip permissions are excluded.','JSON 可导入待办、日历、项目、记账、个人旅行、模板、工作台设置、保存视图、笔记、专注和记录历史。现有记录和工作台设置保留本机版本；不会导入账号访问权限或共享行程权限。')),node('p',t('Task CSV: text,dueDate,dueTime,category,notes. Expense CSV: date,amount,currency,fxRate,category,note. Dates use YYYY-MM-DD; foreign currency needs a rate to the current base currency.','待办 CSV：text,dueDate,dueTime,category,notes。记账 CSV：date,amount,currency,fxRate,category,note。日期使用 YYYY-MM-DD；外币需提供兑账本本位币汇率。')));
       const sample=action(t('Download CSV example','下载 CSV 示例'),()=>download(format.value==='tally'?'date,amount,currency,fxRate,category,note\n2026-10-14,32,JPY,1,Coffee,Example\n':'text,dueDate,dueTime,category,notes\nReview notes,2026-10-14,14:00,Work,Example\n',format.value==='tally'?'expenses-example.csv':'tasks-example.csv','text/csv;charset=utf-8'));help.append(sample);
-      body.append(label,fileLabel,preview,help);footer.append(action(t('Download device backup','下载本机备份'),()=>download(JSON.stringify(Core.backup(localStorage),null,2),'dayfly-backup.json')),commit);
+      body.append(label,fileLabel,preview,help);footer.append(action(t('Download device backup','下载本机备份'),()=>download(JSON.stringify(Core.backup(localStorage),null,2),'ghostly-backup.json')),commit);
     }
     const chromeLabels=[];const chromeAction=(en,zh,run)=>{const control=action(t(en,zh),run);control.dataset.i18nIgnore='';chromeLabels.push({control,en,zh});return control;};
     const api=window.DailySpaceTodo;

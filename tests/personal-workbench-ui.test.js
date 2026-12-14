@@ -235,7 +235,7 @@ test('personal workbench settings and existing daily workflows', { timeout: 90_0
       window.dispatchEvent(new CustomEvent('daily-space-auth-updated'));
     });
     await page.waitForFunction(() => document.querySelector('[data-page-header] h1')?.textContent === 'My workbench');
-    assert.equal(await brand.getAttribute('aria-label'), 'dayfly');
+    assert.equal(await brand.getAttribute('aria-label'), 'ghostly');
     assert.equal(await brand.locator('[data-rail-brand-letter]').textContent(), '');
     assert.equal(await brand.locator('svg').isVisible(), true);
     await openSettings(page);
@@ -293,7 +293,7 @@ test('personal workbench settings and existing daily workflows', { timeout: 90_0
     const page = await desktopOverviewPage();
     const home = page.locator('.bento-rail-brand');
     const mark = home.locator('[data-rail-brand-letter]');
-    assert.equal(await home.getAttribute('aria-label'), 'dayfly');
+    assert.equal(await home.getAttribute('aria-label'), 'ghostly');
     assert.equal(await mark.getAttribute('aria-hidden'), 'true');
     assert.equal(await mark.textContent(), '');
     const ghost = home.locator('svg[viewBox="0 0 28 28"]');

@@ -21,7 +21,7 @@
     const brand = document.createElement('header');
     brand.className = 'phone-daily-brand';
     const wordmark = document.createElement('strong');
-    wordmark.textContent = 'dayfly';
+    wordmark.textContent = 'ghostly';
     const add = document.getElementById('m-add-task');
 
     const workspace = document.querySelector('.workspace-location');
@@ -116,7 +116,7 @@
       next.setAttribute('aria-label',next.title);
     }
     function render() {
-      menuTrigger.setAttribute('aria-label',t('Dayfly workspace options','Dayfly 工作台选项'));
+      menuTrigger.setAttribute('aria-label',t('ghostly workspace options','ghostly 工作台选项'));
       root.hidden = !Preferences.ready();
       details.hidden = today.hidden = root.hidden;
       if (root.hidden) {

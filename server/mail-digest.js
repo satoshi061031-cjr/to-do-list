@@ -130,7 +130,7 @@ async function summarizeInboxMessages(messages, todayIso, options) {
     ? "Write concise, actionable Chinese (简体中文) for digest and item summaries."
     : "Write concise, actionable English for digest and item summaries.";
   const system = [
-    "You summarize an email inbox for dayfly.",
+    "You summarize an email inbox for ghostly.",
     `Today is ${todayIso} (YYYY-MM-DD).`,
     languageLine,
     "Respond with ONLY valid JSON:",

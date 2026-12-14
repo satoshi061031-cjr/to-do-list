@@ -671,7 +671,7 @@
       context: selectedContext, selectedContext, select: selectNote, read, save: input => { const next = write(Core.upsert(read(), input)); return next.notes.find(note => note.id === input.id); } };
     window.DailySpaceNotes = api;
     function refresh() {
-      if (standalone) { document.getElementById('toolbox-title').textContent = t('Notes', '笔记'); document.getElementById('toolbox-description').textContent = t('Ideas and references, connected to your work.', '记录想法与资料，连接日常工作。'); document.title = `${t('Notes', '笔记')} · dayfly`; }
+      if (standalone) { document.getElementById('toolbox-title').textContent = t('Notes', '笔记'); document.getElementById('toolbox-description').textContent = t('Ideas and references, connected to your work.', '记录想法与资料，连接日常工作。'); document.title = `${t('Notes', '笔记')} · ghostly`; }
       if (!root.hidden && (!ready() || owner() !== activeOwner)) { draftKey = ''; form = null; close(true, true); }
       if (!ready() || (pageOwner && owner() !== pageOwner)) { closeCategory(); filter='all'; query=''; listReturn=null; if(root.hidden)content.replaceChildren(); }
       if (standalone && pageOwner && owner() !== pageOwner) { history.replaceState({ ...history.state, notesPage: { mode: 'list' } }, '', 'notes.html'); pageOwner = owner(); }

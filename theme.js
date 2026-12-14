@@ -574,7 +574,7 @@
       <div class="auth-modal-backdrop" data-auth-close></div>
       <section class="auth-card" role="dialog" aria-modal="true" aria-labelledby="auth-title">
         <button type="button" class="auth-close" data-auth-close data-dialog-close aria-label="Close login">×</button>
-        <p class="auth-kicker">dayfly</p>
+        <p class="auth-kicker">ghostly</p>
         <h2 class="auth-title" id="auth-title">Sign in</h2>
         <p class="auth-copy">Sign in with Google to sync your workspace, or continue as guest to keep it on this device.</p>
         <fieldset class="workspace-switch" data-workspace-controls data-i18n-ignore>
@@ -648,7 +648,7 @@
     }
     conflictBackup.addEventListener("click", () => {
       const raw = currentConflictBackup();
-      if (raw) downloadJsonFile(raw, "dayfly-sync-conflict.json");
+      if (raw) downloadJsonFile(raw, "ghostly-sync-conflict.json");
     });
     const deleteButton = modal.querySelector(".auth-delete");
     const installHint = modal.querySelector(".auth-install-hint");
@@ -1009,8 +1009,8 @@
       deleteButton.addEventListener("click", async function () {
         const confirmed = window.confirm(
           t(
-            "Delete this dayfly account?\n\nThis removes your cloud snapshot and connected mailboxes on the server. This device will be signed out.",
-            "删除这个 dayfly 账号？\n\n服务器上的云端备份和已连接的邮箱都会被移除，本设备将退出登录。"
+            "Delete this ghostly account?\n\nThis removes your cloud snapshot and connected mailboxes on the server. This device will be signed out.",
+            "删除这个 ghostly 账号？\n\n服务器上的云端备份和已连接的邮箱都会被移除，本设备将退出登录。"
           )
         );
         if (!confirmed) return;
@@ -1703,7 +1703,7 @@
         : !recovery && !materializedOwner ? collectUserSnapshotPayload() : readUserLocalCache(GUEST_CACHE_OWNER);
       if (guest && Object.keys(guest).length) body.guest = { owner: "guest", payload: guest };
     }
-    downloadJsonFile(JSON.stringify(body, null, 2), `dayfly-export-${exportedAt.slice(0, 10)}.json`);
+    downloadJsonFile(JSON.stringify(body, null, 2), `ghostly-export-${exportedAt.slice(0, 10)}.json`);
   }
 
   function downloadJsonFile(content, filename) {
@@ -2028,7 +2028,7 @@
     search.type = "button";
     search.className = "workspace-icon-button";
     search.dataset.workspaceSearch = "true";
-    search.setAttribute("aria-label", "Search dayfly");
+    search.setAttribute("aria-label", "Search ghostly");
     search.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>';
     search.addEventListener("click", () => window.DailySpaceSearchUi?.open());
     actions.prepend(search);
@@ -2313,7 +2313,7 @@
     ensureMeta("mobile-web-app-capable", "yes");
     ensureMeta("apple-mobile-web-app-capable", "yes");
     ensureMeta("apple-mobile-web-app-status-bar-style", "black-translucent");
-    ensureMeta("apple-mobile-web-app-title", "dayfly");
+    ensureMeta("apple-mobile-web-app-title", "ghostly");
 
     const viewport = head.querySelector('meta[name="viewport"]');
     if (viewport) {
@@ -2573,7 +2573,7 @@
         <div class="shortcuts-sheet-backdrop" data-shortcuts-close></div>
         <section class="shortcuts-sheet-panel" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title">
           <button type="button" class="shortcuts-sheet-close" data-shortcuts-close data-dialog-close aria-label="Close shortcuts">×</button>
-          <p class="shortcuts-sheet-kicker">dayfly</p>
+          <p class="shortcuts-sheet-kicker">ghostly</p>
           <h2 class="shortcuts-sheet-title" id="shortcuts-title">Keyboard shortcuts</h2>
           <p class="shortcuts-sheet-copy">Press ? anytime to open this list. Keys are ignored while typing.</p>
           <div class="shortcuts-sheet-grid">

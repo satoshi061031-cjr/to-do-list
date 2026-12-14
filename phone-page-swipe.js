@@ -94,7 +94,7 @@
         const brand = line('header', '');
         brand.className = 'phone-daily-brand';
         const wordmark = document.createElement('strong');
-        wordmark.textContent = 'dayfly';
+        wordmark.textContent = 'ghostly';
         brand.append(wordmark);
       }
       if (showCalendar) line('time', new Intl.DateTimeFormat(locale, { weekday: showCalendar ? 'long' : 'short', month: 'long', day: 'numeric' }).format(new Date()));

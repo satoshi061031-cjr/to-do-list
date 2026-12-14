@@ -224,7 +224,7 @@
       window.DailySpaceAgentUi.focusComposer(seed);
       return;
     }
-    setInboxStatus("Open the dayfly Agent to continue.", true);
+    setInboxStatus("Open the ghostly Agent to continue.", true);
   }
 
   function setAiBanner(show) {

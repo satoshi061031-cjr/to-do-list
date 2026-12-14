@@ -21,7 +21,7 @@
       const response = await fetch("/api/watch/pairing", { method, credentials: "same-origin", cache: "no-store" });
       if (!current()) return;
       if (response.status === 401) {
-        status.textContent = t("Sign in to your dayfly account first.", "请先登录 dayfly 账户。");
+        status.textContent = t("Sign in to your ghostly account first.", "请先登录 ghostly 账户。");
         return;
       }
       if (!response.ok) throw new Error();
@@ -31,12 +31,12 @@
       }
       const { code, expiresAt } = await response.json();
       if (!current()) return;
-      status.textContent = t(`Enter ${code} in dayfly on your watch within 10 minutes.`, `请在 10 分钟内打开手表上的 dayfly，输入 ${code}。`);
+      status.textContent = t(`Enter ${code} in ghostly on your watch within 10 minutes.`, `请在 10 分钟内打开手表上的 ghostly，输入 ${code}。`);
       expires = setTimeout(() => {
         if (current()) status.textContent = t("Code expired. Generate a new one if needed.", "配对码已过期，可重新生成。");
       }, Math.max(0, expiresAt - Date.now()));
     } catch {
-      if (current()) status.textContent = t("Could not contact dayfly. Try again.", "未能连接 dayfly，请重试。");
+      if (current()) status.textContent = t("Could not contact ghostly. Try again.", "未能连接 ghostly，请重试。");
     } finally {
       if (current()) pair.disabled = revoke.disabled = false;
     }

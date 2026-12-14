@@ -948,7 +948,7 @@
     const root = node("details", "", "tally-disclosure tally-planning tally-quick-add"); root.id = "tally-quick-add"; root.dataset.i18nIgnore = "";
     const summary = copy("summary", "Shortcut quick add", "快捷指令记账");
     const body = node("div", "", "tally-planning-body");
-    const help = copy("p", "Record an expense without opening dayfly — for example from an iOS Shortcut, by sending the amount to your personal address with a key.", "不打开 dayfly 也能记一笔：例如在 iOS 快捷指令里，用密钥把金额发到你的专属地址。", "tally-plan-help");
+    const help = copy("p", "Record an expense without opening ghostly — for example from an iOS Shortcut, by sending the amount to your personal address with a key.", "不打开 ghostly 也能记一笔：例如在 iOS 快捷指令里，用密钥把金额发到你的专属地址。", "tally-plan-help");
     const state_ = node("p", "", "tally-plan-help"); state_.setAttribute("role", "status"); state_.setAttribute("aria-live", "polite");
     const reveal = node("div", "", "tally-quick-reveal"); reveal.hidden = true;
     const readonly = (labelEn, labelZh, id) => {
