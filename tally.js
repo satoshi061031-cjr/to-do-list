@@ -85,6 +85,7 @@
   const periodLabel = document.createElement("summary");
   periodLabel.dataset.i18nIgnore = "";
   periodMenu.append(periodLabel);
+  window.DailySpaceLayoutMotion?.watchMenu(periodMenu);
   const mobileLedger = matchMedia("(max-width: 819px)");
   function placeLedgerHeader() {
     const header = document.querySelector(".tally-intro"), bar = document.querySelector(".tally-topbar");
@@ -205,7 +206,7 @@
     const day = parseIso(selectedDay).getDate();
     viewYear = next.getFullYear(); viewMonth = next.getMonth() + 1;
     selectedDay = dateToIso(new Date(viewYear, viewMonth - 1, Math.min(day, new Date(viewYear, viewMonth, 0).getDate())));
-    render();
+    render(true);
   }
 
   function escapeHtml(value) {
@@ -254,6 +255,35 @@
   function saveState() {
     state = Core.writeState(state);
     window.dispatchEvent(new CustomEvent("daily-space-agent-data-updated", { detail: { domains: ["tally"], source: "tally-page" } }));
+  }
+
+  // Undo the new record only. Never restore a stale copy of the whole ledger.
+  function offerExpenseUndo(id) {
+    const saved = state.records.find(record => record.id === id);
+    if (!saved) return;
+    const signature = JSON.stringify(saved), who = viewOwner, currency = state.baseCurrency;
+    window.DailySpaceUndo?.offer(isZh() ? "已添加支出" : "Expense added", () => {
+      const root = document.documentElement.dataset;
+      if (who !== viewOwner || who !== window.DailySpaceView.owner() || window.DayflyWorkspace?.departing ||
+          root.workspaceReady === "false" || root.workspaceLocked === "true" || localStorage.getItem("daily-space-snapshot-recovery-v1")) return;
+      const latest = Core.readState();
+      const matches = latest.records.filter(record => record.id === id);
+      if (latest.baseCurrency !== currency || matches.length !== 1 || JSON.stringify(matches[0]) !== signature) {
+        state = latest;
+        render();
+        window.DailySpaceUndo.notify(isZh() ? "这笔支出已变更，未撤销" : "Expense changed. Nothing undone.");
+        return;
+      }
+      state = { ...latest, records: latest.records.filter(record => record.id !== id) };
+      try { saveState(); }
+      catch (_) {
+        state = latest;
+        window.DailySpaceUndo.notify(isZh() ? "撤销失败，请检查本机存储" : "Could not undo. Check device storage.");
+        return;
+      }
+      render(true);
+      window.DailySpaceUndo.notify(isZh() ? "已撤销" : "Expense undone");
+    });
   }
 
   function viewAnchorDate() {
@@ -367,9 +397,61 @@
     chartAxis.replaceChildren();
   }
 
+  // Keep the real amounts, progress values and slider accessible immediately.
+  // The short-lived, aria-hidden layer only paints intermediate digits.
+  const reduceNumbers = matchMedia("(prefers-reduced-motion: reduce)");
+  let totals = null, stopCounting = null;
+  function cancelCounting() { stopCounting?.(); }
+  reduceNumbers.addEventListener("change", cancelCounting);
+  window.addEventListener("pagehide", cancelCounting);
+  function countTotals(from, to) {
+    if (!from || !to || from.owner !== to.owner || from.currency !== to.currency || reduceNumbers.matches) return;
+    const counters = [];
+    function counter(element, start, end, format) {
+      if (start === end || start == null || end == null || !element.getClientRects().length) return;
+      const layer = document.createElement("span");
+      layer.className = "paper-counter"; layer.setAttribute("aria-hidden", "true");
+      const prefix = element.querySelector(".tally-chart-currency")?.textContent || "";
+      if (prefix) {
+        const symbol = document.createElement("span");
+        symbol.className = "paper-symbol"; symbol.dataset.prefix = prefix;
+        layer.append(symbol);
+      }
+      const digits = document.createElement("span");
+      layer.append(digits);
+      element.classList.add("paper-counting"); element.append(layer);
+      counters.push({ element, layer, paint(p) {
+        const value = format(start + (end - start) * p).slice(prefix.length);
+        digits.dataset.value = prefix ? value.slice(0, -3) : value;
+        if (prefix) digits.dataset.fraction = value.slice(-3);
+      } });
+    }
+    counter(todayTotalEl, from.day, to.day, baseMoney);
+    counter($("tally-chart-total"), from.month, to.month, baseMoney);
+    counter($("tally-chart-budget").lastElementChild, from.percent, to.percent, value =>
+      isZh() ? "已用 " + Math.round(value) + "%" : Math.round(value) + "% used");
+    if (!counters.length) return;
+    let frame;
+    const start = performance.now();
+    stopCounting = () => {
+      cancelAnimationFrame(frame);
+      for (const { element, layer } of counters) { element.classList.remove("paper-counting"); layer.remove(); }
+      stopCounting = null;
+    };
+    function tick(time) {
+      const t = Math.max(0, (time - start) / 345);
+      if (t >= 1 || to.owner !== window.DailySpaceView.owner() || reduceNumbers.matches) return cancelCounting();
+      for (const counter of counters) counter.paint(1 - (1 - t) ** 3);
+      frame = requestAnimationFrame(tick);
+    }
+    tick(start);
+  }
+
   function previewDay(index) {
     if (!chartDays.length || index === chartIndex || viewOwner !== window.DailySpaceView.owner()) return;
+    cancelCounting();
     const { date, amount, count } = chartDays[index];
+    if (totals) totals.day = amount;
     chartBars.children[chartIndex]?.classList.remove("is-current");
     chartIndex = index;
     chartBars.children[index].classList.add("is-current");
@@ -407,6 +489,7 @@
 
   function renderChart(records, monthTotal, personalTotal) {
     if (ledgerLayout !== "list") {
+      totals = null;
       // Keep hidden markup free of the last account's amounts, too.
       for (const id of ["tally-day-label", "tally-today-total", "tally-chart-total"]) $(id).textContent = "";
       chart.removeAttribute("aria-valuetext");
@@ -451,10 +534,12 @@
     restoreChartDay();
     $("tally-chart-month").textContent = isZh() ? "本月累计" : "Month total";
     $("tally-chart-total").textContent = baseMoney(monthTotal);
+    totals = { owner: viewOwner, currency: state.baseCurrency, day: chartDays[chartIndex]?.amount, month: monthTotal, percent: null };
     const budget = $("tally-chart-budget"), progress = $("tally-chart-progress");
     budget.hidden = progress.hidden = viewMode !== "personal" || !state.budgetConfigured || state.budget <= 0;
     if (!budget.hidden) {
       const used = Math.round(100 * personalTotal / state.budget);
+      totals.percent = used;
       budget.firstElementChild.textContent = (isZh() ? "预算 " : "Budget ") + baseMoney(state.budget);
       budget.lastElementChild.textContent = isZh() ? "已用 " + used + "%" : used + "% used";
       progress.setAttribute("aria-label", budget.firstElementChild.textContent);
@@ -524,7 +609,7 @@
   });
   chartClear.addEventListener("click", () => { filterChart(""); chart.focus({ preventScroll: true }); });
 
-  function renderSummary() {
+  function renderSummary(before) {
     const records = activeRecords();
     const monthRecords = recordsForMonth(records, viewYear, viewMonth);
     const monthTotal = total(monthRecords);
@@ -557,7 +642,7 @@
     monthTotalEl.textContent = baseMoney(monthTotal);
     weekTotalEl.textContent = baseMoney(spentThisWeek);
     renderChart(monthRecords, monthTotal, personalMonthTotal);
-    renderDesktopAnalysis(monthRecords, monthTotal, spentToday, percent);
+    renderDesktopAnalysis(monthRecords, monthTotal, spentToday, percent, before);
     budgetInput.placeholder = String(state.budget);
     budgetInput.value = state.budgetConfigured ? String(state.budget) : '';
     currencyInput.value = state.baseCurrency;
@@ -577,7 +662,7 @@
     budgetNoteEl.classList.toggle("is-over", overBudget);
   }
 
-  function renderDesktopAnalysis(records, month, today, budgetPercent) {
+  function renderDesktopAnalysis(records, month, today, budgetPercent, before) {
     const label = (en, zh) => isZh() ? zh : en;
     $("ledger-month-heading").textContent = label("Monthly overview", "本月概览");
     $("ledger-today-label").textContent = label("Today", "今日支出");
@@ -597,7 +682,20 @@
       bar.max = 100; bar.value = month > 0 ? 100 * amount / month : 0;
       bar.setAttribute("aria-label", name); row.append(title,value,bar); return row;
     });
-    $("ledger-category-rows").replaceChildren(...rows);
+    const list = $("ledger-category-rows");
+    const previous = before && !reduceNumbers.matches && window.CSS?.registerProperty && list.getClientRects().length
+      ? new Map(Array.from(list.querySelectorAll("progress"), bar => [bar.getAttribute("aria-label"), bar.value])) : null;
+    list.replaceChildren(...rows);
+    if (previous) for (const row of rows) {
+      const bar = row.lastElementChild, old = previous.get(bar.getAttribute("aria-label")) || 0;
+      if (old === bar.value) continue;
+      bar.style.setProperty("--paper-from", old + "%");
+      bar.style.setProperty("--paper-to", bar.value + "%");
+      bar.classList.add("paper-progress");
+      const restore = () => bar.classList.remove("paper-progress");
+      bar.addEventListener("animationend", restore, { once: true });
+      bar.addEventListener("animationcancel", restore, { once: true });
+    }
     $("ledger-category-empty").textContent = rows.length ? "" : label("No expenses this month.", "本月暂无支出。");
   }
 
@@ -715,11 +813,11 @@
           const removed = state.records[index];
           state.records = state.records.filter((item) => item.id !== record.id);
           saveState();
-          render();
+          render(true);
           window.DailySpaceUndo?.offer("Expense deleted", () => {
             state.records.splice(Math.min(index, state.records.length), 0, removed);
             saveState();
-            render();
+            render(true);
           });
         });
         row.addEventListener("click", (event) => {
@@ -816,7 +914,10 @@
       : `<p class="tally-settled-copy">Everyone is settled up.</p>`;
   }
 
-  function render() {
+  function render(animate = false) {
+    cancelCounting();
+    const before = animate === true && totals && !reduceNumbers.matches ? { ...totals } : null;
+    $("tally-today-strip").classList.toggle("paper-update", Boolean(before));
     ensureSelectedDay();
     syncChartScope();
     syncQuickCurrency();
@@ -825,7 +926,8 @@
     if (meta) meta.textContent = new Date().toLocaleDateString(uiLocale(), { weekday: "long", month: "long", day: "numeric" });
     renderViewSwitch();
     renderPeople();
-    renderSummary();
+    renderSummary(before);
+    if (before) countTotals(before, totals);
     renderBars();
     renderMonth();
     renderRecords();
@@ -1762,7 +1864,8 @@
       state
     );
     if (!nextRecord) return;
-    const continueAdding = !editingId && event.submitter === saveAnotherBtn;
+    const created = !editingId;
+    const continueAdding = created && event.submitter === saveAnotherBtn;
     const previousState = state;
     state = { ...state, records: editingId
       ? state.records.map(record => record.id === editingId ? nextRecord : record)
@@ -1795,13 +1898,14 @@
       fitSheet();
       amountInput.focus({ preventScroll: true });
     } else setSheetOpen(false, null, false, false);
-    render();
+    render(!continueAdding);
+    if (created && !continueAdding) offerExpenseUndo(nextRecord.id);
   });
 
   document.querySelectorAll("[data-tally-view]").forEach((button) => {
     button.addEventListener("click", () => {
       viewMode = button.dataset.tallyView === "shared" ? "shared" : "personal";
-      render();
+      render(true);
     });
   });
   document.querySelectorAll("[data-tally-layout]").forEach(button => {
@@ -1814,13 +1918,13 @@
     viewMonth = new Date().getMonth() + 1;
     selectedDay = todayIso();
     listDay = "";
-    render();
+    render(true);
   });
   budgetInput.addEventListener("change", () => {
     state.budgetConfigured = Number(budgetInput.value) > 0;
     state.budget = state.budgetConfigured ? Number(budgetInput.value) : 1000;
     saveState();
-    render();
+    render(true);
   });
   currencyInput.addEventListener("change", () => {
     const result = Core.changeBaseCurrency(state, currencyInput.value);
@@ -1957,7 +2061,8 @@
       viewYear = date.getFullYear(); viewMonth = date.getMonth() + 1; selectedDay = nextRecord.date;
       quickAmount.value = "";
       quickCategory.value = "";
-      render();
+      render(true);
+      offerExpenseUndo(nextRecord.id);
       quickAmount.focus();
     });
   }

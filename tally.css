@@ -1441,3 +1441,53 @@ body.tally-page .tally-record-delete {min-width:var(--touch-target);min-height:v
     & #ledger-category-rows strong {grid-column:3;font-weight:var(--type-meta-weight);font-variant-numeric:tabular-nums}
   }
 }
+
+/* Retract only the redundant chart hint while the confirmation is above it. */
+body.has-mobile-dock:has(#undo-bar:not([hidden])) #tally-chart-hint {visibility:hidden}
+
+@media (max-width:380px) {
+  body.tally-page:has(#undo-bar.undo-local:not([hidden])) .workspace-save-status:not(:has(button:not([hidden]))),
+  body.tally-page:has(#undo-bar:not([hidden])) #tally-day-label {
+    opacity:0;
+  }
+}
+
+/* Generated digits are paint only. The source text and its metrics stay put. */
+.paper-counting {position:relative}
+.paper-counting, .paper-counting > :not(.paper-counter) {-webkit-text-fill-color:transparent}
+.paper-counter {
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  user-select:none;
+  -webkit-text-fill-color:currentColor;
+  font-variant-numeric:tabular-nums;
+}
+.tally-chart-summary strong .paper-counter,
+.tally-chart-summary strong .paper-counter span {color:inherit;font:inherit}
+.paper-counter [data-value]::before {content:attr(data-value)}
+.paper-counter .paper-symbol::before {
+  content:attr(data-prefix);
+  font:450 .5em/1 var(--font-ui);
+  letter-spacing:0;
+  margin-inline-end:.22em;
+}
+.paper-counter [data-fraction]::after {content:attr(data-fraction);font-size:.65em}
+.paper-counter .paper-symbol::before, .paper-counter [data-fraction]::after {color:var(--text-muted)}
+@media (prefers-reduced-motion:no-preference) {
+  .paper-update #tally-daily-bars i {transition:height 365ms var(--ease-continuity)}
+  .paper-update #tally-chart-progress::-webkit-progress-value {transition:width 365ms var(--ease-continuity)}
+  .paper-update #tally-chart-progress::-moz-progress-bar {transition:width 365ms var(--ease-continuity)}
+  #ledger-category-rows progress.paper-progress {
+    background:linear-gradient(to right,var(--text-muted) var(--paper-share),transparent var(--paper-share)),
+      color-mix(in srgb,var(--text-muted) 20%,transparent);
+    animation:paper-share 365ms var(--ease-continuity) both;
+  }
+  #ledger-category-rows progress.paper-progress::-webkit-progress-value {background:transparent}
+  #ledger-category-rows progress.paper-progress::-moz-progress-bar {background:transparent}
+}
+@property --paper-share {syntax:"<percentage>";inherits:false;initial-value:0%}
+@keyframes paper-share {
+  from {--paper-share:var(--paper-from)}
+  to {--paper-share:var(--paper-to)}
+}

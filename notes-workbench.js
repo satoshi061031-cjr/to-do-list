@@ -196,6 +196,7 @@
     function closeCategory(focus = false) {
       if (!categoryMenu) return;
       const { popup, toggle } = categoryMenu;
+      window.DailySpaceLayoutMotion?.menuMotion(toggle, popup, false);
       categoryMenu.controller?.abort(); categoryMenu = null; popup.remove(); toggle.setAttribute('aria-expanded', 'false');
       if (focus && toggle.isConnected) toggle.focus({ preventScroll:true });
     }
@@ -239,6 +240,7 @@
         popup.style.top = Math.max(8, anchor.bottom+bounds.height+4 <= floor ? anchor.bottom+4 : Math.min(floor,anchor.top)-bounds.height-4)+'px';
       }
       place();
+      window.DailySpaceLayoutMotion?.menuMotion(toggle, popup, true);
       const controller = new AbortController();
       categoryMenu.controller = controller;
       window.addEventListener('resize',place,{signal:controller.signal});

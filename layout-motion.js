@@ -228,9 +228,134 @@
     context.fillStyle = style.getPropertyValue('--panel-fill').trim() || 'Canvas'; context.fillRect(0, 0, 1, 1);
     for (const color of layers) { context.fillStyle = color; context.fillRect(0, 0, 1, 1); }
     const color = context.getImageData(0, 0, 1, 1).data, background = `rgb(${color[0]}, ${color[1]}, ${color[2]})`;
-    const radius = Math.min((parseFloat(style.borderTopLeftRadius) || 0) * (node.classList.contains('continuity-surface') ? rect.width / node.offsetWidth : 1), rect.width / 2, rect.height / 2);
+    const scale = node.matches('.continuity-surface, .paper-menu-flight') ? rect.width / node.offsetWidth : 1;
+    const radius = Math.min((parseFloat(style.borderTopLeftRadius) || 0) * scale, rect.width / 2, rect.height / 2);
     return { node, x: rect.left, y: rect.top, width: rect.width, height: rect.height, radius, background, border: style.borderTopColor, borderWidth: style.borderTopWidth, shadow: style.boxShadow, owner: owner() };
   }
+  function surfaceFrames(from, to) {
+    const dx = from.x - to.x, dy = from.y - to.y;
+    const keys = [0, .25, .5, .75, 1].map(offset => {
+      const sx = (from.width + (to.width - from.width) * offset) / to.width;
+      const sy = (from.height + (to.height - from.height) * offset) / to.height;
+      const radius = from.radius + (to.radius - from.radius) * offset;
+      return { offset, transform: `translate(${dx * (1 - offset)}px, ${dy * (1 - offset)}px) scale(${sx}, ${sy})`, borderRadius: `${radius / sx}px / ${radius / sy}px` };
+    });
+    keys[0].backgroundColor = from.background; keys[4].backgroundColor = to.background;
+    keys[0].borderColor = from.border; keys[4].borderColor = to.border;
+    keys[0].boxShadow = from.shadow; keys[4].boxShadow = to.shadow;
+    return keys;
+  }
+
+  // Native details/popovers control focus and hit testing immediately. Only
+  // empty paper travels, even when the original menu has already been removed.
+  const menuBounds = new WeakMap();
+  let flight = null;
+  function menuMotion(trigger, panel, opening) {
+    const saved = menuBounds.get(panel);
+    menuBounds.delete(panel);
+    const interrupted = flight?.panel === panel ? captureSurface(flight.frame) : null;
+    flight?.stop();
+    if (reduced.matches || !ready() || !visible(trigger) || !panel.animate) return;
+    const anchor = captureSurface(trigger);
+    const target = opening ? captureSurface(panel) : saved;
+    if (!anchor || !target || target.owner !== owner()) return;
+    if (opening) menuBounds.set(panel, { ...target, anchorX: anchor.x, anchorY: anchor.y });
+    else if (Math.abs(anchor.x - target.anchorX) > 1 || Math.abs(anchor.y - target.anchorY) > 1) return;
+    const from = interrupted || (opening ? anchor : target), to = opening ? target : anchor;
+    const frame = document.createElement('div');
+    frame.className = 'paper-menu-flight';
+    frame.inert = true;
+    frame.setAttribute('aria-hidden', 'true');
+    Object.assign(frame.style, { left: to.x + 'px', top: to.y + 'px', width: to.width + 'px', height: to.height + 'px',
+      border: target.borderWidth + ' solid ' + target.border });
+    document.body.append(frame);
+    const timing = surfaceTiming('menu', !opening);
+    const frames = surfaceFrames(from, to);
+    // The trigger itself can have a transparent border and an opaque text color.
+    frames[0].borderColor = frames[4].borderColor = target.border;
+    // Hand over one opaque surface to another. Cross-fading the panel and
+    // frame together would expose the page beneath at the instant of overlap.
+    const duration = timing.duration;
+    const hold = opening ? 0 : duration * .18;
+    const travel = frame.animate(frames, { ...timing, duration: duration - hold, delay: hold, fill: 'both' });
+    const effects = [travel];
+    if (opening) {
+      const revealAt = duration * .62;
+      effects.push(panel.animate([{ opacity: 0 }, { opacity: 0 }], { duration: revealAt }));
+      effects.push(frame.animate([{ opacity: 0 }, { opacity: 0 }], { duration: duration - revealAt, delay: revealAt, fill: 'forwards' }));
+      for (const child of panel.children) {
+        effects.push(child.animate([{ opacity: 0 }, { opacity: getComputedStyle(child).opacity }],
+          { duration: duration - revealAt, delay: revealAt, easing: 'ease-out', fill: 'backwards' }));
+      }
+    }
+    function stop() {
+      if (flight?.frame !== frame) return;
+      flight = null;
+      effects.forEach(effect => effect.cancel());
+      frame.remove();
+    }
+    flight = { panel, frame, stop };
+    travel.finished.then(stop, stop);
+  }
+  function watchMenu(menu) {
+    new MutationObserver(() => {
+      const panel = menu.querySelector(':scope > :is(.workspace-menu-panel, .mail-tools-panel, .category-list, .cal-search, .tally-period-switcher, .editorial-home-options, .editorial-calendar-filters)');
+      if (panel && (!menu.open || ['fixed', 'absolute'].includes(getComputedStyle(panel).position))) {
+        menuMotion(menu.querySelector('summary'), panel, menu.open);
+      }
+    }).observe(menu, { attributes: true, attributeFilter: ['open'] });
+  }
+  function watchPageMenus() {
+    document.querySelectorAll('details[data-page-menu], #mail-tools, .editorial-home-menu').forEach(watchMenu);
+  }
+  // The phone header controllers mount their menus on document DOMContentLoaded.
+  if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', watchPageMenus, { once: true });
+  else watchPageMenus();
+
+  // Measure before the page handler, then follow the actual pressed state.
+  // The indicator belongs to the selected button, so resizes and translations
+  // do not require a persistent observer or a second copy of the selection.
+  const segmentEffects = new Set();
+  function stopFeedback() {
+    flight?.stop();
+    for (const effect of segmentEffects) effect.cancel();
+    segmentEffects.clear();
+  }
+  function playSegment(node, frames, options) {
+    const effect = node.animate(frames, { duration: 240, easing: continuity(), ...options });
+    segmentEffects.add(effect);
+    const done = () => segmentEffects.delete(effect);
+    effect.finished.then(done, done);
+  }
+  document.addEventListener('click', event => {
+    const button = event.target.closest?.('.segmented-control > button');
+    if (!button || reduced.matches || !ready() || !button.animate) return;
+    const selected = button.parentElement.querySelector('button[aria-pressed=true]');
+    if (button === selected || !visible(selected)) return;
+    const before = selected.getBoundingClientRect(), who = owner();
+    const markWidth = node => parseFloat(getComputedStyle(node, '::after').width);
+    const fromWidth = markWidth(selected);
+    requestAnimationFrame(() => {
+      if (reduced.matches || who !== owner() || !ready() || !visible(button) || button.getAttribute('aria-pressed') !== 'true') return;
+      const after = button.getBoundingClientRect();
+      if (after.width && window.KeyframeEffect && 'pseudoElement' in KeyframeEffect.prototype) {
+        const dx = before.left + before.width / 2 - after.left - after.width / 2;
+        const toWidth = markWidth(button);
+        const scale = fromWidth && toWidth ? fromWidth / toWidth : 1;
+        playSegment(button, [{ transform: 'translateX(' + dx + 'px) scaleX(' + scale + ')' },
+          { transform: 'none' }], { pseudoElement: '::after' });
+      }
+      const content = document.querySelector('#todo-list, #calendar-review:not([hidden]), #week-grid:not([hidden]), #team-controls:not([hidden]), #planner-board, #tally-month-view:not([hidden]), #tally-record-list');
+      if (visible(content)) playSegment(content, [{ opacity: .42 }, { opacity: 1 }], { duration: 220 });
+    });
+  }, true);
+  for (const event of ['resize', 'pagehide', 'daily-space-auth-updated', 'storage']) window.addEventListener(event, stopFeedback);
+  document.addEventListener('scroll', () => flight?.stop(), true);
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Tab') flight?.stop();
+  }, true);
+  reduced.addEventListener('change', stopFeedback);
+
   function morphSurface(panel, { host = panel.parentElement, from, to, returning = false, incoming = !returning, kind = 'panel', keepFill = false, above = false, contents, contentOpacity, retiring = [], onFinish } = {}) {
     surfaces.get(panel)?.cancel();
     if (reduced.matches || !from || from.owner !== owner() || !ready() || !visible(panel) || typeof panel.animate !== 'function') { retiring.forEach(node => node.remove()); onFinish?.(); return null; }
@@ -248,16 +373,8 @@
     frame.className = 'continuity-surface'; frame.setAttribute('aria-hidden', 'true'); frame.inert = true;
     Object.assign(frame.style, { left: `${to.x - bounds.left + host.scrollLeft - host.clientLeft}px`, top: `${to.y - bounds.top + host.scrollTop - host.clientTop}px`, width: `${to.width}px`, height: `${to.height}px`, border: `${to.borderWidth} solid ${to.border}`, backgroundColor: to.background, zIndex: above ? '2' : '0' });
     host.append(frame);
-    const timing = surfaceTiming(kind, returning), dx = from.x - to.x, dy = from.y - to.y;
-    const keys = [0, .25, .5, .75, 1].map(offset => {
-      const sx = (from.width + (to.width - from.width) * offset) / to.width;
-      const sy = (from.height + (to.height - from.height) * offset) / to.height;
-      const radius = from.radius + (to.radius - from.radius) * offset;
-      return { offset, transform: `translate(${dx * (1 - offset)}px, ${dy * (1 - offset)}px) scale(${sx}, ${sy})`, borderRadius: `${radius / sx}px / ${radius / sy}px` };
-    });
-    keys[0].backgroundColor = from.background; keys[4].backgroundColor = to.background;
-    keys[0].borderColor = from.border; keys[4].borderColor = to.border;
-    keys[0].boxShadow = from.shadow; keys[4].boxShadow = to.shadow;
+    const timing = surfaceTiming(kind, returning);
+    const keys = surfaceFrames(from, to);
     const animation = frame.animate(keys, { ...timing, fill: 'both' });
     const animations = [];
     for (const node of contents || [...panel.children]) {
@@ -374,5 +491,5 @@
     // Changing motion preference must not discard keyboard focus restoration.
     for (const request of pending.values()) request.snapshot.motion = false;
   });
-  window.DailySpaceLayoutMotion = { capture, play, run, cancel, cancelNode, captureTitle, carryTitle, captureSurface, morphSurface, surfaceTiming, captureOpacity };
+  window.DailySpaceLayoutMotion = { capture, play, run, cancel, cancelNode, captureTitle, carryTitle, captureSurface, morphSurface, surfaceTiming, captureOpacity, menuMotion, watchMenu };
 })();

@@ -534,3 +534,153 @@ test('a vertical swipe starting on the daily chart scrolls the ledger without se
   assert.match(page.url(), /tally\.html$/);
   assert.deepEqual(errors, []);
 });
+
+test('Pure Paper actions keep native menus, segment focus, exact totals and reversible saves on desktop and phone', async t => {
+  const base = await startServer(t), browser = await launch(t);
+  for (const width of [1440, 390]) {
+    const phone = width === 390;
+    const { page, errors } = await guestPage(browser, t, {
+      viewport: { width, height: phone ? 844 : 900 }, isMobile: phone, hasTouch: phone,
+    }, { baseCurrency: 'CNY', budget: 200, records: [{ id: 'seed', date: today, amount: 10, category: 'Tea' }] });
+    await page.goto(base + '/tally.html');
+    const press = selector => phone ? page.locator(selector).tap() : page.locator(selector).click();
+    // Observe effects when created, without sampling a specific frame on slow CI.
+    await page.evaluate(() => {
+      const animate = Element.prototype.animate;
+      window.paperEffects = [];
+      Element.prototype.animate = function (keyframes, options) {
+        const result = animate.call(this, keyframes, options);
+        if ((this.matches('.paper-menu-flight') && keyframes[0].transform) || options?.pseudoElement) {
+          window.paperEffects.push([options.pseudoElement || 'menu', options.duration + (options.delay || 0), this.inert]);
+        }
+        return result;
+      };
+      const observer = new MutationObserver(events => {
+        for (const event of events) for (const child of event.addedNodes) {
+          if (child.classList?.contains('paper-counter')) window.counterSeen = child.getAttribute('aria-hidden');
+        }
+      });
+      observer.observe(document.querySelector('#tally-today-total'), { childList: true });
+    });
+    const menu = page.locator('#tally-tools summary');
+    await press('#tally-tools summary');
+    await page.locator('#tally-export').focus();
+    await page.keyboard.press('Escape');
+    assert.equal(await menu.evaluate(el => document.activeElement === el && !el.parentElement.open), true);
+    await page.waitForFunction(() => window.paperEffects.length >= 2);
+    assert.deepEqual(await page.evaluate(() => window.paperEffects.slice(0, 2)),
+      [['menu', phone ? 360 : 240, true], ['menu', phone ? 300 : 200, true]]);
+    // A rapid reversal leaves one native menu, and changing the OS preference
+    // cancels the decorative layer without cancelling the open control.
+    await page.evaluate(async () => {
+      const details = document.querySelector('#tally-tools');
+      for (const open of [true, false, true]) { details.open = open; await Promise.resolve(); }
+    });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.locator('.paper-menu-flight').waitFor({ state: 'detached' });
+    assert.equal(await page.locator('#tally-export').isVisible(), true);
+    await page.keyboard.press('Escape');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.locator('[data-tally-view="shared"]').press('Enter');
+    await page.waitForFunction(() => window.paperEffects.some(([name]) => name === '::after'));
+    assert.equal(await page.locator('[data-tally-view="shared"]').evaluate(el =>
+      el === document.activeElement && el.getAttribute('aria-pressed') === 'true'), true);
+    await press('[data-tally-view="personal"]');
+    await press('[data-tally-layout="month"]');
+    assert.equal(await page.locator('#tally-today-total').textContent(), '');
+    await press('[data-tally-layout="list"]');
+    await press('#tally-add-open');
+    await page.fill('#tally-amount', '7.25');
+    await page.fill('#tally-category', 'Fruit');
+    await press('#tally-submit');
+    await page.locator('#tally-add-sheet').waitFor({ state: 'hidden' });
+    const undo = page.locator('#undo-bar button');
+    await undo.waitFor();
+    assert.equal(await page.evaluate(() => window.counterSeen), 'true');
+    assert.equal(await page.locator('#tally-today-total').textContent(), '¥17.25');
+    assert.equal(await page.locator('#tally-chart-total').textContent(), '¥17.25');
+    assert.equal(await page.locator('#tally-chart-progress').getAttribute('value'), '9');
+    // A fractional translate can report 43.999996px mid-flight for a 44px
+    // button. Check the actual hit area now and its final geometry at rest.
+    assert.ok(await undo.evaluate(el => el.offsetHeight >= 44 && el.offsetWidth >= 44));
+    await undo.evaluate(el => Promise.all(el.parentElement.getAnimations().map(animation => animation.finished)));
+    const box = await undo.boundingBox();
+    assert.ok(box.y < 160 && box.height >= 44 && box.width >= 44 && box.x >= 0 && box.x + box.width <= width, JSON.stringify(box));
+    assert.equal((await stored(page)).records.length, 2);
+    await press('#undo-bar button');
+    assert.deepEqual((await stored(page)).records.map(r => r.id), ['seed']);
+    assert.equal(await page.locator('#tally-today-total').textContent(), '¥10.00');
+    assert.ok(await page.locator('#undo-bar.undo-notice').evaluate(el => {
+      const style = getComputedStyle(el);
+      return style.paddingLeft === style.paddingRight;
+    }));
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.locator('.paper-counter, .paper-menu-flight').first().waitFor({ state: 'detached' });
+    await page.evaluate(() => { window.paperEffects = []; window.counterSeen = null; });
+    await press('#tally-tools summary');
+    await press('#tally-tools summary');
+    await press('[data-tally-view="shared"]');
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.deepEqual(await page.evaluate(() => [window.paperEffects, window.counterSeen]), [[], null]);
+    assert.equal(await page.locator('#tally-chart-total').textContent(), '¥0.00');
+    assert.deepEqual(errors, []);
+  }
+});
+
+test('Pure Paper quick-entry undo checks the current record, workspace and storage before changing anything', async t => {
+  const base = await startServer(t), browser = await launch(t);
+  const { page, errors } = await guestPage(browser, t, { viewport: { width: 1440, height: 900 } }, { baseCurrency: 'CNY', records: [] });
+  await page.goto(base + '/tally.html');
+  await page.click('#tally-quick-options summary');
+  async function save(amount) {
+    await page.fill('#tally-quick-amount', amount);
+    await page.fill('#tally-quick-category', 'Books');
+    await page.click('.tally-quick-submit');
+    await page.locator('#undo-bar button').waitFor();
+  }
+  await save('12');
+  await page.evaluate(() => {
+    const book = JSON.parse(localStorage.getItem('tally-book-v1'));
+    book.records.unshift({ ...book.records[0], id: 'elsewhere', amount: 9 });
+    localStorage.setItem('tally-book-v1', JSON.stringify(book));
+  });
+  await page.click('#undo-bar button');
+  assert.deepEqual((await stored(page)).records.map(r => r.id), ['elsewhere']);
+  await save('17');
+  await page.evaluate(() => {
+    const book = JSON.parse(localStorage.getItem('tally-book-v1'));
+    book.records[0].note = 'changed in another tab';
+    localStorage.setItem('tally-book-v1', JSON.stringify(book));
+  });
+  const changed = await stored(page);
+  await page.click('#undo-bar button');
+  assert.deepEqual(await stored(page), changed);
+  assert.match(await page.locator('#undo-bar').textContent(), /changed/i);
+  await save('19');
+  const saved = await stored(page);
+  await page.evaluate(() => {
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'tally-book-v1') throw new DOMException('Full', 'QuotaExceededError');
+      return original.call(this, key, value);
+    };
+    try { document.querySelector('#undo-bar button').click(); }
+    finally { Storage.prototype.setItem = original; }
+  });
+  assert.deepEqual(await stored(page), saved);
+  assert.match(await page.locator('#undo-bar').textContent(), /Could not undo/);
+  await save('24');
+  const locked = await stored(page);
+  await page.evaluate(() => { document.documentElement.dataset.workspaceLocked = 'true'; document.querySelector('#undo-bar button').click(); });
+  assert.deepEqual(await stored(page), locked);
+  await page.evaluate(() => { delete document.documentElement.dataset.workspaceLocked; });
+  await save('25');
+  await page.evaluate(() => {
+    localStorage.setItem('daily-space-auth-v1', JSON.stringify({ email: 'other@example.com', provider: 'Google' }));
+    localStorage.setItem('tally-book-v1', JSON.stringify({ baseCurrency: 'CNY', records: [] }));
+    window.dispatchEvent(new CustomEvent('daily-space-auth-updated'));
+  });
+  assert.equal(await page.locator('.paper-counter,.paper-menu-flight,.undo-bar:not([hidden])').count(), 0);
+  assert.deepEqual((await stored(page)).records, []);
+  assert.deepEqual(errors, []);
+});

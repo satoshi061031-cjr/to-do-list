@@ -226,3 +226,44 @@ body.todo-mobile.phone-widget-home:not(.task-selecting).has-consolidated-filters
 @media (prefers-reduced-motion:reduce) {
   body.personal-workbench .today-tasks #add-form .add-form-row > * {transition:none;}
 }
+
+/* Empty menu material only. Native controls retain their position and focus. */
+.paper-menu-flight {
+  position:fixed;
+  z-index:120;
+  pointer-events:none;
+  transform-origin:0 0;
+  box-sizing:border-box;
+}
+
+/* Follow the real pressed button without adding a second hit target. */
+body .layout :is(.segmented-control,#calendar-views,#tally-view-switch,#tally-layout-switch) > button[aria-pressed=true] {
+  position:relative;
+  isolation:isolate;
+  background:transparent;
+  &::after {
+    content:"";
+    position:absolute;
+    inset:auto auto 0 calc(50% - 2.5px);
+    width:5px;
+    height:5px;
+    margin:0;
+    z-index:-1;
+    pointer-events:none;
+    border-radius:var(--radius-pill);
+    transform:none;
+    background:var(--primary);
+  }
+}
+@media (min-width:820px) {
+  body:not(.has-mobile-dock) .layout :is(.segmented-control,#calendar-views,#tally-view-switch,#tally-layout-switch) > button[aria-pressed=true]::after {
+    inset:2px var(--mark-edge, 0px);
+    width:auto;
+    height:auto;
+    background:color-mix(in srgb,var(--text) var(--mark-ink, 12%),var(--bg));
+  }
+  .task-planning-tabs {
+    --mark-edge:-6px;
+    --mark-ink:6%;
+  }
+}

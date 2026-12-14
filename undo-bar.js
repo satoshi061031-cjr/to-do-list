@@ -1,5 +1,5 @@
 /**
- * Shared undo bar for instant deletes (Todo, Tally, Calendar).
+ * Shared undo bar for reversible actions (Todo, Tally, Calendar).
  * One bar at a time; a new offer replaces the pending one.
  */
 (function () {
@@ -9,6 +9,8 @@
   let textEl = null;
   let actionEl = null;
   let timer = null;
+  let leaving = null;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   /** @type {null | (() => void)} */
   let pendingUndo = null;
 
@@ -26,11 +28,15 @@
 
     actionEl = document.createElement("button");
     actionEl.type = "button";
-    actionEl.className = "btn btn-primary undo-bar-action";
+    actionEl.className = "undo-bar-action";
     actionEl.textContent = "Undo";
     actionEl.addEventListener("click", runUndo);
 
-    bar.append(textEl, actionEl);
+    const tick = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    tick.setAttribute("viewBox", "0 0 20 20");
+    tick.setAttribute("aria-hidden", "true");
+    tick.innerHTML = '<path d="m4 10 4 4 8-8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>';
+    bar.append(tick, textEl, actionEl);
     document.body.appendChild(bar);
     return bar;
   }
@@ -41,50 +47,39 @@
     timer = null;
   }
 
-  /**
-   * Sit above the dock when it is in phone mode. Measuring beats a breakpoint:
-   * the dock flips to a side rail at a width the bar would otherwise guess at.
-   */
-  function clearBottomChrome() {
-    let chromeTop = window.innerHeight;
-    for (const element of document.querySelectorAll(".bento-rail, .m-add-bar, .calendar-capture-bar, #tally-add-open, .mail-batch-bar, .task-batch-bar")) {
-      if (getComputedStyle(element).visibility === "hidden") continue;
-      const rect = element.getBoundingClientRect();
-      if (rect.height > 0 && rect.height < window.innerHeight * 0.4 && window.innerHeight - rect.bottom < 180) {
-        chromeTop = Math.min(chromeTop, rect.top);
-      }
-    }
-    bar.style.bottom = chromeTop < window.innerHeight ? `${window.innerHeight - chromeTop + 21}px` : "";
+  function reposition() {
+    if (!bar || bar.hidden) return;
+    const header = document.querySelector(".page-action-cluster")?.getBoundingClientRect();
+    const modes = document.getElementById("tally-view-switch")?.getBoundingClientRect();
+    const compact = document.body.classList.contains("has-mobile-dock") || innerWidth < 820;
+    // Stay below the phone actions even with a native top inset.
+    const retry = document.querySelector(".workspace-save-status button:not([hidden])")?.getBoundingClientRect();
+    const bottom = Math.max(header?.bottom || 0, modes?.bottom || 0, retry?.bottom || 0);
+    const edge = compact && bottom > 0 && bottom < innerHeight / 3 ? bottom + 6 : 0;
+    bar.style.setProperty("--undo-edge", edge + "px");
+    bar.classList.toggle("undo-local", window.DailySpaceView?.owner() === "guest");
   }
 
-  function hide() {
+  function hide(immediate = false) {
     clearTimer();
     pendingUndo = null;
     if (!bar) return;
-    const wasVisible = !bar.hidden;
+    leaving?.remove();
+    leaving = null;
+    if (!bar.hidden && !immediate && !reduced.matches && bar.animate) {
+      const ghost = bar.cloneNode(true);
+      ghost.removeAttribute("id"); ghost.removeAttribute("role"); ghost.removeAttribute("aria-live");
+      ghost.setAttribute("aria-hidden", "true"); ghost.inert = true;
+      ghost.style.animation = "none";
+      bar.after(ghost);
+      leaving = ghost;
+      const animation = ghost.animate([{ opacity: 1 }, { opacity: 0, translate: "0 -6px" }],
+        { duration: 155, easing: "ease-in" });
+      const remove = () => { ghost.remove(); if (leaving === ghost) leaving = null; };
+      animation.finished.then(remove, remove);
+    }
     bar.hidden = true;
-    if (wasVisible) leaveAnimation();
-  }
-
-  /**
-   * The real bar hides at once (state stays simple); a non-interactive copy
-   * slides out in its place so the bar does not just vanish.
-   */
-  function leaveAnimation() {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches || typeof bar.animate !== "function") return;
-    const ghost = bar.cloneNode(true);
-    ghost.removeAttribute("id"); ghost.removeAttribute("role"); ghost.removeAttribute("aria-live");
-    ghost.setAttribute("aria-hidden", "true"); ghost.inert = true; ghost.hidden = false;
-    ghost.style.pointerEvents = "none"; ghost.style.animation = "none";
-    bar.after(ghost);
-    const css = getComputedStyle(document.documentElement);
-    // Keep the bar's own centring transform and only add the small drop.
-    const base = getComputedStyle(ghost).transform;
-    const from = base && base !== "none" ? base : "";
-    const animation = ghost.animate([{ opacity: 1, transform: `${from} translateY(0)`.trim() }, { opacity: 0, transform: `${from} translateY(8px)`.trim() }],
-      { duration: parseFloat(css.getPropertyValue("--motion-exit")) || 160, easing: css.getPropertyValue("--ease-in").trim() || "ease-in", fill: "forwards" });
-    const remove = () => ghost.remove();
-    animation.finished.then(remove, remove);
+    textEl.textContent = "";
   }
 
   function runUndo() {
@@ -95,38 +90,36 @@
 
   /**
    * @param {string} message English message; translated through DailySpaceI18n.
-   * @param {() => void} onUndo Restores whatever was just removed.
+   * @param {null | (() => void)} onUndo Optional reversal of the last action.
    */
-  function offer(message, onUndo) {
-    if (typeof onUndo !== "function") return;
+  function show(message, onUndo) {
     ensureBar();
-    clearTimer();
+    hide(true);
+    void bar.offsetWidth;
     const owner = window.DailySpaceView?.owner();
-    pendingUndo = () => { if (window.DailySpaceView?.owner() === owner) onUndo(); };
+    pendingUndo = onUndo ? () => { if (window.DailySpaceView?.owner() === owner) onUndo(); } : null;
+    actionEl.hidden = !pendingUndo;
+    bar.classList.toggle("undo-notice", !pendingUndo);
     textEl.textContent = message;
-    // A second offer while the bar is showing replays its entrance, so the change is noticed.
-    if (!bar.hidden) { bar.style.animation = "none"; void bar.offsetWidth; bar.style.removeProperty("animation"); }
     bar.hidden = false;
-    clearBottomChrome();
+    reposition();
     if (window.DailySpaceI18n && typeof window.DailySpaceI18n.apply === "function") {
       window.DailySpaceI18n.apply(bar);
     }
-    timer = window.setTimeout(hide, VISIBLE_MS);
+    timer = window.setTimeout(hide, pendingUndo ? VISIBLE_MS : 2600);
   }
 
   document.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || !pendingUndo) return;
+    if (event.key !== "Escape" || !bar || bar.hidden) return;
     hide();
   });
 
-  let positionFrame = 0;
-  function reposition() {
-    if (!bar || bar.hidden || positionFrame) return;
-    positionFrame = requestAnimationFrame(() => { positionFrame = 0; if (bar && !bar.hidden) clearBottomChrome(); });
+  function offer(message, onUndo) {
+    if (typeof onUndo === "function") show(message, onUndo);
   }
   window.addEventListener("resize", reposition);
-
-  window.addEventListener("daily-space-auth-updated", hide);
-
-  window.DailySpaceUndo = { offer, hide, reposition };
+  window.addEventListener("daily-space-auth-updated", () => hide(true));
+  window.addEventListener("pagehide", () => hide(true));
+  reduced.addEventListener("change", () => leaving?.remove());
+  window.DailySpaceUndo = { offer, hide, reposition, notify: message => show(message, null) };
 })();

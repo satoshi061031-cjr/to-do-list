@@ -174,51 +174,52 @@ body.has-notif-bell .language-toggle {
 .undo-bar {
   position: fixed;
   left: 50%;
-  bottom: var(--space-lg);
+  top: max(var(--undo-edge, 0px), calc(env(safe-area-inset-top, 0px) + var(--space-md)));
   z-index: 225;
   display: flex;
   align-items: center;
-  gap: var(--space-md);
-  width: min(26rem, calc(100vw - 2rem));
-  padding: var(--space-sm) var(--space-sm) var(--space-sm) var(--space-md);
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-pill);
-  background: var(--glass-strong);
+  gap: var(--space-sm);
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--space-md));
+  min-height: var(--touch-target);
+  box-sizing: border-box;
+  padding: var(--space-xs) var(--space-sm) var(--space-xs) var(--space-md);
+  border: 1px solid var(--quiet-line);
+  border-radius: var(--radius-md);
+  background: var(--panel-fill);
   box-shadow: var(--shadow-pop);
   color: var(--text);
-  /* Slide only. A throttled tab that never advances the animation still shows
-     an opaque bar, which matters when the message is the only path to undo. */
+  pointer-events: none;
   transform: translateX(-50%);
-  animation: undo-bar-in var(--motion-base) var(--ease-out);
 }
-
-.undo-bar[hidden] {
-  display: none;
-}
-
-@keyframes undo-bar-in {
-  from {
-    transform: translate(-50%, 0.5rem);
-  }
-}
-
-.undo-bar-text {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--type-body-size);
-  letter-spacing: var(--type-body-tracking);
-}
-
+.undo-bar[hidden], .undo-bar [hidden], .undo-notice svg { display: none; }
+.undo-bar.undo-notice { padding-inline: var(--space-md); }
+.undo-bar svg { width: 20px; height: 20px; flex: none; color: var(--success); }
+.undo-bar-text { min-width: 0; overflow-wrap: anywhere; font-size: var(--type-meta-size); }
 .undo-bar-action {
-  flex-shrink: 0;
-  min-height: 2.75rem;
-  padding-inline: 1.15rem;
+  flex: none;
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
+  padding-inline: var(--space-sm);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--primary);
+  font: inherit;
+  font-weight: var(--type-action-weight);
+  cursor: pointer;
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .undo-bar {
-    animation: none;
-  }
+#undo-bar .undo-bar-action { pointer-events: auto; }
+.undo-bar-action:hover { background: var(--surface-soft); }
+.undo-bar-action:focus-visible { outline: 2px solid var(--primary); }
+@media (max-width: 819px) {
+  .undo-bar { top: max(var(--undo-edge, 0px), calc(env(safe-area-inset-top, 0px) + 67px)); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .undo-bar { animation: undo-bar-in 290ms var(--ease-continuity); }
+}
+@keyframes undo-bar-in {
+  from { transform: translate(-50%, -12px); opacity: .35; }
 }
 
 .notif-bell {
