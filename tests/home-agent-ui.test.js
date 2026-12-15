@@ -123,7 +123,7 @@ test('Home Agent draft boundaries', async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium',
     args:process.env.CHROMIUM_NO_SANDBOX==='1'?['--no-sandbox']:[]});
   t.after(()=>browser.close());
-  async function fixture(t,message,setup) {
+  async function fixture(t,message,setup,expectDraft=true) {
     const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
     t.after(()=>page.close());
     page.setDefaultTimeout(6000);
@@ -136,9 +136,73 @@ test('Home Agent draft boundaries', async t=>{
     await page.goto(base+'/todo-m.html');
     await page.fill('#home-chat input',message);
     await page.press('#home-chat input','Enter');
-    await page.waitForSelector('.home-commit');
+    if (expectDraft) await page.waitForSelector('.home-commit');
+    else await page.waitForFunction(()=>document.querySelector('.todo-agent-msg-assistant') && !document.querySelector('.todo-agent-send').disabled);
     return page;
   }
+  const original = '请帮我把明天下午四点的复习计划放到日历里。';
+  const claim = '好的，我已在日历中为您添加了明天下午四点的复习计划提醒。';
+  function model(reply,actions=[]) {
+    return async p=>{
+      await p.route('**/api/agent/status',r=>r.fulfill({json:{configured:true}}));
+      await p.route('**/api/agent',r=>r.fulfill({json:{reply,actions}}));
+    };
+  }
+  const records = page=>page.evaluate(()=>[
+    JSON.parse(localStorage.getItem('calendar-app-v1'))?.reminders || [],
+    JSON.parse(localStorage.getItem('todo-app-v2'))?.todos || [],
+  ]);
+  await t.test('calendar request in natural Chinese stages tomorrow at 16:00 before explicit confirmation',async t=>{
+    const page=await fixture(t,original,model(claim),false);
+    const tomorrow=await page.evaluate(()=>{
+      const d=new Date();
+      d.setDate(d.getDate()+1);
+      return new Intl.DateTimeFormat('sv-SE').format(d);
+    });
+    assert.deepEqual(await records(page),[[],[]]);
+    assert.doesNotMatch(await page.innerText('#todo-agent-messages'),/为您添加了/);
+    assert.equal(await page.locator('.home-entry').count(),1);
+    const draft=await page.innerText('.home-entry');
+    assert.ok(draft.includes(tomorrow));
+    assert.match(draft,/16:00/);
+    assert.match(draft,/复习计划/);
+    await page.locator('.home-commit').evaluate(b=>{b.click();b.click();});
+    const [events,tasks]=await records(page);
+    assert.deepEqual(events.map(e=>[e.date,e.startTime,e.text]),[[tomorrow,'16:00','复习计划']]);
+    assert.equal(tasks.length,1);
+    assert.equal(events[0].linkedTodoId,tasks[0].id);
+    await page.click('.home-undo');
+    assert.deepEqual(await records(page),[[],[]]);
+  });
+  await t.test('text-only success without actions is rejected, not remembered as an execution',async t=>{
+    const page=await fixture(t,'请在日历中安排一次复习',model(claim),false);
+    const reply=await page.innerText('.todo-agent-msg-assistant');
+    assert.doesNotMatch(reply,/为您添加了/);
+    assert.match(reply,/未执行/);
+    assert.doesNotMatch(await page.evaluate(()=>sessionStorage.getItem('dayfly-agent-tab-chat-v1')||''),/为您添加了/);
+    assert.deepEqual(await records(page),[[],[]]);
+  });
+  await t.test('read-only completion summaries remain available without a write receipt',async t=>{
+    const page=await fixture(t,'帮我总结今天的完成情况',model('今天已完成 0 项任务。'),false);
+    assert.match(await page.innerText('.todo-agent-msg-assistant'),/今天已完成 0 项任务。/);
+    assert.deepEqual(await records(page),[[],[]]);
+  });
+  await t.test('partial execution reports actual counts instead of claiming all succeeded',async t=>{
+    const page=await fixture(t,'添加阅读并完成另一项任务',model('全部完成。',[
+      {type:'todo_add',text:'阅读',dueDate:null},
+      {type:'todo_complete',matchText:'missing'},
+    ]),false);
+    const reply=await page.innerText('.todo-agent-msg-assistant');
+    assert.doesNotMatch(reply,/全部完成/);
+    assert.match(reply,/已执行 1 项改动。 未执行项数：1/);
+    assert.deepEqual((await records(page))[1].map(task=>task.text),['阅读']);
+  });
+  await t.test('a failed apply never presents a model success as a receipt',async t=>{
+    const page=await fixture(t,'把不存在的任务标为完成',model('已完成任务。',[{type:'todo_complete',matchText:'missing'}]),false);
+    assert.match(await page.innerText('.todo-agent-msg-assistant'),/未执行/);
+    assert.doesNotMatch(await page.innerText('.todo-agent-msg-assistant'),/已完成任务/);
+    assert.deepEqual(await records(page),[[],[]]);
+  });
   await t.test('configured agent cannot replace explicit drafts with a text-only success reply',async t=>{
     let requests=0;
     const page=await fixture(t,'午饭花了 25，明天下午三点提醒我交作业，顺便记一下周末想去槟城。',async p=>{

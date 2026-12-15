@@ -403,14 +403,35 @@
       if (!Array.isArray(data.actions) || typeof data.reply !== 'string') throw new Error('Invalid agent response.');
       mayFallback = false; connection = 'verified';
       if (home?.propose(data.actions,thinking)) return;
-      const applied = applyConfirmed(data.actions, request);
-      if (!isCurrent(request)) return;
-      if (applied === null) { thinking.textContent = t('Cancelled. No changes were applied.', '已取消，未执行任何修改。'); restoreInput(message); return; }
-      const count = applied.filter(action => action && action.ok !== false).length;
-      thinking.textContent = (data.reply.trim() || t('Done.', '已完成。')) + (applied.length ? `\n\n${t('Applied', '已执行')} ${count} ${t('change(s).', '项改动。')}` : '');
+      // Model prose is never proof of a write. Keep read-only answers and their references.
+      const reply = data.reply.trim();
+      if (!data.actions.length) {
+        const requestedChange = /^(?:请|please\s+)?(?:帮我|替我|麻烦)?(?:把.{1,80}(?:放到|加入|改成|移到|标为)|记账|新增|添加|创建|删除|安排|提醒我|在日历.{0,8}(?:添加|安排|创建)|(?:add|create|schedule|move|delete|save|remind|update)\b)/i.test(message);
+        const claimsChange = /(?:我已(?:经)?.{0,24}|已(?:经)?(?:为你|为您|帮你)?)(?:添加|安排好|记下|创建|更新|修改|写入|保存|删除|加入|设置)|(?:安排|添加|记|保存|设置)好了|^(?:已完成[。！!]?|done[.!]?)$|\bi(?:['’]ve| have)? (?:added|scheduled|saved|updated|created|deleted|completed)\b/i.test(reply);
+        if (!reply || claimsChange || requestedChange) {
+          thinking.textContent = t('No changes made. No action was proposed. Check the details and try again.', '未执行任何修改。没有生成可确认的操作，请核对内容后重试。');
+          restoreInput(message);
+          return;
+        }
+        thinking.textContent = reply + '\n\n' + t('Reply only. No changes made.', '仅回复，未执行任何修改。');
+      } else {
+        const applied = applyConfirmed(data.actions, request);
+        if (!isCurrent(request)) return;
+        if (applied === null) { thinking.textContent = t('Cancelled. No changes were applied.', '已取消，未执行任何修改。'); restoreInput(message); return; }
+        const count = applied.filter(action => action?.ok === true).length;
+        if (!count) {
+          thinking.textContent = t('No changes made. Check the target and try again.', '未执行任何修改，请核对操作对象后重试。');
+          restoreInput(message);
+          return;
+        }
+        const receipt = t('Applied', '已执行') + ' ' + count + ' ' + t('change(s).', '项改动。');
+        const failed = data.actions.length - count;
+        thinking.textContent = failed ? receipt + t(' Not applied: ', ' 未执行项数：') + failed
+          : [reply, receipt].filter(Boolean).join('\n\n');
+      }
       const sources = window.DailySpaceAgentSources?.resolve(context, data.sources) || [];
       appendSources(thinking,sources);
-      if (!applied.length || count) storeTurn(message,thinking.firstChild.textContent,sources);
+      storeTurn(message,thinking.firstChild.textContent,sources);
     } catch (error) {
       if (!isCurrent(request)) return;
       connection = 'error';

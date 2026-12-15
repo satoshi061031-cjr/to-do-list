@@ -307,3 +307,7 @@ test("Home Agent accepts explicit note bodies without model-supplied ids or link
     {type:"note_add",body:" "},
   ]}).actions,[{type:"note_add",body:"New idea"}]);
 });
+
+test("missing reply and discarded action do not imply successful execution", () => {
+  assert.deepEqual(normalizeGlobalResult({actions:[{type:"unknown"}]}), {reply:"",actions:[]});
+});

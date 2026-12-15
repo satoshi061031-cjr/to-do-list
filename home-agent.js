@@ -268,6 +268,7 @@ window.mountHomeAgent = function ({t, owner, usable, open, send, panelInput, mes
     if (!parts.length || parts.length>16) return [];
     const rows = [];
     for (const part of parts) {
+      const calendar = part.match(/^(?:请)?(?:帮我)?(?:把|将)\s*(.+?)(?:放到|放进|加到|加入|添加到|安排到|写入)日历(?:里|中)?$/);
       const memo = part.match(/^(?:顺便|帮我)?(?:记一下|记笔记|笔记[:：]|note[: ])\s*(.+)$/i);
       const cost = part.match(/^(?:今天)?(.{0,60}?)(?:花了?|消费|支付|spent)\s*(RM|MYR|CNY|USD|SGD|HKD|EUR|JPY|GBP|CN¥)?\s*(\d+(?:\.\d+)?)\s*(元|人民币|马币|美元)?$/i);
       if (memo) rows.push({type:note,body:memo[1]});
@@ -276,10 +277,10 @@ window.mountHomeAgent = function ({t, owner, usable, open, send, panelInput, mes
         const currency = ({RM:'MYR','CN¥':'CNY'})[code] || code || ({元:'CNY',人民币:'CNY',马币:'MYR',美元:'USD'})[cost[4]];
         rows.push({type:expense,amount:Number(cost[3]),currency,date:window.DailySpaceAgentData.todayIso(),
           category:/饭|餐|咖啡/.test(cost[1])?t('Food','餐饮'):t('Other','其他'),note:cost[1].trim()});
-      } else if (/提醒我|remind me/i.test(part)) {
-        const parsed = quick(part);
+      } else if (calendar || /提醒我|remind me/i.test(part)) {
+        const parsed = quick(calendar ? calendar[1] : part);
         if (!parsed?.dueDate || parsed.repeat) return [];
-        rows.push({type:event,date:parsed.dueDate,startTime:parsed.dueTime,text:parsed.text.replace(/提醒我|remind me( to)?/i,'').trim()});
+        rows.push({type:event,date:parsed.dueDate,startTime:parsed.dueTime,text:calendar ? parsed.text.trim().replace(/^的\s*/,'') : parsed.text.replace(/提醒我|remind me( to)?/i,'').trim()});
       } else return [];
     }
     return rows;
