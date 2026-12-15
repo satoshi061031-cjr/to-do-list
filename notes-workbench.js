@@ -245,7 +245,8 @@
       categoryMenu.controller = controller;
       window.addEventListener('resize',place,{signal:controller.signal});
       document.addEventListener('scroll',place,{capture:true,signal:controller.signal});
-      if (createOnly) input.focus(); else (popup.querySelector('button') || input).focus({preventScroll:true});
+      if (createOnly || !popup.querySelector('[aria-pressed]')) input.focus({preventScroll:true});
+      else popup.querySelector('[aria-pressed]').focus({preventScroll:true});
     }
     function stream() {
       const expanded = new Set();

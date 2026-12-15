@@ -82,3 +82,41 @@ body :is(.auth-card, .shortcuts-sheet-panel, .todo-agent-panel, .mail-booking-pa
 
 .rail-account {display:grid;place-items:center;flex:none;width:var(--touch-target);height:var(--touch-target);color:var(--text-muted);background:transparent;border:0;border-radius:var(--radius-sm);cursor:pointer}
 .rail-account:is(:hover,:focus-visible) {background:var(--surface-muted);color:var(--text)}
+
+/* Cross-page Agent receipts and multi-item previews. */
+.home-plan {flex:none;overflow-wrap:anywhere;font-size:var(--type-task-size)}
+.home-plan button {
+  min-width:var(--touch-target);
+  min-height:var(--touch-target);
+  padding-inline:var(--space-sm);
+  border:0;
+  color:var(--text-muted);
+  background:none;
+  font-size:var(--type-meta-size);
+}
+.home-plan .home-commit {
+  float:right;
+  background:var(--text);
+  color:var(--bg);
+  padding-inline:var(--space-md);
+  border-radius:var(--radius-pill);
+}
+.home-entry {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:var(--space-sm);
+  padding-block:var(--space-sm);
+  border-bottom:1px solid var(--quiet-line);
+}
+.home-entry>div {min-width:0}
+.home-entry small,.home-plan label,.home-feedback {color:var(--text-muted);font-size:var(--type-meta-size)}
+.home-entry:last-of-type,.home-plan label {margin-bottom:var(--space-sm)}
+.home-plan label {display:block}
+.home-plan input {width:100%;min-width:0;min-height:var(--touch-target);font-size:var(--type-body-size)}
+.home-feedback {clear:both;margin:0;padding-top:var(--space-sm)}
+.home-entry .home-warning {color:var(--danger)}
+
+.home-plan .home-undo { color:var(--primary); padding-inline:var(--space-xs); }
+.home-plan .home-undo:hover { text-decoration:underline; }
+.home-feedback:empty { display:none; }

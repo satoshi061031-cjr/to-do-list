@@ -24,7 +24,8 @@ test('Home Agent stages, revises, commits and undoes real workspace records', {t
   });
   const go = route=>page.goto(base+'/'+route+'.html');
   const get = ()=>page.evaluate(()=>['tally-book-v1','calendar-app-v1','dayfly-notes-v1'].map(k=>JSON.parse(localStorage.getItem(k))));
-  const send = async (s,selector='#home-chat input')=>{
+  const send = async (s,selector='.todo-agent-input')=>{
+    if(await page.isVisible('.home-chat-open')) await page.tap('.home-chat-open');
     await page.fill(selector,s);
     await page.press(selector,'Enter');
     await page.waitForFunction(()=>!document.querySelector('.todo-agent-send').disabled);
@@ -47,7 +48,7 @@ test('Home Agent stages, revises, commits and undoes real workspace records', {t
   await follow('改到五点');
   assert.match(await page.innerText('#todo-agent-messages'),/已调整.*17:00/);
   await close();
-  assert.match(await page.getAttribute('#home-chat input','placeholder'),/告诉/);
+  assert.match(await page.innerText('.home-chat-open'),/告诉/);
   await open();
   await edit(0);
   await page.fill('.home-plan [name=amount]','0');await commit();
@@ -108,12 +109,12 @@ test('Home Agent stages, revises, commits and undoes real workspace records', {t
   assert.match(await page.innerText('.home-feedback'),/变更/);
   assert.deepEqual(await get(),changed);
   assert.deepEqual(changed[1],protectedRows[1]);
-  await close();await page.fill('#home-chat input','private draft');
+  await close();await page.tap('.home-chat-open');await page.fill('.todo-agent-input','private draft');
   await page.evaluate(()=>{
     localStorage.setItem('daily-space-auth-v1',JSON.stringify({email:'b@example.test'}));
     window.dispatchEvent(new CustomEvent('daily-space-auth-updated'));
   });
-  assert.equal(await page.inputValue('#home-chat input'),'');
+  assert.equal(await page.inputValue('.todo-agent-input'),'');
   assert.equal(await page.locator('.home-undo').count(),0);
   assert.deepEqual(errors,[]);
 });
@@ -123,7 +124,7 @@ test('Home Agent draft boundaries', async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium',
     args:process.env.CHROMIUM_NO_SANDBOX==='1'?['--no-sandbox']:[]});
   t.after(()=>browser.close());
-  async function fixture(t,message,setup,expectDraft=true) {
+  async function fixture(t,message,setup,expectDraft=true,prepare) {
     const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
     t.after(()=>page.close());
     page.setDefaultTimeout(6000);
@@ -134,8 +135,10 @@ test('Home Agent draft boundaries', async t=>{
     });
     if (setup) await setup(page);
     await page.goto(base+'/todo-m.html');
-    await page.fill('#home-chat input',message);
-    await page.press('#home-chat input','Enter');
+    await page.tap('.home-chat-open');
+    if (prepare) await prepare(page);
+    await page.fill('.todo-agent-input',message);
+    await page.press('.todo-agent-input','Enter');
     if (expectDraft) await page.waitForSelector('.home-commit');
     else await page.waitForFunction(()=>document.querySelector('.todo-agent-msg-assistant') && !document.querySelector('.todo-agent-send').disabled);
     return page;
@@ -152,25 +155,28 @@ test('Home Agent draft boundaries', async t=>{
     JSON.parse(localStorage.getItem('calendar-app-v1'))?.reminders || [],
     JSON.parse(localStorage.getItem('todo-app-v2'))?.todos || [],
   ]);
-  await t.test('calendar request in natural Chinese stages tomorrow at 16:00 before explicit confirmation',async t=>{
+  await t.test('calendar request in natural Chinese saves tomorrow at 16:00 and corrects the linked task',async t=>{
     const page=await fixture(t,original,model(claim),false);
     const tomorrow=await page.evaluate(()=>{
       const d=new Date();
       d.setDate(d.getDate()+1);
       return new Intl.DateTimeFormat('sv-SE').format(d);
     });
-    assert.deepEqual(await records(page),[[],[]]);
+    assert.equal(await page.locator('.home-commit').count(),0);
     assert.doesNotMatch(await page.innerText('#todo-agent-messages'),/为您添加了/);
-    assert.equal(await page.locator('.home-entry').count(),1);
-    const draft=await page.innerText('.home-entry');
-    assert.ok(draft.includes(tomorrow));
-    assert.match(draft,/16:00/);
-    assert.match(draft,/复习计划/);
-    await page.locator('.home-commit').evaluate(b=>{b.click();b.click();});
+    assert.match(await page.innerText('#todo-agent-messages'),/已保存.*16:00/);
     const [events,tasks]=await records(page);
     assert.deepEqual(events.map(e=>[e.date,e.startTime,e.text]),[[tomorrow,'16:00','复习计划']]);
     assert.equal(tasks.length,1);
     assert.equal(events[0].linkedTodoId,tasks[0].id);
+    await page.fill('.todo-agent-input','改到五点');
+    await page.press('.todo-agent-input','Enter');
+    await page.getByText(/已更新.*17:00/).waitFor();
+    const [later,linked]=await records(page);
+    assert.deepEqual(later.map(r=>[r.id,r.startTime]),[[events[0].id,'17:00']]);
+    assert.deepEqual(linked.map(r=>[r.id,r.dueTime]),[[tasks[0].id,'17:00']]);
+    await page.click('.home-undo');
+    assert.deepEqual(await records(page),[events,tasks]);
     await page.click('.home-undo');
     assert.deepEqual(await records(page),[[],[]]);
   });
@@ -226,46 +232,58 @@ test('Home Agent draft boundaries', async t=>{
     assert.deepEqual(await times(),[]);
   });
   await t.test('missing stores can create and undo one linked reminder',async t=>{
-    const page=await fixture(t,'明天下午三点提醒我交作业');
-    // Startup normally seeds these keys. Exercise the missing-key path at confirmation.
-    await page.evaluate(()=>{
+    const page=await fixture(t,'明天下午三点提醒我交作业',null,false,p=>p.evaluate(()=>{
       localStorage.removeItem('todo-app-v2');
       localStorage.removeItem('calendar-app-v1');
-    });
+    }));
     const read=()=>page.evaluate(()=>[JSON.parse(localStorage.getItem('todo-app-v2'))?.todos,
       JSON.parse(localStorage.getItem('calendar-app-v1'))?.reminders]);
-    await page.click('.home-commit');
     const [tasks,events]=await read();
     assert.equal(events?.length,1);
     assert.equal(tasks?.length,1);
     assert.equal(events[0].text,'交作业');
     assert.equal(events[0].startTime,'15:00');
     assert.equal(events[0].linkedTodoId,tasks[0].id);
+    await page.fill('.todo-agent-input','改到五点');
+    await page.press('.todo-agent-input','Enter');
+    await page.getByText(/已更新.*17:00/).waitFor();
+    const [later,linked]=await records(page);
+    assert.deepEqual(later.map(r=>[r.id,r.startTime]),[[events[0].id,'17:00']]);
+    assert.deepEqual(linked.map(r=>[r.id,r.dueTime]),[[tasks[0].id,'17:00']]);
+    await page.click('.home-undo');
+    assert.deepEqual(await records(page),[events,tasks]);
     assert.equal(tasks[0].sourceReminderId,events[0].id);
     await page.click('.home-undo');
     assert.deepEqual(await read(),[[],[]]);
   });
   await t.test('malformed stored tasks still block reminder creation without losing data',async t=>{
-    const page=await fixture(t,'明天下午三点提醒我交作业');
-    await page.evaluate(()=>localStorage.setItem('todo-app-v2',JSON.stringify({todos:{legacy:true}})));
-    const read=()=>page.evaluate(()=>['todo-app-v2','calendar-app-v1'].map(k=>localStorage.getItem(k)));
-    const before=await read();
-    await page.click('.home-commit');
-    assert.match(await page.innerText('.home-feedback'),/变更/);
-    assert.deepEqual(await read(),before);
+    const read=p=>p.evaluate(()=>['todo-app-v2','calendar-app-v1'].map(k=>localStorage.getItem(k)));
+    let before;
+    const page=await fixture(t,'明天下午三点提醒我交作业',null,false,async p=>{
+      await p.evaluate(()=>localStorage.setItem('todo-app-v2',JSON.stringify({todos:{legacy:true}})));
+      before=await read(p);
+    });
+    assert.match(await page.innerText('#todo-agent-messages'),/变更/);
+    assert.deepEqual(await read(page),before);
   });
-  await t.test('zero follow-up warns immediately and preserves last valid amount through confirmation',async t=>{
-    const page=await fixture(t,'午饭花了 25');
+  await t.test('questions, foreign currency without a rate and model proposals do not write silently',async t=>{
+    for (const message of ['如果午饭花了25','午饭花了 USD 25','帮我登记车费']) {
+      const page=await fixture(t,message,model('已记账',[{type:'tally_add_expense',date:'2026-01-02',category:'交通',amount:25,currency:'CNY'}]),true,
+        p=>p.evaluate(()=>localStorage.setItem('tally-book-v1',JSON.stringify({baseCurrency:'CNY',records:[]}))));
+      assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('tally-book-v1')).records),[]);
+    }
+  });
+  await t.test('zero follow-up warns immediately and preserves last valid amount after saving',async t=>{
+    const page=await fixture(t,'午饭花了 25',null,false);
     for(const phrase of ['金额改为 28','金额改成 0','把金额改成 0.00']){
       await page.fill('.todo-agent-input',phrase);
       await page.press('.todo-agent-input','Enter');
       await page.waitForFunction(()=>!document.querySelector('.todo-agent-send').disabled);
       if(phrase.includes('0')) assert.match(await page.locator('.todo-agent-msg-assistant').last().innerText(),/金额必须大于 0/);
-      assert.match(await page.innerText('.home-entry'),/28\.00/);
+      assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('tally-book-v1')).records.map(r=>r.amount)),[28]);
     }
     const amounts=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('tally-book-v1'))?.records?.map(r=>r.amount) || []);
-    assert.deepEqual(await amounts(),[]);
-    await page.click('.home-commit');
+    assert.equal(await page.locator('.home-commit').count(),0);
     assert.deepEqual(await amounts(),[28]);
   });
 });
@@ -294,8 +312,9 @@ test('mobile Agent handles explicit completion and fits the visible keyboard vie
   for(const [label,names,done] of [['unique',['C30','C3'],true],['duplicate',['C3','c3'],false],['partial',['C30'],false]]) {
     await t.test('c3标记完成 · '+label,async t=>{
       const {page,calls}=await setup(t,names);
-      await page.fill('#home-chat input','c3标记完成');
-      await page.press('#home-chat input','Enter');
+      await page.tap('.home-chat-open');
+      await page.fill('.todo-agent-input','c3标记完成');
+      await page.press('.todo-agent-input','Enter');
       await page.waitForFunction(()=>document.querySelector('.todo-agent-msg-assistant') && !document.querySelector('.todo-agent-send').disabled);
       const reply=await page.innerText('.todo-agent-msg-assistant');
       const completed=await page.evaluate(()=>JSON.parse(localStorage.getItem('todo-app-v2')).todos.filter(x=>x.completed).map(x=>x.id));
@@ -304,6 +323,52 @@ test('mobile Agent handles explicit completion and fits the visible keyboard vie
       assert.match(reply,done?/已标记完成/:/未修改/);
     });
   }
+  await t.test('昨天添加116cny记账 saves yesterday locally and supports undo',async t=>{
+    const {page,calls}=await setup(t,[]);
+    await page.evaluate(()=>localStorage.setItem('tally-book-v1',JSON.stringify({baseCurrency:'CNY',records:[]})));
+    const records=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('tally-book-v1')).records);
+    const yesterday=await page.evaluate(()=>{
+      const day=new Date();
+      day.setDate(day.getDate()-1);
+      return new Intl.DateTimeFormat('sv-SE').format(day);
+    });
+    await page.tap('.home-chat-open svg');
+    await page.fill('.todo-agent-input','昨天添加116cny记账');
+    await page.tap('.todo-agent-send');
+    await page.waitForSelector('.home-undo');
+    assert.deepEqual((await records()).map(r=>[r.date,r.amount,r.currency]),[[yesterday,116,'CNY']]);
+    assert.equal(calls(),0);
+    const first=await records();
+    const say=async text=>{
+      await page.fill('.todo-agent-input',text);
+      await page.press('.todo-agent-input','Enter');
+      await page.waitForFunction(()=>!document.querySelector('.todo-agent-send').disabled);
+    };
+    await say('不对，是126，改成餐饮');
+    assert.deepEqual((await records()).map(r=>[r.id,r.amount,r.category]),[[first[0].id,126,'餐饮']]);
+    await say('金额改成 135');
+    assert.equal((await records())[0].amount,135);
+    await page.tap('.home-undo');
+    assert.equal((await records())[0].amount,126);
+    await page.tap('.home-undo');
+    assert.deepEqual(await records(),first);
+    await say('昨天添加116cny记账');
+    assert.deepEqual(await records(),first);
+    await page.locator('.home-plan').getByRole('button',{name:'取消',exact:true}).tap();
+    await page.tap('.home-undo');
+    assert.deepEqual(await records(),[]);
+    await say('午饭花了 25');
+    await page.evaluate(()=>{
+      const book=JSON.parse(localStorage.getItem('tally-book-v1'));
+      book.records[0].amount=38;
+      localStorage.setItem('tally-book-v1',JSON.stringify(book));
+    });
+    await say('金额改为 42');
+    assert.match(await page.innerText('#todo-agent-messages'),/记录已变更/);
+    await page.tap('.home-undo');
+    assert.deepEqual((await records()).map(r=>r.amount),[38]);
+    assert.equal(calls(),0);
+  });
   await t.test('keyboard height and iOS pan keep the composer visible without moving the page',async t=>{
     const {page}=await setup(t,[]);
     async function keyboard(height,top) {
@@ -319,23 +384,83 @@ test('mobile Agent handles explicit completion and fits the visible keyboard vie
       return scrollY;
     });
     assert.ok(y>0);
-    await page.tap('#home-chat input');
+    assert.equal(await page.locator('#home-chat input').count(),0);
+    await page.tap('.home-chat-open');
+    await page.waitForSelector('#todo-agent-panel');
+    assert.equal(await page.evaluate(()=>document.activeElement.matches('.todo-agent-input')),true);
+    assert.equal(await page.evaluate(()=>scrollY),y);
     await keyboard(456,0);
-    const home=await page.locator('#home-chat').boundingBox();
+    const home=await page.locator('.todo-agent-form').boundingBox();
     assert.ok(home.y+home.height<=456,JSON.stringify(home));
-    await page.fill('#home-chat input','明天下午四点提醒我复习');
-    await page.press('#home-chat input','Enter');
-    await page.waitForSelector('.home-commit');
+    await page.fill('.todo-agent-input','明天下午四点提醒我复习');
+    await page.press('.todo-agent-input','Enter');
+    await page.waitForSelector('.home-undo');
     for(const [height,top] of [[456,0],[356,95],[844,0]]){
       await keyboard(height,top);
       for(const selector of ['#todo-agent-panel','.todo-agent-form','.todo-agent-close']){
         const box=await page.locator(selector).boundingBox();
         assert.ok(box.y>=top-1 && box.y+box.height<=top+height+1,selector+JSON.stringify(box));
       }
+      const panel=await page.locator('#todo-agent-panel').boundingBox();
+      const form=await page.locator('.todo-agent-form').boundingBox();
+      assert.equal(panel.width,390);
+      assert.equal(panel.height,height);
+      assert.ok(top+height-form.y-form.height<=18,JSON.stringify(form));
       assert.equal(await page.evaluate(()=>scrollY),y);
     }
     await page.tap('.todo-agent-close');
-    await page.waitForSelector('#home-chat input');
+    await page.waitForSelector('.home-chat-open');
     assert.equal(await page.evaluate(()=>scrollY),y);
   });
+});
+
+test('Quick capture and correction across desktop pages, safe form shortcuts', {timeout:90000}, async t=>{
+  const {base}=await startTestServer(t);
+  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium'});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:1440,height:900},serviceWorkers:'block'});
+  page.setDefaultTimeout(5000);
+  await page.route('https://**/*',r=>r.abort());
+  await page.route('**/api/agent/status',r=>r.fulfill({json:{configured:false}}));
+  await page.addInitScript(()=>{
+    sessionStorage.setItem('daily-space-guest-save-dismissed-v1','1');
+    localStorage.setItem('daily-space-language-v1','zh');
+  });
+  const go=async path=>{
+    await page.goto(base+'/'+path+'.html');
+    await page.locator('[data-workspace-agent]').first().click();
+    await page.waitForSelector('.todo-agent-input');
+  };
+  const say=async text=>{
+    await page.fill('.todo-agent-input',text);
+    await page.press('.todo-agent-input','Enter');
+    await page.waitForFunction(()=>!document.querySelector('.todo-agent-send').disabled);
+  };
+  const notes=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('dayfly-notes-v1'))?.notes?.map(n=>n.body)||[]);
+  await go('todo');
+  await say('记笔记 周五出发');
+  assert.deepEqual(await notes(),['周五出发']);
+  await go('notes');
+  await say('笔记改成周六出发');
+  assert.deepEqual(await notes(),['周六出发']);
+  await page.click('.home-undo');
+  assert.deepEqual(await notes(),['周五出发']);
+  await page.click('.home-undo');
+  assert.deepEqual(await notes(),[]);
+  for(const route of ['calendar','planner','tools','mail','travel','tally']){
+    await go(route);
+    await say('午饭花了 25');
+    await page.waitForSelector('.home-undo');
+    assert.equal(await page.locator('.home-commit').count(),0,route);
+    await page.click('.home-undo');
+    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('tally-book-v1')).records),[],route);
+  }
+  await page.click('.todo-agent-close');
+  await page.click('#tally-add-open');
+  await page.fill('#tally-amount','21');
+  await page.locator('#tally-amount').dispatchEvent('keydown',{key:'Enter',ctrlKey:true,isComposing:true,bubbles:true});
+  assert.ok(await page.isVisible('#tally-add-sheet'));
+  await page.press('#tally-amount','Control+Enter');
+  await page.waitForSelector('#tally-add-sheet',{state:'hidden'});
+  assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('tally-book-v1')).records.map(r=>r.amount)),[21]);
 });

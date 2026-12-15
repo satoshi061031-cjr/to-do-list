@@ -1,5 +1,5 @@
-/* Mobile home only. Drafts stay in memory; the last receipt lives in this tab. */
-window.mountHomeAgent = function ({t, owner, usable, open, send, panelInput, messages, append, clear, remember}) {
+/* Personal capture on every Agent surface. Drafts stay in memory; the last receipt lives in this tab. */
+window.mountHomeAgent = function ({t, owner, usable, open, panelInput, messages, append, clear, remember}) {
   const ledger = window.DailySpaceTallyCore, notes = window.DailySpaceNotesCore;
   const workspace = window.DailySpaceWorkspaceCore;
   const expense = 'tally_add_expense', event = 'calendar_add_reminder', note = 'note_add';
@@ -8,9 +8,10 @@ window.mountHomeAgent = function ({t, owner, usable, open, send, panelInput, mes
     [event, ['calendar-app-v1', 'reminders', 'calendar']],
     [note, [notes.KEY, 'notes', 'notes']],
   ]);
-  const bar = document.querySelector('#home-chat'), input = bar.querySelector('input');
-  window.DailySpaceDialogHistory.fitViewport(bar);
+  const trigger = document.querySelector('#home-chat .home-chat-open');
+  panelInput.enterKeyHint = 'send';
   const receiptKey = 'ghostly-home-receipt-v1';
+  const device = Boolean(window.DayflyWorkspace?.local);
   let identity = owner(), draft = [], receipt = [], receiptBase, base, editing = -1;
   const valid = () => usable() && identity === owner();
   const el = (tag, text = '', cls = '') => {
@@ -37,33 +38,38 @@ window.mountHomeAgent = function ({t, owner, usable, open, send, panelInput, mes
     };
     return b;
   }
+  const defaultPrompt = panelInput.placeholder;
   function labels() {
-    input.placeholder = t('Tell ghostly…','告诉 ghostly…');
-    input.setAttribute('aria-label',input.placeholder);
-    bar.querySelector('[type=submit]').setAttribute('aria-label',t('Send','发送'));
-    panelInput.placeholder = draft.length ? t('Adjust this draft…','继续调整安排…') : input.placeholder;
+    const prompt = t('Tell ghostly…','告诉 ghostly…');
+    if (trigger) trigger.querySelector('span').textContent = prompt;
+    panelInput.placeholder = draft.length ? t('Adjust this draft…','继续调整安排…') : trigger ? prompt : defaultPrompt;
   }
   labels();
   window.addEventListener('daily-space-locale-changed',labels);
-  bar.addEventListener('submit',e => {
-    e.preventDefault();
-    if (bar.querySelector('[type=submit]').disabled) return;
-    const message = input.value.trim();
-    if (!valid() || !message || open() === false) return;
-    input.value = '';
-    send(message);
+  // Stay inside the original tap. WebKit needs a user gesture to show the keyboard.
+  trigger?.addEventListener('click', () => {
+    if (valid() && open() !== false) panelInput.focus({preventScroll:true});
   });
+  // Bound tab history. At the limit stop undoing, never turn an edit into a deletion.
+  function snapshot(item, depth=0) {
+    const copy={type:item.type,record:item.record,task:item.task};
+    if (item.before) {
+      if (depth<4) copy.before=snapshot(item.before,depth+1);
+      else copy.stop=true;
+    }
+    return copy;
+  }
   function saveReceipt(items) {
     receipt = items;
     receiptBase = base;
     try {
       sessionStorage.removeItem(receiptKey);
-      if (items.length) sessionStorage.setItem(receiptKey, JSON.stringify({identity,items,base}));
+      if (items.length) sessionStorage.setItem(receiptKey, JSON.stringify({identity,device,items,base}));
     } catch (_) { /* Undo remains available on this page. */ }
   }
   function reset() {
     identity = owner();
-    input.value = '';
+    panelInput.value = '';
     draft = [];
     editing = -1;
     box.remove();
@@ -178,18 +184,18 @@ window.mountHomeAgent = function ({t, owner, usable, open, send, panelInput, mes
       }
     } else if (receipt.length) {
       clear.hidden = false;
-      box.append(button(t('Undo last batch','撤销上次操作'),()=>apply(true),'home-undo'));
+      box.append(button(receipt.length===1 ? t('Undo','撤销') : t('Undo last batch','撤销上次操作'),()=>apply(true),'home-undo'));
     }
     box.append(feedback);
     box.querySelector('input')?.focus({preventScroll:true});
     messages.scrollTop = Math.max(0,Math.min(messages.scrollHeight-messages.clientHeight, box.offsetTop-messages.offsetTop));
   }
   // Compare the inserted rows, never replace an entire ledger with an old snapshot.
-  function apply(undo) {
+  function apply(undo, bubble, previous) {
     const items = undo ? receipt : draft;
     if (!items.length || !valid()) return;
     const baseline = {}, payload = {}, created = [], domains = [];
-    const conflict = () => { feedback.textContent = t('Record changed. Nothing was written.', '记录已变更，未执行任何修改。'); };
+    const conflict = () => { (bubble || feedback).textContent = t('Record changed. Nothing was written.', '记录已变更，未执行任何修改。'); };
     for (const [type,[key,field,domain]] of stores) {
       const group = items.filter(item=>item.type===type);
       if (!group.length) continue;
@@ -208,23 +214,35 @@ window.mountHomeAgent = function ({t, owner, usable, open, send, panelInput, mes
         if (!Array.isArray(tasks.state.todos)) return conflict();
       }
       for (const a of group) {
-        if (undo) {
+        const prior = undo ? a : previous;
+        let index = 0, taskIndex = 0;
+        if (prior) {
+          const a = prior;
           const matches = rows.filter(row=>row.id===a.record.id);
           if (matches.length !== 1 || JSON.stringify(matches[0]) !== JSON.stringify(a.record)) return conflict();
           if (tasks) {
             const linked = tasks.state.todos.filter(item=>item.id===a.record.linkedTodoId || item.sourceReminderId===a.record.id);
             if (linked.length!==1 || JSON.stringify(linked[0])!==JSON.stringify(a.task)) return conflict();
-            tasks.state.todos.splice(tasks.state.todos.indexOf(linked[0]),1);
+            taskIndex = tasks.state.todos.indexOf(linked[0]);
+            tasks.state.todos.splice(taskIndex,1);
           }
-          rows.splice(rows.indexOf(matches[0]),1);
-          continue;
+          index = rows.indexOf(matches[0]);
+          rows.splice(index,1);
+          if (undo) {
+            if (a.before) {
+              rows.splice(index,0,a.before.record);
+              if (tasks) tasks.state.todos.splice(taskIndex,0,a.before.task);
+              if (!a.before.stop) created.push(a.before);
+            }
+            continue;
+          }
         }
         const problem = validate(a);
         if (problem) return render(problem,draft.indexOf(a));
-        const id = ledger.uid('home');
+        const id = previous?.record.id || ledger.uid('home');
         let record, task;
         if (type === note) {
-          record = notes.upsert(state,{id,body:a.text}).notes[0];
+          record = notes.upsert(state,{id,body:a.text,createdAt:previous?.record.createdAt}).notes[0];
         } else if (type === expense) {
           record = ledger.normalizeRecord({...a,id,note:a.text,scope:'personal'},book);
           state.baseCurrency = base;
@@ -233,15 +251,18 @@ window.mountHomeAgent = function ({t, owner, usable, open, send, panelInput, mes
         } else {
           if (rows.length>=1000 || tasks.state.todos.length>=1000) throw Error('Calendar full');
           task = {...window.DailySpaceTaskFields.fields({createdAt:Date.now(),sourceReminderId:id}),
-            id:ledger.uid('linked'),text:a.text,completed:false,dueDate:a.date,dueTime:a.startTime,categoryId:null,repeat:null};
-          tasks.state.todos.unshift(task);
+            id:previous?.task.id || ledger.uid('linked'),text:a.text,completed:false,dueDate:a.date,dueTime:a.startTime,categoryId:null,repeat:null};
+          if (previous) task = {...previous.task,text:a.text,dueDate:a.date,dueTime:a.startTime};
+          tasks.state.todos.splice(taskIndex,0,task);
           record = {id,remindAt:null,date:a.date,text:a.text,startTime:a.startTime,endTime:a.endTime || null,
             priority:a.priority || 'medium',linkedTodoId:task.id,externalEventId:null};
           state.selectedDate ??= a.date;
         }
         state.version ??= type===expense ? 2 : 1;
-        rows.unshift(record);
-        created.push({type,record,task});
+        rows.splice(index,0,record);
+        const item = {type,record,task};
+        if (previous) item.before = snapshot(previous);
+        created.push(item);
       }
       if (tasks) {
         domains.push('todo');
@@ -252,13 +273,19 @@ window.mountHomeAgent = function ({t, owner, usable, open, send, panelInput, mes
     }
     if (!valid() || !domains.length) return;
     workspace.apply({baseline,payload},localStorage);
-    const result = undo ? t('Undone.','已撤销本次操作。') :
-      t('Saved','已保存') + ' · ' + draft.map(a=>a.text+' '+summary(a)).join(' / ');
+    if (!valid()) return;
+    if (Object.keys(payload).some(key=>localStorage.getItem(key)!==payload[key])) {
+      (bubble || feedback).textContent=t('Check the record. Save could not be verified.', '无法核实保存结果，请检查原记录。');
+      return;
+    }
+    const result = undo ? (created.length ? t('Previous value restored.','已恢复修改前的内容。') : t('Undone.','已撤销本次操作。')) :
+      (previous ? t('Updated','已更新') : t('Saved','已保存')) + ' · ' +
+      draft.map(a=>a.type===expense ? summary(a) : a.text+' '+summary(a)).join(' / ');
     draft = [];
     saveReceipt(created);
-    append('assistant',result);
+    if (bubble) bubble.textContent=result; else append('assistant',result);
     // Conversation may be sent to a model later. Keep private record text out.
-    remember(undo?t('Undo','撤销'):t('Confirm','确认'),undo ? result : t('Saved items: ','已保存条目数 ') + created.length);
+    remember(undo?t('Undo','撤销'):t('Save','保存'),undo ? result : t('Saved items: ','已保存条目数 ') + created.length);
     render();
     window.dispatchEvent(new CustomEvent('daily-space-agent-data-updated',{detail:{domains}}));
   }
@@ -272,11 +299,25 @@ window.mountHomeAgent = function ({t, owner, usable, open, send, panelInput, mes
       const calendar = part.match(/^(?:请)?(?:帮我)?(?:把|将)\s*(.+?)(?:放到|放进|加到|加入|添加到|安排到|写入)日历(?:里|中)?$/);
       const memo = part.match(/^(?:顺便|帮我)?(?:记一下|记笔记|笔记[:：]|note[: ])\s*(.+)$/i);
       const cost = part.match(/^(?:今天)?(.{0,60}?)(?:花了?|消费|支付|spent)\s*(RM|MYR|CNY|USD|SGD|HKD|EUR|JPY|GBP|CN¥)?\s*(\d+(?:\.\d+)?)\s*(元|人民币|马币|美元)?$/i);
-      if (memo) rows.push({type:note,body:memo[1]});
+      const dated = part.match(/^(昨天|今天)\s*(?:添加|记录)\s*(\d+(?:\.\d{1,2})?)\s*(CNY|人民币|元|MYR|RM|USD|SGD|HKD|EUR|JPY|GBP)\s*记账$/i);
+      const simple = part.match(/^(?:请)?(?:帮我)?(?:记账|记一笔|记支出|记录支出|log expense)\s*(\d+(?:\.\d{1,2})?)\s*(CNY|人民币|元|MYR|RM|USD|SGD|HKD|EUR|JPY|GBP)?$/i);
+      if (simple) {
+        const code = simple[2]?.toUpperCase();
+        rows.push({type:expense,amount:Number(simple[1]),currency:({元:'CNY',人民币:'CNY',RM:'MYR'})[code]||code,
+          date:window.DailySpaceAgentData.todayIso(),category:t('Other','其他'),note:''});
+      } else if (dated) {
+        const day = new Date();
+        if (dated[1] === '昨天') day.setDate(day.getDate()-1);
+        const date = [day.getFullYear(),day.getMonth()+1,day.getDate()].map(n=>String(n).padStart(2,'0')).join('-');
+        const code = dated[3].toUpperCase();
+        rows.push({type:expense,amount:Number(dated[2]),currency:({元:'CNY',人民币:'CNY',RM:'MYR'})[code]||code,
+          date,category:t('Other','其他'),note:''});
+      } else if (memo) rows.push({type:note,body:memo[1]});
       else if (cost && !/昨天|明天|上周|上月|分账|转账|yesterday|split/i.test(cost[1])) {
         const code = (cost[2]||'').toUpperCase();
         const currency = ({RM:'MYR','CN¥':'CNY'})[code] || code || ({元:'CNY',人民币:'CNY',马币:'MYR',美元:'USD'})[cost[4]];
         rows.push({type:expense,amount:Number(cost[3]),currency,date:window.DailySpaceAgentData.todayIso(),
+          review: Boolean(cost[2] && cost[4]) || !/^(?:我|我今天|我刚才|刚才|早饭|午饭|晚饭|早餐|午餐|晚餐|咖啡|打车|购物|餐饮|交通|i|lunch|dinner|coffee)?$/i.test(cost[1].trim()),
           category:/饭|餐|咖啡/.test(cost[1])?t('Food','餐饮'):t('Other','其他'),note:cost[1].trim()});
       } else if (calendar || /提醒我|remind me/i.test(part)) {
         const parsed = quick(calendar ? calendar[1] : part);
@@ -286,7 +327,17 @@ window.mountHomeAgent = function ({t, owner, usable, open, send, panelInput, mes
     }
     return rows;
   }
-  function propose(actions,bubble) {
+  function direct(item,bubble,previous) {
+    draft=[item];
+    try { apply(false,bubble,previous); }
+    catch (_) {
+      bubble.textContent=t('Could not verify the change. Check the record before retrying.','无法核实保存结果，请先检查原记录。');
+    } finally {
+      draft=[];
+      labels();
+    }
+  }
+  function propose(actions,bubble,command) {
     if (!actions.some(a=>stores.has(a.type) && a.scope!=='shared')) return false;
     if (!valid()) return true;
     if (actions.some(a=>!stores.has(a.type) || a.scope==='shared') || actions.length>16) {
@@ -300,23 +351,55 @@ window.mountHomeAgent = function ({t, owner, usable, open, send, panelInput, mes
       return {type:expense,date:a.date,category:a.category,text:a.note||a.category,amount:a.amount,
         currency:a.currency||base,fxRate:null};
     });
+    // Only the deterministic parser can supply a command. Model output stays reviewable.
+    if (command && draft.length===1 && !actions[0].review && !validate(draft[0]) &&
+        !/[?？]|不要|不用|取消|别记|别帮|无需|不想|不需要|未支付|假设|如果|假如|是否|多少|查询|统计|总结|没有|没花|上周|前天|上个月|上月|分账|转账|收入|退款|\b(?:if|not|never|how|what|why|did|last)\b/i.test(command)) {
+      const item=draft[0];
+      const last=receipt.length===1 && receipt[0];
+      const row=last?.record;
+      const same=last?.type===item.type && (item.type===expense
+        ? row.amount===item.amount && row.currency===item.currency && row.date===item.date && row.note===item.text
+        : item.type===note ? row.body===item.text
+        : row.text===item.text && row.date===item.date && row.startTime===item.startTime);
+      if (!same) {
+        direct(item,bubble);
+        return true;
+      }
+      bubble.textContent=t('Same as the last entry. Save another?','与上一条相同，再记一条吗？');
+      render();
+      return true;
+    }
     bubble.textContent = t('Draft only · edit before confirming.','已整理成草稿，确认前可修改。');
     render();
     return true;
   }
   function follow(message,bubble) {
-    if (!draft.length) return false;
+    const saved = !draft.length;
+    const previous = saved && receipt.length===1 && receipt[0];
+    if (saved && !previous) return false;
+    if (saved && /[?？]/.test(message)) return false;
+    if (saved && /^(?:撤销|撤回|undo)$/i.test(message)) {
+      apply(true,bubble);
+      return true;
+    }
     if (editing>=0) {
       bubble.textContent = t('Finish editing first.','请先保存或取消行内修改。');
       return true;
     }
     const parsed = quick(message);
-    const one = type => draft.filter(a=>a.type===type).length===1 && draft.find(a=>a.type===type);
+    const row=previous?.record;
+    const items=saved ? [{...row,type:previous.type,text:row.body||row.note||row.text}] : draft;
+    const one = type => items.filter(a=>a.type===type).length===1 && items.find(a=>a.type===type);
     const reminder = one(event), cost = one(expense), memo = one(note);
     const amount = message.match(/^(?:把)?(?:金额|支出|午饭|费用|amount)\s*(?:改成|改为|改到|to)\s*(-?\d+(?:\.\d+)?)$/i);
     const text = message.match(/^(笔记|日程|分类|note|category)\s*(?:改成|改为|to)\s*(.+)$/i);
+    const both=message.match(/^(?:不对[，, ]*)?(?:是|金额改成|金额改为)\s*(-?\d+(?:\.\d+)?)\s*(?:元)?[，, ]+(?:分类)?改(?:成|为)\s*([^，,。！？?]{1,40})$/);
+    const categoryOnly=message.match(/^(?:(?:把)?(?:刚才|上)(?:那|这|一)笔(?:的分类)?)?改(?:成|为)\s*([\p{L} ]{1,40})$/u);
     let change;
-    if (reminder && parsed && /^(?:(?:时间|提醒|日程|把时间)\s*)?(?:改到|改成|改为|换到|move to|change to)$/i.test(parsed.text) && (parsed.dueTime||parsed.dueDate)) {
+    if (cost && categoryOnly && !parsed?.dueTime && !parsed?.dueDate) {
+      cost.category=categoryOnly[1].trim();
+      change=summary(cost);
+    } else if (reminder && parsed && /^(?:(?:时间|提醒|日程|把时间)\s*)?(?:改到|改成|改为|换到|move to|change to)$/i.test(parsed.text) && (parsed.dueTime||parsed.dueDate)) {
       const old = reminder.startTime;
       let time = parsed.dueTime;
       if (time && old >= '12:00' && Number(time.slice(0,2))<12 && /^[^0-9]*[一二三四五六七八九十]点$/.test(message) && !/上午|早上|凌晨/.test(message))
@@ -324,15 +407,16 @@ window.mountHomeAgent = function ({t, owner, usable, open, send, panelInput, mes
       if (time) reminder.startTime=time;
       if (parsed.dueDate) reminder.date=parsed.dueDate;
       change = summary(reminder);
-    } else if (cost && amount) {
-      const value = Number(amount[1]);
+    } else if (cost && (amount || both)) {
+      const value = Number((amount || both)[1]);
       const error = amountError(value);
       if (error) {
-        bubble.textContent = error + t(' Draft unchanged.', '已保留原金额。');
+        bubble.textContent = error + t(' Amount unchanged.', '已保留原金额。');
         render();
         return true;
       }
       cost.amount = value;
+      if (both) cost.category=both[2].trim();
       change = summary(cost);
     } else if (text) {
       const category = /分类|category/i.test(text[1]);
@@ -342,6 +426,18 @@ window.mountHomeAgent = function ({t, owner, usable, open, send, panelInput, mes
         change=text[2];
       }
     }
+    if (saved) {
+      if (!change) {
+        if (!amount && !both && !text && !categoryOnly) return false;
+        bubble.textContent=t('Which entry should I change?', '要改哪一条？请补充记录信息。');
+        return true;
+      }
+      const error=validate(items[0]);
+      if (error) { bubble.textContent=error; return true; }
+      base=receiptBase;
+      direct(items[0],bubble,previous);
+      return true;
+    }
     bubble.textContent = change ? t('Updated · ','已调整 · ')+change :
       t('Use Edit for a specific item, or say “Move to 17:00”.','可说「改到五点」「金额改为 26」「笔记改成…」，或点对应条目的编辑。');
     render();
@@ -349,7 +445,7 @@ window.mountHomeAgent = function ({t, owner, usable, open, send, panelInput, mes
   }
   try {
     const saved = JSON.parse(sessionStorage.getItem(receiptKey));
-    if (saved?.identity===identity && Array.isArray(saved.items) && saved.items.length && saved.items.length<=16 &&
+    if (saved?.identity===identity && Boolean(saved.device)===device && Array.isArray(saved.items) && saved.items.length && saved.items.length<=16 &&
         saved.items.every(a=>stores.has(a?.type)&&a.record?.id)) {
       receipt = saved.items;
       receiptBase = saved.base;
@@ -360,5 +456,10 @@ window.mountHomeAgent = function ({t, owner, usable, open, send, panelInput, mes
     if (valid() && (draft.length || receipt.length) && !box.isConnected) render();
   }
   window.addEventListener('pageshow',e=>{if(e.persisted && !valid()) reset();});
-  return {reset,restore,follow,propose,local};
+  function forgetReceipt() {
+    if (!receipt.length) return;
+    saveReceipt([]);
+    if (!draft.length) box.remove();
+  }
+  return {reset,restore,follow,propose,local,forgetReceipt};
 };

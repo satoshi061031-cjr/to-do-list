@@ -318,15 +318,15 @@
       </div>
     </div>
 
-    <form class="m-add-bar" id="home-chat" autocomplete="off">
+    <div class="m-add-bar" id="home-chat" autocomplete="off">
       <button type="button" class="btn btn-primary m-add-task" id="m-add-task">
         <span aria-hidden="true">＋</span> <span>New task</span>
       </button>
-      <input data-i18n-ignore type="text" maxlength="2000" enterkeyhint="send" />
-      <button type="submit" data-i18n-ignore>
+      <button type="button" class="home-chat-open" aria-haspopup="dialog" aria-controls="todo-agent-panel" data-i18n-ignore>
+        <span></span>
         <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
       </button>
-    </form>
+    </div>
 
     <div class="m-task-editor" id="m-task-editor" data-dialog-root hidden>
       <button type="button" class="m-task-backdrop" id="m-task-backdrop" aria-label="Close task editor"></button>

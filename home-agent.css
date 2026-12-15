@@ -18,7 +18,7 @@ body.todo-mobile #home-chat #m-add-task {
   box-shadow: none;
   background: transparent;
 }
-#home-chat input, body.todo-mobile .todo-agent-form .todo-agent-input {
+body.todo-mobile .todo-agent-form .todo-agent-input {
   flex: 1;
   width: 0;
   min-width: 0;
@@ -31,28 +31,38 @@ body.todo-mobile #home-chat #m-add-task {
   border-radius: var(--radius-md);
   padding: 0 var(--space-xs);
 }
-#home-chat button[type=submit] {
-  display: grid;
-  place-items: center;
-  color: var(--bg);
-  background: var(--text);
-  width: var(--touch-target);
-  height: var(--touch-target);
-  border-radius: 50%;
-  border: 0;
-  padding: 0;
+body.todo-mobile #home-chat .home-chat-open {
+  display:flex;
+  flex:1;
+  align-items:center;
+  justify-content:space-between;
+  gap:var(--space-sm);
+  min-width:0;
+  min-height:var(--touch-target);
+  padding:0 0 0 var(--space-xs);
+  background:transparent;
+  color:var(--text-muted);
+  border:0;
+  box-shadow:none;
+  font:inherit;
+  border-radius:var(--radius-pill);
+}
+.home-chat-open span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.todo-mobile #home-chat .home-chat-open svg {
+  flex:none;
+  box-sizing:border-box;
+  width:var(--touch-target);
+  height:var(--touch-target);
+  padding:var(--space-sm);
+  border-radius:50%;
+  background:var(--text);
+  color:var(--bg);
 }
 #home-chat:focus-within, body.todo-mobile .todo-agent-form:focus-within {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
 body.todo-agent-open #home-chat {visibility:hidden}
-body.todo-mobile #todo-agent-panel {
-  background: var(--bg);
-  max-height: calc(100dvh - var(--safe-bottom) - 7rem);
-  padding: var(--space-md);
-  min-height: min(74dvh, 38rem);
-}
 body.todo-mobile .todo-agent-header .todo-agent-kicker {display:none}
 body.todo-mobile .todo-agent-header .todo-agent-title {font-size:var(--type-body-size)}
 body.todo-mobile .todo-agent-header {align-items:center}
@@ -74,49 +84,79 @@ body.todo-mobile .todo-agent-form {
   border:1px solid var(--quiet-line);
 }
 body.todo-mobile .todo-agent-form .todo-agent-send {min-width:var(--touch-target);border-radius:var(--radius-pill)}
-.home-plan {flex:none;overflow-wrap:anywhere;font-size:var(--type-task-size)}
-.home-plan button {
-  min-width:var(--touch-target);
-  min-height:var(--touch-target);
-  padding-inline:var(--space-sm);
-  border:0;
-  color:var(--text-muted);
-  background:none;
-  font-size:var(--type-meta-size);
-}
-.home-plan .home-commit, .home-plan .home-undo {
-  float:right;
-  background:var(--text);
-  color:var(--bg);
-  padding-inline:var(--space-md);
-  border-radius:var(--radius-pill);
-}
-.home-entry {
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap:var(--space-sm);
-  padding-block:var(--space-sm);
-  border-bottom:1px solid var(--quiet-line);
-}
-.home-entry>div {min-width:0}
-.home-entry small,.home-plan label,.home-feedback {color:var(--text-muted);font-size:var(--type-meta-size)}
-.home-entry:last-of-type,.home-plan label {margin-bottom:var(--space-sm)}
-.home-plan label {display:block}
-.home-plan input {width:100%;min-width:0;min-height:var(--touch-target);font-size:var(--type-body-size)}
-.home-feedback {clear:both;margin:0;padding-top:var(--space-sm)}
-.home-entry .home-warning {color:var(--danger)}
 @media (prefers-reduced-transparency:reduce) {
   body.todo-mobile #home-chat {background:var(--bg);backdrop-filter:none;-webkit-backdrop-filter:none}
 }
-@media (max-height:550px) {
-  body.todo-mobile .todo-agent-overlay {padding:var(--space-xs)}
-  body.todo-mobile #todo-agent-panel {max-height:96dvh}
-  body.todo-mobile .agent-connection {max-height:var(--touch-target);overflow:auto}
-}
 
-/* Keep the inline composer in the visible part of the screen above the keyboard. */
-body.todo-mobile #home-chat:focus-within {
-  bottom: max(calc(var(--safe-bottom) + 6rem),
-    calc(100dvh - var(--workspace-sheet-height, 100dvh) - var(--workspace-sheet-top, 0px) + var(--space-sm)));
+/* The sheet owns the visible viewport. Reveal it without transforming the focused field. */
+body.todo-mobile #todo-agent-overlay {
+  padding:0;
+  overflow:hidden;
+  top:var(--workspace-sheet-top,0px);
+  height:min(100dvh,var(--workspace-sheet-height,100dvh));
+  bottom:auto;
+}
+body.todo-mobile #todo-agent-overlay #todo-agent-panel {
+  width:100%;
+  height:100%;
+  min-height:0;
+  max-width:none;
+  border:0;
+  border-radius:0;
+  box-shadow:none;
+  background:var(--bg);
+  overflow:hidden;
+  padding: max(var(--space-sm),env(safe-area-inset-top)) max(var(--space-md),env(safe-area-inset-right))
+    max(var(--space-sm),min(var(--safe-bottom),calc(var(--workspace-sheet-height,100dvh) - 75dvh)))
+    max(var(--space-md),env(safe-area-inset-left));
+}
+#todo-agent-panel .todo-agent-header {flex:none;min-height:var(--touch-target)}
+#todo-agent-panel .todo-agent-header > div {
+  display:flex;
+  align-items:center;
+  padding-inline-start:0;
+  margin-inline-end:auto;
+}
+#todo-agent-panel .todo-agent-header .todo-agent-portrait {
+  position:static;
+  width:36px;
+  height:36px;
+}
+#todo-agent-panel .todo-agent-close {width:var(--touch-target);height:var(--touch-target)}
+#todo-agent-panel .workspace-sheet-handle {
+  position:absolute;
+  top:max(var(--space-sm),env(safe-area-inset-top));
+  z-index:1;
+  left:calc(50% - var(--touch-target)/2);
+  width:var(--touch-target);
+}
+#todo-agent-panel #agent-clear-chat {
+  padding-inline:var(--space-xs);
+  min-width:var(--touch-target);
+  max-width:calc(50% - 2 * var(--touch-target));
+  overflow:hidden;
+  white-space:nowrap;
+  text-overflow:ellipsis;
+}
+#todo-agent-panel .todo-agent-messages {min-height:0}
+#todo-agent-panel > :is(.todo-agent-hint,.agent-connection) {
+  max-height:var(--touch-target);
+  overflow:auto;
+  flex:none;
+}
+#todo-agent-panel .todo-agent-form {
+  order:1;
+  flex:none;
+  border-radius:var(--radius-lg);
+  padding:var(--space-sm);
+  background:var(--surface);
+}
+@media (prefers-reduced-motion:no-preference) {
+  body.todo-mobile #todo-agent-overlay:not([hidden]) #todo-agent-panel {
+    animation:home-chat-rise var(--motion-slow) var(--ease-continuity);
+  }
+}
+@keyframes home-chat-rise {
+  from {clip-path:inset(94% 5% 0 round var(--radius-lg))}
+  to {clip-path:inset(0 round 0)}
 }

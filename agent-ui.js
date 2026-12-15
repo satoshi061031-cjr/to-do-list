@@ -181,7 +181,7 @@
   let conversation = [];
   const usable = () => !window.DayflyWorkspace?.departing && window.DailySpaceWorkbenchPreferences?.ready() !== false;
   const home = window.mountHomeAgent?.({
-    t,owner,usable,open:()=>setOpen(true),send:sendMessage,panelInput:input,
+    t,owner,usable,open:()=>setOpen(true),panelInput:input,
     messages:messagesEl,append:appendMessage,clear:clearChat,remember:storeTurn,
   });
   function chatIndicator() {
@@ -235,7 +235,10 @@
   function applyConfirmed(actions, request) {
     if (!isCurrent(request)) return null;
     if (api.needsConfirmation(actions) && !window.confirm(api.confirmationText(actions))) return null;
-    return isCurrent(request) ? api.applyActions(actions) : null;
+    if (!isCurrent(request) || !usable()) return null;
+    const results = api.applyActions(actions);
+    if (results.some(result=>result?.ok)) home?.forgetReceipt();
+    return results;
   }
   const agentHistory = window.DailySpaceDialogHistory.create("agent", {
     isOpen: () => !overlay.hidden,
@@ -265,8 +268,6 @@
     const ready = configured === true;
     // Input always works — LLM when ready, local Todo capture otherwise.
     sendBtn.disabled = busy;
-    const homeSend = document.querySelector("#home-chat [type=submit]");
-    if (homeSend) homeSend.disabled = busy;
     input.disabled = false;
     if (hintEl) {
       hintEl.textContent = configured == null
@@ -274,8 +275,7 @@
           ? t('Agent status could not be checked. Explicit local task commands remain available.', '暂时无法检查助手状态，仍可使用明确的本地任务指令。')
           : t('Checking agent availability…', '正在检查助手状态…')
         : !ready
-          ? home ? t('Local commands · expenses, reminders, notes and tasks. No AI model connected.', '本地指令支持记账、提醒、笔记与任务，未连接 AI 模型。')
-          : t('Local task mode. Use an explicit command, e.g. “Add buy milk today”.', '本地任务模式。请输入明确指令，例如“添加 今天买牛奶”。')
+          ? t('Local commands · No AI model connected.', '本地指令 · 未连接 AI 模型')
           : connection === 'error'
             ? t('The last AI request failed. Retry, or use an explicit local task command.', '上次 AI 请求失败，可重试或使用明确的本地任务指令。')
             : connection === 'verified'
@@ -316,16 +316,8 @@
         appendSources(bubble,sources); delete bubble.dataset.sourceKeys;
       }
       home?.restore();
-      if (!home && messagesEl.childElementCount === 0) {
-        appendMessage(
-          "assistant",
-          pageMode
-            ? "This is your Todo agent. Try: “Add buy milk today” or “Remind me tomorrow at 9:00.”"
-            : "I can help with today’s tasks. Try: “Add buy milk today” or “Remind me tomorrow at 9:00.”"
-        );
-      }
       refreshStatus({ force: true });
-      input.focus({preventScroll:true});
+      (mobileTodo ? closeBtn : input).focus({preventScroll:true});
     }
   }
 
@@ -373,9 +365,13 @@
       appendMessage('user', message);
       thinking = appendMessage('assistant', t('Working…', '处理中…'));
       request.bubble = thinking;
-      if (home?.follow(message,thinking)) return;
-      // Explicit captures always need a reviewable draft, even when a model is configured.
-      if (home?.propose(home.local(message),thinking)) return;
+      if (home) {
+        mayFallback = false;
+        if (home.follow(message,thinking)) return;
+        // Never retry a failed local write as a model request or a new task.
+        if (home.propose(home.local(message),thinking,message)) return;
+        mayFallback = true;
+      }
       // Explicit title-first completion never needs a cloud guess or a substring match.
       const completion = message.match(/^(?:请帮我把|帮我把|请把|把)?([^，,。！？!?；;\n]+?)\s*标记(?:为)?完成[。！!]?$/);
       if (completion) {
@@ -421,7 +417,7 @@
       context.references = (window.DailySpaceAgentSources?.references(context) || []).map(item => item.key);
       const response = await fetch('/api/agent', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message, context, conversation, today: api.todayIso(), currentPage: currentPage(), homeCapture: Boolean(home) }),
+        body: JSON.stringify({ message, context, conversation, today: api.todayIso(), currentPage: currentPage(), homeCapture: Boolean(home && currentPage() === "todo") }),
         signal: request.controller.signal,
       });
       const data = await response.json();
@@ -430,7 +426,7 @@
       if (!response.ok) throw new Error(data.error || 'Agent request failed.');
       if (!Array.isArray(data.actions) || typeof data.reply !== 'string') throw new Error('Invalid agent response.');
       mayFallback = false; connection = 'verified';
-      if (home?.propose(data.actions,thinking)) return;
+      if (currentPage() === "todo" && home?.propose(data.actions,thinking)) return;
       // Model prose is never proof of a write. Keep read-only answers and their references.
       const reply = data.reply.trim();
       if (!data.actions.length) {

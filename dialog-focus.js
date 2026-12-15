@@ -149,6 +149,18 @@
   document.addEventListener("keydown", event => {
     sync();
     const top = frames.at(-1);
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey &&
+        !event.defaultPrevented && !event.isComposing && event.keyCode !== 229 &&
+        event.target.matches?.('textarea,input:not([type=checkbox],[type=radio],[type=file])')) {
+      const form = event.target.form;
+      if (form?.matches('#notes-form,#tally-form,#m-task-form,#reminder-form,#day-task-form,#add-form') &&
+          !form.closest('[inert],[hidden],.is-closing') && (!top || top.dialog.contains(form))) {
+        event.preventDefault();
+        const save = Array.from(form.elements).find(el => el.type === 'submit' && el.id !== 'tally-save-another');
+        if (!event.repeat && save && !save.disabled) form.requestSubmit(save);
+        return;
+      }
+    }
     if (!top) return;
     if (event.key === "Escape") {
       const close = top.root.querySelector('[data-dialog-close]');
