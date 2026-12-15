@@ -85,7 +85,7 @@
   const mobileTodo = document.body.classList.contains("todo-mobile");
   const host = document.getElementById("todo-agent-host");
   const onMail = currentPage() === "mail";
-  const agentTitle = pageMode ? "Ask to add a task" : onMail ? "Ask about your inbox" : "ghostly Agent";
+  const agentTitle = mobileTodo ? "ghostly" : pageMode ? "Ask to add a task" : onMail ? "Ask about your inbox" : "ghostly Agent";
   const agentPlaceholder = pageMode
     ? "e.g. Add buy milk today…"
     : onMail
@@ -178,6 +178,11 @@
   const clearChat = document.getElementById('agent-clear-chat');
   const byteLength = value => new TextEncoder().encode(JSON.stringify(value)).length;
   let conversation = [];
+  const usable = () => !window.DayflyWorkspace?.departing && window.DailySpaceWorkbenchPreferences?.ready() !== false;
+  const home = window.mountHomeAgent?.({
+    t,owner,usable,open:()=>setOpen(true),send:sendMessage,panelInput:input,
+    messages:messagesEl,append:appendMessage,clear:clearChat,remember:storeTurn,
+  });
   function chatIndicator() {
     fab.classList.toggle('has-conversation', Boolean(conversation.length));
     clearChat.hidden = !conversation.length;
@@ -203,6 +208,7 @@
     chatIndicator();
   }
   function clearConversation() {
+    home?.reset();
     conversation = [];
     try { sessionStorage.removeItem(chatKey); } catch (_) {}
     chatIndicator();
@@ -258,6 +264,8 @@
     const ready = configured === true;
     // Input always works — LLM when ready, local Todo capture otherwise.
     sendBtn.disabled = busy;
+    const homeSend = document.querySelector("#home-chat [type=submit]");
+    if (homeSend) homeSend.disabled = busy;
     input.disabled = false;
     if (hintEl) {
       hintEl.textContent = configured == null
@@ -265,7 +273,8 @@
           ? t('Agent status could not be checked. Explicit local task commands remain available.', '暂时无法检查助手状态，仍可使用明确的本地任务指令。')
           : t('Checking agent availability…', '正在检查助手状态…')
         : !ready
-          ? t('Local task mode. Use an explicit command, e.g. “Add buy milk today”.', '本地任务模式。请输入明确指令，例如“添加 今天买牛奶”。')
+          ? home ? t('Local commands · expenses, reminders, notes and tasks. No AI model connected.', '本地指令支持记账、提醒、笔记与任务，未连接 AI 模型。')
+          : t('Local task mode. Use an explicit command, e.g. “Add buy milk today”.', '本地任务模式。请输入明确指令，例如“添加 今天买牛奶”。')
           : connection === 'error'
             ? t('The last AI request failed. Retry, or use an explicit local task command.', '上次 AI 请求失败，可重试或使用明确的本地任务指令。')
             : connection === 'verified'
@@ -276,6 +285,7 @@
   }
 
   function setOpen(open, fromHistory = false) {
+    if (home && open && !usable()) return false;
     const wasOpen = !overlay.hidden;
     if (open && !wasOpen && !fromHistory && !agentHistory.push({})) return false;
     if (!open && wasOpen && activeRequest) {
@@ -304,7 +314,8 @@
         const sources = window.DailySpaceAgentSources?.resolve(context,JSON.parse(bubble.dataset.sourceKeys)) || [];
         appendSources(bubble,sources); delete bubble.dataset.sourceKeys;
       }
-      if (messagesEl.childElementCount === 0) {
+      home?.restore();
+      if (!home && messagesEl.childElementCount === 0) {
         appendMessage(
           "assistant",
           pageMode
@@ -319,6 +330,9 @@
 
   async function refreshStatus(options) {
     if (!options?.force && configured != null) return;
+    if (home && window.DayflyWorkspace?.local) {
+      configured = false; connection = "unconfigured"; applyConfiguredUi(); return;
+    }
     const version = ++statusVersion, requestedOwner = owner(), requestedGeneration = generation;
     statusController?.abort();
     const controller = new AbortController(); statusController = controller;
@@ -346,7 +360,8 @@
 
   async function sendMessage(raw) {
     const message = String(raw || '').trim();
-    if (!message || busy) return;
+    if (!message || busy || (home && !usable())) return;
+    if (home && identity !== owner()) { resetForIdentityChange(); return; }
     const request = { owner: owner(), generation, controller: new AbortController(), message };
     activeRequest = request; busy = true; applyConfiguredUi();
     input.value = '';
@@ -357,7 +372,9 @@
       appendMessage('user', message);
       thinking = appendMessage('assistant', t('Working…', '处理中…'));
       request.bubble = thinking;
+      if (home?.follow(message,thinking)) return;
       if (configured !== true) {
+        if (home?.propose(home.local(message),thinking)) return;
         const parsed = localTodoActions(message, api.todayIso());
         const applied = parsed.actions.length ? applyConfirmed(parsed.actions, request) : [];
         if (!isCurrent(request)) return;
@@ -375,7 +392,7 @@
       context.references = (window.DailySpaceAgentSources?.references(context) || []).map(item => item.key);
       const response = await fetch('/api/agent', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message, context, conversation, today: api.todayIso(), currentPage: currentPage() }),
+        body: JSON.stringify({ message, context, conversation, today: api.todayIso(), currentPage: currentPage(), homeCapture: Boolean(home) }),
         signal: request.controller.signal,
       });
       const data = await response.json();
@@ -384,6 +401,7 @@
       if (!response.ok) throw new Error(data.error || 'Agent request failed.');
       if (!Array.isArray(data.actions) || typeof data.reply !== 'string') throw new Error('Invalid agent response.');
       mayFallback = false; connection = 'verified';
+      if (home?.propose(data.actions,thinking)) return;
       const applied = applyConfirmed(data.actions, request);
       if (!isCurrent(request)) return;
       if (applied === null) { thinking.textContent = t('Cancelled. No changes were applied.', '已取消，未执行任何修改。'); restoreInput(message); return; }
@@ -434,6 +452,9 @@
     applyConfiguredUi();
   }
   window.addEventListener('daily-space-auth-updated', () => resetForIdentityChange());
+  if (home) window.addEventListener('daily-space-user-sync-updated', () => {
+    if (!usable()) resetForIdentityChange(true);
+  });
   window.addEventListener('storage', event => {
     if (event.key === 'daily-space-auth-v1' || event.key === null) resetForIdentityChange(true);
   });

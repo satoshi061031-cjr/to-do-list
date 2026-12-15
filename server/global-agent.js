@@ -28,6 +28,7 @@ const ACTION_TYPES = new Set([
   "planner_uncomplete_card",
   "planner_move_card",
   "planner_delete_card",
+  "note_add",
   "calendar_add_reminder",
   "calendar_update_reminder",
   "calendar_delete_reminder",
@@ -152,6 +153,10 @@ function normalizeAction(raw) {
   const action = { type };
   raw = source;
 
+  if (type === "note_add") {
+    action.body = text(raw.body, 2000);
+    return action.body ? action : null;
+  }
   if (type === "todo_add") {
     action.text = text(raw.text, 500);
     if (!action.text) return null;
@@ -396,7 +401,7 @@ async function callModel({
   }
 }
 
-async function runGlobalAgent({ message, context, today, currentPage, conversation }) {
+async function runGlobalAgent({ message, context, today, currentPage, conversation, homeCapture = false }) {
   const { apiKey, baseUrl, model } = getAgentConfig();
   if (!apiKey) {
     const error = new Error("dayfly Agent is not configured.");
@@ -414,7 +419,9 @@ async function runGlobalAgent({ message, context, today, currentPage, conversati
     apiKey,
     baseUrl,
     model,
-    system: buildSystemPrompt(todayIso),
+    system: buildSystemPrompt(todayIso) + (homeCapture
+      ? "\nMobile home: also allow note_add {body:string} for explicit private notes (记一下/记笔记). Return a separate action per request, including mixed expenses, calendar reminders and notes. RM means MYR. Never invent a rate. These are proposals only."
+      : ""),
     user: JSON.stringify({
       message: trimmed,
       previousTurns: (Array.isArray(conversation) ? conversation : []).slice(-6).map(turn => ({
@@ -431,7 +438,11 @@ async function runGlobalAgent({ message, context, today, currentPage, conversati
     error.statusCode = 502;
     throw error;
   }
-  return normalizeGlobalResult(parsed);
+  const result = normalizeGlobalResult(parsed);
+  if (!homeCapture && result.actions.some(a => a.type === "note_add")) {
+    return {reply:"Open the mobile home assistant to save a note.",actions:[]};
+  }
+  return result;
 }
 
 module.exports = {

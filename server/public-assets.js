@@ -81,6 +81,8 @@ module.exports = [
   "mail.js",
   "agent-data.js",
   "agent-ui.js",
+  "home-agent.css",
+  "home-agent.js",
   "workspace-search.js",
   "workspace-tasks.js",
   "daily-loop.js",

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dayfly-v372-ghostly';
+const CACHE_NAME = 'dayfly-v373-home-chat';
 const SCOPE_PATH = new URL(self.registration.scope).pathname.replace(/\/$/, '');
 const withScope = (path) => `${SCOPE_PATH}${path}`;
 const urlsToCache = [
@@ -99,6 +99,8 @@ const urlsToCache = [
   '/app.js',
   '/agent-data.js',
   '/agent-ui.js',
+  '/home-agent.css',
+  '/home-agent.js',
   '/planner.js',
   '/calendar.js',
   '/tally-core.js',

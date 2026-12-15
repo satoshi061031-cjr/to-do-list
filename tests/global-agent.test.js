@@ -300,3 +300,10 @@ test("creates people and split metadata for shared Tally expenses", () => {
   assert.equal(tally.records[0].splitAmongIds.length, 3);
   assert.equal(tally.records[0].currency, "USD");
 });
+
+test("Home Agent accepts explicit note bodies without model-supplied ids or links", () => {
+  assert.deepEqual(normalizeGlobalResult({actions:[
+    {type:"note_add",body:"  New idea  ",id:"existing",links:["bad"]},
+    {type:"note_add",body:" "},
+  ]}).actions,[{type:"note_add",body:"New idea"}]);
+});

@@ -368,3 +368,6 @@ From 960px, desktop Tally uses a centered canvas up to 1380px wide. In list view
 ### Projects and Notes
 
 Align desktop project controls at 36px. On phones use a two-level header, inline modes, a board picker with progress, text lanes and a floating add button. Keep drag, keyboard and menu moves. Notes uses soft capture and paper cards with a single horizontal filter strip and reachable classification and conversion actions.
+
+### Mobile home assistant
+On the phone workbench, the paper composer above the four-item Dock combines the existing 48px New task control with a message field and a 44px send button. The existing assistant sheet hosts editable personal expenses, dated reminders and private notes. Keep pending changes separate from saved data. Show revised values, inline validation, explicit confirmation and undo for the latest batch. Leave the home placeholder neutral when returning from the sheet.

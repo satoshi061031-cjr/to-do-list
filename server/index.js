@@ -699,6 +699,7 @@ async function handleApi(request, response, url) {
         context: body.context,
         today: body.today,
         currentPage: body.currentPage,
+        homeCapture: body.homeCapture === true && body.currentPage === "todo",
         conversation: body.conversation,
       });
     } finally { release(); }
