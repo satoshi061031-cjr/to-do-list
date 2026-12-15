@@ -373,8 +373,9 @@
       thinking = appendMessage('assistant', t('Working…', '处理中…'));
       request.bubble = thinking;
       if (home?.follow(message,thinking)) return;
+      // Explicit captures always need a reviewable draft, even when a model is configured.
+      if (home?.propose(home.local(message),thinking)) return;
       if (configured !== true) {
-        if (home?.propose(home.local(message),thinking)) return;
         const parsed = localTodoActions(message, api.todayIso());
         const applied = parsed.actions.length ? applyConfirmed(parsed.actions, request) : [];
         if (!isCurrent(request)) return;

@@ -123,7 +123,7 @@ test('Home Agent draft boundaries', async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium',
     args:process.env.CHROMIUM_NO_SANDBOX==='1'?['--no-sandbox']:[]});
   t.after(()=>browser.close());
-  async function fixture(t,message) {
+  async function fixture(t,message,setup) {
     const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
     t.after(()=>page.close());
     page.setDefaultTimeout(6000);
@@ -132,12 +132,35 @@ test('Home Agent draft boundaries', async t=>{
       sessionStorage.setItem('daily-space-guest-save-dismissed-v1','1');
       localStorage.setItem('daily-space-language-v1','zh');
     });
+    if (setup) await setup(page);
     await page.goto(base+'/todo-m.html');
     await page.fill('#home-chat input',message);
     await page.press('#home-chat input','Enter');
     await page.waitForSelector('.home-commit');
     return page;
   }
+  await t.test('configured agent cannot replace explicit drafts with a text-only success reply',async t=>{
+    let requests=0;
+    const page=await fixture(t,'午饭花了 25，明天下午三点提醒我交作业，顺便记一下周末想去槟城。',async p=>{
+      await p.route('**/api/agent/status',r=>r.fulfill({json:{configured:true}}));
+      await p.route('**/api/agent',r=>{
+        requests++;
+        return r.fulfill({json:{reply:'已记录',actions:[]}});
+      });
+    });
+    assert.equal(await page.getAttribute('body','data-agent-configured'),'1');
+    assert.equal(requests,0);
+    assert.equal(await page.locator('.home-entry').count(),3);
+    await page.fill('.todo-agent-input','改到五点');
+    await page.press('.todo-agent-input','Enter');
+    await page.waitForFunction(()=>document.querySelector('.home-plan').innerText.includes('17:00'));
+    assert.equal(requests,0);
+    await page.click('.home-commit');
+    const times=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('calendar-app-v1')).reminders.map(e=>e.startTime));
+    assert.deepEqual(await times(),['17:00']);
+    await page.click('.home-undo');
+    assert.deepEqual(await times(),[]);
+  });
   await t.test('missing stores can create and undo one linked reminder',async t=>{
     const page=await fixture(t,'明天下午三点提醒我交作业');
     // Startup normally seeds these keys. Exercise the missing-key path at confirmation.
