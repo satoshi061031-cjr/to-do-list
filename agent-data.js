@@ -791,6 +791,13 @@
 
   window.DailySpaceAgentData = {
     getSnapshot,
+    // Match against the complete local list, not the truncated AI context.
+    exactTodos(title) {
+      const rows = read(KEYS.todo, {}).todos;
+      const needle = title.trim().toLowerCase();
+      return Array.isArray(rows) ? rows.filter(item => typeof item?.text === 'string' &&
+        item.text.trim().toLowerCase() === needle) : [];
+    },
     applyActions,
     needsConfirmation,
     confirmationText,

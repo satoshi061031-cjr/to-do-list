@@ -9,6 +9,7 @@ window.mountHomeAgent = function ({t, owner, usable, open, send, panelInput, mes
     [note, [notes.KEY, 'notes', 'notes']],
   ]);
   const bar = document.querySelector('#home-chat'), input = bar.querySelector('input');
+  window.DailySpaceDialogHistory.fitViewport(bar);
   const receiptKey = 'ghostly-home-receipt-v1';
   let identity = owner(), draft = [], receipt = [], receiptBase, base, editing = -1;
   const valid = () => usable() && identity === owner();

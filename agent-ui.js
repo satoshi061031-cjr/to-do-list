@@ -144,6 +144,7 @@
   fab.setAttribute("data-workspace-agent", "");
   fab.setAttribute("aria-controls", "todo-agent-overlay");
   const overlay = panel.querySelector(".todo-agent-overlay");
+  window.DailySpaceDialogHistory.fitViewport(overlay);
   const sheet = panel.querySelector(".todo-agent-panel");
   const backdrop = panel.querySelector(".todo-agent-backdrop");
   const closeBtn = panel.querySelector(".todo-agent-close");
@@ -324,7 +325,7 @@
         );
       }
       refreshStatus({ force: true });
-      input.focus();
+      input.focus({preventScroll:true});
     }
   }
 
@@ -375,6 +376,33 @@
       if (home?.follow(message,thinking)) return;
       // Explicit captures always need a reviewable draft, even when a model is configured.
       if (home?.propose(home.local(message),thinking)) return;
+      // Explicit title-first completion never needs a cloud guess or a substring match.
+      const completion = message.match(/^(?:请帮我把|帮我把|请把|把)?([^，,。！？!?；;\n]+?)\s*标记(?:为)?完成[。！!]?$/);
+      if (completion) {
+        mayFallback = false;
+        const title = completion[1].trim();
+        const matches = api.exactTodos(title);
+        const task = matches[0];
+        if (!title || matches.length !== 1 || !task.id) {
+          thinking.textContent = matches.length > 1
+            ? t('Multiple tasks have that title. Nothing changed. Select one in the list.', '有多条同名任务，未修改。请在列表中选择。')
+            : t('No exact task title found. Nothing changed.', '没有找到标题完全匹配的任务，未修改。');
+          restoreInput(message);
+        } else if (task.completed) {
+          thinking.textContent = t('Already complete. Nothing changed.', '这条任务已完成，未修改。');
+        } else {
+          const result = applyConfirmed([{type:'todo_complete',todoId:task.id}], request);
+          if (!isCurrent(request)) return;
+          if (result?.[0]?.ok && api.exactTodos(title).some(row=>row.id===task.id && row.completed)) {
+            if (connection === 'error') connection = 'unverified';
+            thinking.textContent = t('Marked complete: ', '已标记完成：') + task.text;
+            storeTurn(message,thinking.textContent);
+          } else {
+            thinking.textContent = t('Could not verify completion. Check your list.', '无法确认完成状态，请核对任务列表。');
+          }
+        }
+        return;
+      }
       if (configured !== true) {
         const parsed = localTodoActions(message, api.todayIso());
         const applied = parsed.actions.length ? applyConfirmed(parsed.actions, request) : [];
@@ -458,7 +486,7 @@
       clearTimeout(timer);
       if (isCurrent(request)) {
         activeRequest = null; busy = false; applyConfiguredUi();
-        if (!overlay.hidden) input.focus();
+        if (!overlay.hidden && !window.matchMedia("(max-width: 819px)").matches) input.focus({preventScroll:true});
       }
     }
   }
@@ -519,7 +547,7 @@
     if (text) input.value = text;
     queueMicrotask(function () {
       if (overlay.hidden) return;
-      input.focus();
+      input.focus({preventScroll:true});
       if (text) {
         const len = input.value.length;
         try {

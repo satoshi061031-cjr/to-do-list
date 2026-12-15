@@ -269,3 +269,73 @@ test('Home Agent draft boundaries', async t=>{
     assert.deepEqual(await amounts(),[28]);
   });
 });
+
+test('mobile Agent handles explicit completion and fits the visible keyboard viewport',async t=>{
+  const {base}=await startTestServer(t);
+  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium',
+    args:process.env.CHROMIUM_NO_SANDBOX==='1'?['--no-sandbox']:[]});
+  t.after(()=>browser.close());
+  async function setup(t,names) {
+    const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
+    t.after(()=>page.close());
+    page.setDefaultTimeout(5000);
+    await page.route('https://**/*',r=>r.abort());
+    await page.route('**/api/agent/status',r=>r.fulfill({json:{configured:true}}));
+    let calls=0;
+    await page.route('**/api/agent',r=>{calls++;return r.fulfill({status:502,json:{error:'unavailable'}});});
+    await page.addInitScript(names=>{
+      sessionStorage.setItem('daily-space-guest-save-dismissed-v1','1');
+      localStorage.setItem('daily-space-language-v1','zh');
+      localStorage.setItem('todo-app-v2',JSON.stringify({categories:[],todos:names.map((text,i)=>({id:'t'+i,text,completed:false}))}));
+    },names);
+    await page.goto(base+'/todo-m.html');
+    return {page,calls:()=>calls};
+  }
+  for(const [label,names,done] of [['unique',['C30','C3'],true],['duplicate',['C3','c3'],false],['partial',['C30'],false]]) {
+    await t.test('c3标记完成 · '+label,async t=>{
+      const {page,calls}=await setup(t,names);
+      await page.fill('#home-chat input','c3标记完成');
+      await page.press('#home-chat input','Enter');
+      await page.waitForFunction(()=>document.querySelector('.todo-agent-msg-assistant') && !document.querySelector('.todo-agent-send').disabled);
+      const reply=await page.innerText('.todo-agent-msg-assistant');
+      const completed=await page.evaluate(()=>JSON.parse(localStorage.getItem('todo-app-v2')).todos.filter(x=>x.completed).map(x=>x.id));
+      assert.deepEqual(completed,done?['t1']:[],reply);
+      assert.equal(calls(),0,reply);
+      assert.match(reply,done?/已标记完成/:/未修改/);
+    });
+  }
+  await t.test('keyboard height and iOS pan keep the composer visible without moving the page',async t=>{
+    const {page}=await setup(t,[]);
+    async function keyboard(height,top) {
+      await page.evaluate(([height,top])=>{
+        Object.defineProperties(visualViewport,{height:{configurable:true,value:height},offsetTop:{configurable:true,value:top}});
+        for(const event of ['resize','scroll']) visualViewport.dispatchEvent(new Event(event));
+      },[height,top]);
+      await page.waitForTimeout(300);
+    }
+    const y=await page.evaluate(()=>{
+      document.body.style.minHeight='2000px';
+      window.scrollTo(0,260);
+      return scrollY;
+    });
+    assert.ok(y>0);
+    await page.tap('#home-chat input');
+    await keyboard(456,0);
+    const home=await page.locator('#home-chat').boundingBox();
+    assert.ok(home.y+home.height<=456,JSON.stringify(home));
+    await page.fill('#home-chat input','明天下午四点提醒我复习');
+    await page.press('#home-chat input','Enter');
+    await page.waitForSelector('.home-commit');
+    for(const [height,top] of [[456,0],[356,95],[844,0]]){
+      await keyboard(height,top);
+      for(const selector of ['#todo-agent-panel','.todo-agent-form','.todo-agent-close']){
+        const box=await page.locator(selector).boundingBox();
+        assert.ok(box.y>=top-1 && box.y+box.height<=top+height+1,selector+JSON.stringify(box));
+      }
+      assert.equal(await page.evaluate(()=>scrollY),y);
+    }
+    await page.tap('.todo-agent-close');
+    await page.waitForSelector('#home-chat input');
+    assert.equal(await page.evaluate(()=>scrollY),y);
+  });
+});

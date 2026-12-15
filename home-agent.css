@@ -114,3 +114,9 @@ body.todo-mobile .todo-agent-form .todo-agent-send {min-width:var(--touch-target
   body.todo-mobile #todo-agent-panel {max-height:96dvh}
   body.todo-mobile .agent-connection {max-height:var(--touch-target);overflow:auto}
 }
+
+/* Keep the inline composer in the visible part of the screen above the keyboard. */
+body.todo-mobile #home-chat:focus-within {
+  bottom: max(calc(var(--safe-bottom) + 6rem),
+    calc(100dvh - var(--workspace-sheet-height, 100dvh) - var(--workspace-sheet-top, 0px) + var(--space-sm)));
+}

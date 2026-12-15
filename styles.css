@@ -4182,3 +4182,25 @@ body.has-bento-rail .sidebar-trigger {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Match the task editor's visual viewport when the phone keyboard opens. */
+@media (max-width: 819px) {
+  body #todo-agent-overlay {
+    /* Bound stale viewport measurements until the next resize event. */
+    max-height: 100dvh;
+    top: var(--workspace-sheet-top, 0px);
+    height: var(--workspace-sheet-height, 100dvh);
+    bottom: auto;
+    box-sizing: border-box;
+    padding-bottom: clamp(var(--space-sm), calc(var(--workspace-sheet-height, 100dvh) - 72dvh), calc(var(--safe-bottom) + 5.75rem));
+  }
+  body #todo-agent-overlay #todo-agent-panel {
+    box-sizing: border-box;
+    max-height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  body.todo-mobile #todo-agent-overlay #todo-agent-panel { min-height: min(100%, 74dvh, 38rem); }
+  body #todo-agent-overlay .todo-agent-messages { overscroll-behavior: contain; }
+  body #todo-agent-overlay .todo-agent-input { font-size: var(--type-body-size); }
+}
