@@ -51,8 +51,8 @@
     details.append(grid, error);
     sections.before(details);
     header.after(root);
-    // Planning and bulk selection install their controls during DOMContentLoaded.
-    window.addEventListener('load', () => {
+    // On a covered return, load may have fired before this dashboard stage.
+    function placeControls() {
       const filter = document.querySelector('.task-filter-content');
       if (!filter) return;
       document.querySelector('.task-planning-tabs')?.after(today);
@@ -71,7 +71,9 @@
         window.DailySpaceTaskPlanning?.closeFilters();
         document.querySelector('.task-batch-bar button:not(:disabled), [data-task-filters-open]')?.focus();
       });
-    });
+    }
+    if (document.readyState === 'complete') requestAnimationFrame(placeControls);
+    else window.addEventListener('load', placeControls, { once: true });
     const tiles = {};
     const destinations = {schedule:'calendar.html#today',projects:'planner.html',spend:'tally.html'};
     for (const id of ['tasks','schedule','projects','spend']) {
@@ -165,5 +167,5 @@
     setInterval(() => { if (!document.hidden) schedule(); },60000);
     render();
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded',boot,{once:true}); else boot();
+  if (document.readyState === 'loading') document.addEventListener(window.DayflyArrival?.dashboard || 'DOMContentLoaded',boot,{once:true}); else boot();
 })();

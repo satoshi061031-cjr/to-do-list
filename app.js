@@ -1984,8 +1984,9 @@
     }
   }
 
-  function renderTodoRows(target, rows, options, completedId, removedId) {
+  function renderTodoRows(target, rows, options, completedId, removedId, appendBatch = false) {
     window.DailySpaceTaskList.render(target, rows, {
+      appendBatch,
       signature: todo => JSON.stringify({
         todo, options: options(todo), source: todoSource, locale: uiLocale(), day: todayIso(), planningMode,
         category: categoryLabelById(todo.categoryId),
@@ -1997,7 +1998,70 @@
     });
   }
 
+  // Only split the initial, top-of-list personal phone view. A new render
+  // supersedes the entire queue. Never defer deep links or scroll restoration.
+  let batchFrame = 0, bootBatch = false, resumeBatch = false;
+  function cancelBatch() {
+    if (batchFrame > 0) cancelAnimationFrame(batchFrame);
+    batchFrame = 0;
+  }
+  function renderPersonalRows(rows, options, completedId, removedId) {
+    // The covered dashboard has a header and 60px+ rows. Leave several
+    // extra rows ready for an immediate scroll, even on taller phones.
+    const first = !bootBatch ? 0 : window.DayflyArrival
+      ? Math.max(12, Math.ceil(innerHeight / 60))
+      : Math.max(12, Math.ceil(innerHeight / 44) + 1);
+    if (!bootBatch || planningMode !== "tasks" || rows.length <= first || !planningReady()) {
+      renderTodoRows(listEl, rows, options, completedId, removedId);
+      return;
+    }
+    renderTodoRows(listEl, rows.slice(0, first), options);
+    const owner = viewOwner;
+    let offset = first;
+    function append() {
+      batchFrame = 0;
+      if (owner !== viewOwner || !listEl.isConnected) return;
+      if (!planningReady()) { resumeBatch = true; return; }
+      if (document.querySelector(".phone-swipe-window") || document.documentElement.dataset.pageSwiping) {
+        batchFrame = requestAnimationFrame(append);
+        return;
+      }
+      const deadline = performance.now() + 4;
+      const end = Math.min(offset + 12, rows.length);
+      do {
+        renderTodoRows(listEl, rows.slice(offset, offset + 3), options, null, null, true);
+        offset += 3;
+      } while (offset < end && performance.now() < deadline);
+      if (offset < rows.length) batchFrame = requestAnimationFrame(append);
+    }
+    // A cached parser can yield frames before the rest of the page has booted.
+    const start = () => {
+      if (batchFrame !== -1) return;
+      batchFrame = requestAnimationFrame(() => { batchFrame = requestAnimationFrame(append); });
+    };
+    batchFrame = -1;
+    if (document.readyState === "loading") window.addEventListener("DOMContentLoaded", start, {once:true});
+    else start();
+  }
+  function flushBatch() {
+    if ((batchFrame || resumeBatch) && planningReady()) render();
+  }
+  // Selection and keyboard actions must see the complete list, even on the
+  // first frame. Keep normal scrolling and touch drags free of synchronous work.
+  if (isMobileTodoPage()) {
+    document.addEventListener("click", event => {
+      if (event.target.closest?.("#task-select-mode")) flushBatch();
+    }, true);
+    document.addEventListener("keydown", flushBatch, true);
+    window.addEventListener("pageshow", event => { if (event.persisted) flushBatch(); });
+    window.addEventListener("daily-space-user-sync-updated", () => {
+      if (resumeBatch) flushBatch();
+    });
+  }
+
   function render({ completedId, removedId } = {}) {
+    cancelBatch();
+    resumeBatch = false;
     rememberTodoView();
     filterBtns.forEach((btn) => {
       const isActive = btn.dataset.filter === filter;
@@ -2020,7 +2084,7 @@
     else {
       if (matrixEl) matrixEl.hidden = true;
       listEl.hidden = false;
-      renderTodoRows(listEl, visible, todo => ({
+      renderPersonalRows(visible, todo => ({
         showCategoryPill: selectedCategoryKey === "__all__" && !!todo.categoryId && categoryExists(todo.categoryId),
         showDueBadge: !!todo.dueDate,
         todayDate: planningMode === "tasks" && taskRange === "day" && todo.dueDate === todayIso() && (filter === "today" || viewDueDateFilter === todayIso()),
@@ -2531,8 +2595,11 @@
 
   window.addEventListener("daily-space-agent-data-updated", (event) => {
     const domains = Array.isArray(event.detail?.domains) ? event.detail.domains : [];
+    // bootstrap's own save emits this event before the initial view exists.
+    // Keep its data reload, but don't build a second, unfiltered phone list.
     if (!domains.includes("todo")) return;
     bootstrap({ persist: false });
+    if (!viewReady && isMobileTodoPage()) return;
     renderCategorySidebar();
     render({ completedId: event.detail?.completedId });
   });
@@ -2582,7 +2649,9 @@
   applyTodoView(restoringView);
   renderCategorySidebar();
   viewReady = true;
-  render();
+  bootBatch = isMobileTodoPage() && !restoringView?.scroll && !location.search &&
+    (!location.hash || location.hash === "#today");
+  if (!bootBatch || restoringView) render();
   refreshAssignedForLoop();
   if (window.DailySpaceLoop && typeof window.DailySpaceLoop.refreshMailDigestCache === "function") {
     window.DailySpaceLoop.refreshMailDigestCache();
@@ -2593,11 +2662,12 @@
   } else if (!restoringView && (window.location.hash === "#today" || !window.location.hash)) {
     focusTodayList({ focus: false });
   }
+  bootBatch = false;
   if (restoringView) {
     if (todoSource !== "personal" && window.location.hash !== "#" + todoSource) loadAssignedTasks();
     publishViewDay();
     syncTodoHash();
-    restoreTodoScroll(restoringView);
+    if (restoringView.scroll !== 0 || !isMobileTodoPage()) restoreTodoScroll(restoringView);
   }
 
   window.addEventListener("daily-space-open-assigned", () => {

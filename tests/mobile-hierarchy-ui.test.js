@@ -242,6 +242,11 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
     await swipe(3, -1);
     await swipe(2, -1);
     await swipe(1, -1);
+    assert.equal(await page.locator('.task-filter-content #task-select-mode').count(), 1);
+    assert.equal(await page.locator('#focus-sheet').count(), 1);
+    assert.equal(await page.locator('.phone-day-plan').count(), 1);
+    assert.equal(await page.locator('#task-select-mode').count(), 1);
+    assert.equal(await page.evaluate(() => typeof window.DailySpaceFocus.open), 'function');
   });
 
   await t.test('tool links accept horizontal drags, suppress compatibility clicks, track the lens and retain taps', async () => {
@@ -693,6 +698,89 @@ test('home greeting follows local boundaries, profile, visibility and language',
     }
     await profile(null);
     assert.equal(await greeting.textContent(), '早安');
+    await page.close();
+  }
+});
+
+test('phone cold start stages long lists, cancels stale batches and warms only adjacent static files', {timeout: 60000}, async t => {
+  const {base} = await startTestServer(t);
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium',
+    args: process.env.CHROMIUM_NO_SANDBOX === '1' ? ['--no-sandbox'] : [] });
+  t.after(() => browser.close());
+  for (const mode of ['normal','return','filter','lock','owner','scroll','deep','select','desktop']) {
+    const phone = mode !== 'desktop';
+    const page = await browser.newPage({viewport:{width:phone?390:1440,height:844}, isMobile:phone, hasTouch:phone, serviceWorkers:'block'});
+    page.setDefaultTimeout(6000);
+    await page.route('https://**/*', r => r.abort());
+    await page.addInitScript(mode => {
+      const today = new Date();
+      today.setMinutes(today.getMinutes()-today.getTimezoneOffset());
+      localStorage.setItem('todo-app-v2',JSON.stringify({categories:[],todos:Array.from({length:96}, (_,i)=>({
+        id:'stage'+i, text:'Sample '+i, dueDate:today.toISOString().slice(0,10), completed:false
+      }))}));
+      sessionStorage.setItem('daily-space-guest-save-dismissed-v1','1');
+      if (mode === 'return') sessionStorage.setItem('dayfly-phone-page-swipe', JSON.stringify({
+        source:'calendar.html',target:'todo-m.html',owner:'guest',at:Date.now()
+      }));
+      if (mode === 'scroll') sessionStorage.setItem('daily-space-view:guest:todo',JSON.stringify({scroll:480,filter:'today'}));
+      if (mode === 'filter') Object.defineProperty(navigator, 'connection', {value:{saveData:true}});
+      window.addEventListener('DOMContentLoaded', () => {
+        window.initialRows = document.querySelectorAll('#todo-list > .todo-item').length;
+        if (mode === 'filter') window.DailySpaceTodo.setPlanningView({filter:'completed'});
+        if (mode === 'owner') {
+          localStorage.setItem('daily-space-auth-v1', JSON.stringify({email:'next@example.test'}));
+          localStorage.setItem('todo-app-v2', JSON.stringify({categories:[],todos:[]}));
+          window.dispatchEvent(new Event('daily-space-auth-updated'));
+          window.dispatchEvent(new StorageEvent('storage',{key:'todo-app-v2'}));
+        }
+        if (mode === 'lock') document.documentElement.dataset.workspaceLocked='true';
+        if (mode === 'select') document.querySelector('#task-select-mode').click();
+      });
+    },mode);
+    await page.goto(base+(phone?'/todo-m.html':'/todo.html')+(mode==='deep'?'?focus=stage4':''));
+    const rows = page.locator('#todo-list > .todo-item');
+    const first = await page.evaluate(()=>window.initialRows);
+    if (mode === 'return') {
+      assert.equal(first,15);
+      await page.locator('.phone-swipe-window').waitFor({state:'detached'});
+      await page.locator('.task-filter-content #task-select-mode').waitFor({state:'attached'});
+      await page.waitForFunction(()=>document.querySelectorAll('#todo-list > .todo-item').length===96);
+    }
+    if (phone && !['scroll','deep'].includes(mode)) assert.ok(first>=12 && first<96, mode+' first render '+first);
+    else assert.equal(first,96);
+    await page.evaluate(()=>new Promise(resolve=>{
+      let ticks=12;
+      function frame(){ if (--ticks) requestAnimationFrame(frame); else resolve(); }
+      requestAnimationFrame(frame);
+    }));
+    if (mode === 'lock') {
+      assert.equal(await rows.count(), first);
+      await page.evaluate(()=>{
+        document.documentElement.dataset.workspaceLocked='false';
+        window.dispatchEvent(new Event('daily-space-user-sync-updated'));
+      });
+    }
+    assert.equal(await rows.count(), ['filter','owner'].includes(mode)?0:96,mode);
+    if (mode === 'select') {
+      await page.locator('#task-select-all').click();
+      assert.equal(await page.locator('#todo-list .task-batch-check input:checked').count(),96);
+    }
+    const hints = page.locator('head link[rel=prefetch]');
+    if (mode === 'normal') {
+      await hints.first().waitFor({state:'attached'});
+      assert.deepEqual(await hints.evaluateAll(links=>links.map(a=>new URL(a.href).pathname).sort()),['/calendar.css','/calendar.js']);
+      assert.ok(await hints.evaluateAll(links=>links.every(a=>new URL(a.href).searchParams.has('v'))));
+      assert.deepEqual(await rows.evaluateAll(nodes=>nodes.map(n=>n.dataset.id)),await page.evaluate(()=>DailySpaceTodo.getVisibleTasks().map(x=>x.id)));
+      for (const [route,expected] of [
+        ['calendar',['/app.js','/tally.css','/tally.js','/todo-mobile.css']],
+        ['tally',['/calendar.css','/calendar.js','/toolbox-page.css','/toolbox-page.js']],
+        ['tools',['/tally.css','/tally.js']]
+      ]) {
+        await page.goto(base+'/'+route+'.html');
+        await hints.first().waitFor({state:'attached'});
+        assert.deepEqual(await hints.evaluateAll(links=>links.map(a=>new URL(a.href).pathname).sort()),expected);
+      }
+    } else if (!phone || mode === 'filter') assert.equal(await hints.count(),0);
     await page.close();
   }
 });

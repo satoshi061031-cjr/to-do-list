@@ -191,5 +191,5 @@
     window.addEventListener('daily-space-user-sync-updated', () => { if (!root.hidden && !sameOwner()) close(true, true); });
     window.addEventListener('daily-space-locale-changed', () => { entry.textContent = t('History', '历史'); if (!root.hidden) close(); });
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true }); else boot();
+  if (document.readyState === 'loading') document.addEventListener(window.DayflyArrival?.tools || 'DOMContentLoaded', boot, { once: true }); else boot();
 })();

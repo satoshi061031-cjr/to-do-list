@@ -402,6 +402,6 @@
     setInterval(() => { if (!document.hidden) schedule(); }, 60000);
     refreshLabels(); render();
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, {once:true});
+  if (document.readyState === 'loading') document.addEventListener(window.DayflyArrival?.dashboard || 'DOMContentLoaded', boot, {once:true});
   else boot();
 })();

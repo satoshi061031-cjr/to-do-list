@@ -53,6 +53,12 @@
   </head>
   <body class="tally-page">
     <script>/* Apply the page-shell classes bento-rail.js will add, before first paint, so nothing jumps. */(function(b){b.classList.add("has-bento-rail");b.classList.toggle("has-mobile-dock",b.classList.contains("todo-mobile")||matchMedia("(max-width: 819px)").matches)})(document.body)</script>
+    <template id="phone-neighbors">
+      <link rel="prefetch" as="script" href="calendar.js" />
+      <link rel="prefetch" as="style" href="calendar.css" />
+      <link rel="prefetch" as="script" href="toolbox-page.js" />
+      <link rel="prefetch" as="style" href="toolbox-page.css" />
+    </template>
     <script src="phone-page-swipe.js"></script>
     <button type="button" class="sidebar-trigger" id="sidebar-trigger" aria-controls="sidebar" aria-expanded="false">
       Menu

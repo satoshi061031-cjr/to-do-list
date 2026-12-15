@@ -13,6 +13,26 @@
   if (!view || !prefs) return;
   let main;
 
+  // The static server versions hrefs inside the inert template too. Warm only
+  // adjacent public bundles, never another document or an authenticated API.
+  window.addEventListener('load', () => {
+    function warm() {
+      const network = navigator.connection;
+      if (!phone.matches || document.hidden || !navigator.onLine || network?.saveData ||
+          /2g$/.test(network?.effectiveType) || !/^https?:$/.test(location.protocol)) return;
+      const template = document.getElementById('phone-neighbors');
+      if (!template) return;
+      for (const hint of template.content.querySelectorAll('link[rel=prefetch]')) {
+        const url = new URL(hint.getAttribute('href'), document.baseURI);
+        if (url.origin !== location.origin || !/\.(css|js)$/.test(url.pathname)) continue;
+        if (hint.relList.supports?.('prefetch')) document.head.append(hint.cloneNode());
+        else fetch(url, { mode: 'same-origin', credentials: 'same-origin', priority: 'low' }).catch(() => {});
+      }
+    }
+    if (window.requestIdleCallback) window.requestIdleCallback(warm);
+    else setTimeout(warm, 350);
+  }, { once: true });
+
   // Each destination already saves and restores its own reading position and filters.
   // Suppress its normal entry animation only for a fresh, same-tab swipe.
   let arrivalOwner;
@@ -88,7 +108,6 @@
         line('div', label).className = 'phone-swipe-tool';
       }
     } else {
-      const stats = window.DailySpaceLoop.getTodayStats();
       if (showCalendar) line('h1', t('Calendar', '日历'));
       else {
         const brand = line('header', '');
@@ -114,7 +133,7 @@
           strip.append(cell);
         }
         line('h2', t('Today', '今天'));
-        line('p', t('Tasks', '待办') + ' · ' + stats.dueTodayTotal);
+        line('p', t('Tasks', '待办') + ' · ' + window.DailySpaceLoop.getTodayStats().dueTodayTotal);
         for (let i = 0; i < 2; i++) line('div', '').className = 'phone-swipe-record';
       } else {
         const hero = line('div', '');
@@ -144,15 +163,34 @@
   if (arrivalOwner && !reduced.matches) {
     try { cover = previewPane(source).parentElement; } catch { clearCover(); }
   }
+  // Stagger initialization behind the Home or Calendar cover. Keep the
+  // dashboard and its planning controls together, before peripheral tools.
+  const stages = cover && index <= 1 && phone.matches
+    ? { dashboard: 'dayfly-arrival-dashboard', tools: 'dayfly-arrival-tools' } : null;
+  if (stages) window.DayflyArrival = stages;
   document.addEventListener('DOMContentLoaded', () => {
     main = document.querySelector('main.main-area');
-    if (!cover) return;
-    requestAnimationFrame(() => {
+    if (!cover && !stages) return;
+    // Keep the incoming cover opaque through the first layout. Start the
+    // dissolve only once the destination has had a paint opportunity.
+    function reveal() {
       if (!cover || !prefs.ready() || view.owner() !== arrivalOwner || reduced.matches) return clearCover();
       cover.classList.add('phone-swipe-reveal');
       cover.addEventListener('animationend', clearCover, { once: true });
       // Also retire the inert pane if CSS animations are disabled or interrupted.
       setTimeout(clearCover, 350);
+    }
+    if (!stages) return requestAnimationFrame(() => requestAnimationFrame(reveal));
+    delete window.DayflyArrival;
+    requestAnimationFrame(() => {
+      document.dispatchEvent(new Event(stages.dashboard));
+      // The Home dashboard is ready. Let the existing fade overlap tool
+      // setup instead of holding the opaque preview for another frame.
+      if (index === 0) reveal();
+      requestAnimationFrame(() => {
+        document.dispatchEvent(new Event(stages.tools));
+        if (index !== 0) reveal();
+      });
     });
   }, { once: true });
 
@@ -248,7 +286,8 @@
     const distance = direction * (event.changedTouches[0].clientX - gesture.x);
     const flick = distance >= 42 && gesture.speed >= 0.5 && event.timeStamp - gesture.lastAt < 100;
     const commit = Boolean(target) && (distance >= gesture.width / 3 || flick);
-    if (gesture.frame) {
+    const pendingSample = Boolean(gesture.frame);
+    if (pendingSample) {
       cancelAnimationFrame(gesture.frame);
       position(gesture.dx);
     }
@@ -269,13 +308,13 @@
     const destination = commit ? direction * ending.width : 0;
     if (reduced.matches || ending.dx === destination) return finish();
     // Commit the last drag sample even if the flick ended before the first paint.
-    main.getBoundingClientRect();
+    if (pendingSample) main.getBoundingClientRect();
     root.dataset.pageSwiping = 'settle';
     ending.onEnd = event => { if (event.target === main && event.propertyName === 'translate') finish(); };
     main.addEventListener('transitionend', ending.onEnd);
-    position(destination);
     const duration = getComputedStyle(main).transitionDuration.split(',')[0].trim();
     const ms = parseFloat(duration) * (duration.endsWith('ms') ? 1 : 1000);
+    position(destination);
     if (!ms) return finish();
     ending.timer = setTimeout(finish, ms + 50);
   }, { passive: false });

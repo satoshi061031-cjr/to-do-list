@@ -111,5 +111,5 @@
     window.addEventListener('daily-space-auth-updated',()=>{close(true,true);pendingOwner='';selection=[];});
     window.addEventListener('daily-space-locale-changed',()=>{chromeLabels.forEach(({control,en,zh})=>control.textContent=t(en,zh));if(!root.hidden)close();});
   }
-  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
+  if(document.readyState==='loading')document.addEventListener(window.DayflyArrival?.tools || 'DOMContentLoaded',boot);else boot();
 })();

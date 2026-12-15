@@ -28,5 +28,5 @@
     const completion = document.querySelector('.task-completion-meta');
     if (completion) document.querySelector('.task-planning-tabs')?.after(completion);
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true }); else boot();
+  if (document.readyState === 'loading') document.addEventListener(window.DayflyArrival?.tools || 'DOMContentLoaded', boot, { once: true }); else boot();
 })();

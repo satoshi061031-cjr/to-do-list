@@ -267,5 +267,5 @@
     window.DailySpaceFocus = { read, save, open: taskId => open('timer', true, taskId), openReview: () => open('review'), close, core: Core };
     render();
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true }); else boot();
+  if (document.readyState === 'loading') document.addEventListener(window.DayflyArrival?.tools || 'DOMContentLoaded', boot, { once: true }); else boot();
 })();

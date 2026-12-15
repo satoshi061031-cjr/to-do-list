@@ -256,5 +256,5 @@
     window.DailySpaceTaskPlanning = { render: schedule, openFilters:filtersOpen,closeFilters:filtersClose,openInbox: () => api.setPlanningView({ mode: 'inbox', priority: 'all', categoryId: null }) };
     render();
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true }); else boot();
+  if (document.readyState === 'loading') document.addEventListener(window.DayflyArrival?.dashboard || 'DOMContentLoaded', boot, { once: true }); else boot();
 })();

@@ -44,16 +44,16 @@
     }).catch(() => { /* Reopening or restoring the task cancels its departure. */ });
   }
 
-  function render(container, items, { signature, create, completedId, removedId, fallbackFocus }) {
+  function render(container, items, { signature, create, completedId, removedId, fallbackFocus, appendBatch = false }) {
     let state = lists.get(container);
     if (!state) {
       state = { rows: new Map(), initialized: false };
       container.replaceChildren();
       lists.set(container, state);
     }
-    const wanted = new Set(items.map(item => item.id));
+    const wanted = appendBatch ? null : new Set(items.map(item => item.id));
     let focus = null;
-    for (const [id, row] of state.rows) {
+    if (wanted) for (const [id, row] of state.rows) {
       if (wanted.has(id) || row.leaving) continue;
       if (row.node.contains(document.activeElement)) focus = { removed: true, index: [...container.children].indexOf(row.node) };
       const kind = id === completedId ? "complete" : id === removedId ? "delete" : null;
@@ -66,7 +66,10 @@
       }
     }
 
-    items.forEach((item, index) => {
+    // Walk the live siblings once, skipping rows still animating out.
+    let cursor = appendBatch ? null : container.firstElementChild;
+    items.forEach(item => {
+      while (cursor?.classList.contains("is-leaving")) cursor = cursor.nextElementSibling;
       let row = state.rows.get(item.id);
       const nextSignature = signature(item);
       const editing = row?.node.contains(document.activeElement) && document.activeElement.isContentEditable;
@@ -78,8 +81,9 @@
         const node = create(item);
         if (previous) {
           window.DailySpaceLayoutMotion?.cancelNode(previous);
+          if (cursor === previous) cursor = node;
           previous.replaceWith(node);
-        } else if (state.initialized) {
+        } else if (state.initialized && !appendBatch) {
           node.classList.add("is-entering");
           node.addEventListener("animationend", () => node.classList.remove("is-entering"), { once: true });
         }
@@ -87,8 +91,8 @@
         state.rows.set(item.id, row);
         if (active) focus = { node: active.isConnected ? active : focusedClass && node.querySelector(`.${CSS.escape(focusedClass)}`) };
       }
-      const current = [...container.children].filter(node => !node.classList.contains("is-leaving"));
-      if (current[index] !== row.node) container.insertBefore(row.node, current[index] || null);
+      if (cursor !== row.node) container.insertBefore(row.node, cursor);
+      cursor = row.node.nextElementSibling;
     });
     state.initialized = true;
     if (focus?.removed) {

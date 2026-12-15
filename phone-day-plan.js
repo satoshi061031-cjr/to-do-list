@@ -117,5 +117,5 @@
     window.addEventListener('daily-space-locale-changed', draw); document.addEventListener('visibilitychange', load);
     setInterval(load, 10000); load();
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true }); else boot();
+  if (document.readyState === 'loading') document.addEventListener(window.DayflyArrival?.dashboard || 'DOMContentLoaded', boot, { once: true }); else boot();
 })();
