@@ -228,7 +228,7 @@ Phone Calendar keeps its compact week strip. The existing month label toggles a 
 
 Desktop Calendar places untimed due tasks in a dedicated All-day row aligned with the weekday columns. Timed blocks use a 3px leading stripe, left-aligned titles and tabular times. The tint mixes 11% of the stripe color into the panel. The event tones use primary, muted text and success; a high-priority task uses danger. The time grid scrolls independently. Keep drag scheduling, keyboard moves, and the selected-day agenda available.
 
-Use lightweight month and ledger controls. Phone Tally reserves space to the right of amounts for the fixed capture button. Keep transaction groups 24px apart. Render CNY with ¥, preserve explicit foreign-currency disambiguation and keep legacy currency values unchanged.
+Use lightweight month and ledger controls. Phone Tally aligns daily subtotals and transaction amounts with the chart’s right edge. Only rows beside the floating capture button reserve space for it. Keep transaction groups 24px apart. Render CNY with ¥, preserve explicit foreign-currency disambiguation and keep legacy currency values unchanged.
 
 The phone summary links the next timed plan, personal spending and unclassified notes in one row. The task count opens Today from the tab row. The weekday toggles the detailed overview. Pending day-plan proposals follow the summary.
 

@@ -750,6 +750,27 @@
     return `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" focusable="false">${paths}</svg>`;
   }
 
+  // Observe only the vertical band occupied by the fixed phone action.
+  // IntersectionObserver handles scrolling without measuring each row per frame.
+  let captureBand;
+  function alignRecordRows() {
+    captureBand?.disconnect();
+    captureBand = null;
+    for (const row of recordListEl.querySelectorAll(".near-capture")) row.classList.remove("near-capture");
+    if (!mobileLedger.matches || recordListEl.hidden) return;
+    const button = addOpenBtn.getBoundingClientRect();
+    if (!button.height) return;
+    const top = Math.max(0, Math.floor(button.top) - 4);
+    const bottom = Math.max(0, document.documentElement.clientHeight - Math.ceil(button.bottom) - 4);
+    captureBand = new IntersectionObserver((entries, observer) => {
+      if (observer !== captureBand) return;
+      for (const entry of entries) entry.target.classList.toggle("near-capture", entry.isIntersecting);
+    }, { rootMargin: `-${top}px 0px -${bottom}px 0px` });
+    for (const row of recordListEl.querySelectorAll(".tally-record-group-title, .tally-record")) captureBand.observe(row);
+  }
+  window.addEventListener("resize", alignRecordRows);
+  new ResizeObserver(alignRecordRows).observe(addOpenBtn);
+
   let recordsSignature = "";
   function renderRecords() {
     const day = ledgerLayout === "month" ? selectedDay : listDay;
@@ -843,6 +864,7 @@
       ? (viewMode === "shared" ? (isZh() ? "这天还没有多人支出。" : "No shared expenses on this day.") : (isZh() ? "这天还没有支出。" : "No expenses on this day."))
       : (viewMode === "shared" ? (isZh() ? "本月还没有多人支出。" : "No shared expenses this month.") : (isZh() ? "本月还没有支出。" : "No expenses this month."));
     recordListEl.hidden = isEmpty;
+    alignRecordRows();
   }
 
   let peopleSignature = "";

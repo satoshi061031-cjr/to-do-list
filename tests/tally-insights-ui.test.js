@@ -99,10 +99,43 @@ test('phone totals stay above the fade and clear of the capture button across da
     const rows = await page.locator('.tally-record-amount').evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().toJSON()));
     assert.equal(rows.length, 6);
     assert.ok(rows[2].bottom < button.y);
-    assert.ok(rows.every(row => row.right < button.x), 'no running amount can pass behind +');
+    const chart = await page.locator('#tally-daily-bars').boundingBox();
+    const edge = chart.x + chart.width;
+    const aligned = () => page.evaluate(({edge,button}) => {
+      const items = document.querySelectorAll('.tally-record-amount, .tally-record-group-title span');
+      let beside = 0, flush = 0;
+      for (const item of items) {
+        const box = item.getBoundingClientRect();
+        const row = item.parentElement.getBoundingClientRect();
+        if (row.bottom >= button.y - 4 && row.top <= button.y + button.height + 4) {
+          if (box.right >= button.x) return false;
+          beside++;
+        } else {
+          if (Math.abs(box.right - edge) > 1) return false;
+          flush++;
+        }
+      }
+      return beside > 0 && flush > 0;
+    }, {edge,button});
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.ok(await aligned(), 'only rows beside + reserve space');
     assert.ok(rows[4].bottom < 844 - 5.25 * 16, 'the first five expense amounts clear the dock fade');
-    assert.ok(await page.locator('.tally-record-group-title span').evaluateAll((values, left) =>
-      values.every(value => value.getBoundingClientRect().right < left), button.x));
+    const delta = Math.round(rows[5].y + rows[5].height / 2 - button.y - button.height / 2);
+    await page.evaluate(y => window.scrollTo(0, y), delta);
+    await page.waitForFunction(() => {
+      const amount = [...document.querySelectorAll('.tally-record-amount')].pop().getBoundingClientRect();
+      const fab = document.querySelector('#tally-add-open').getBoundingClientRect();
+      return amount.bottom > fab.top && amount.top < fab.bottom && amount.right < fab.left;
+    });
+    assert.ok(await aligned());
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForFunction(() => {
+      const amount = [...document.querySelectorAll('.tally-record-amount')].pop().getBoundingClientRect();
+      return amount.bottom < document.querySelector('#tally-add-open').getBoundingClientRect().top &&
+        Math.abs(amount.right - document.querySelector('#tally-daily-bars').getBoundingClientRect().right) < 1;
+    });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForFunction(() => scrollY === 0);
     assert.equal(await page.locator('#tally-today-total .editorial-fraction').textContent(), '.50');
   }
 });

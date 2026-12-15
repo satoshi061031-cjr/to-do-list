@@ -1407,11 +1407,12 @@ body.tally-page.has-mobile-dock {
   & #tally-daily-bars { height: 56px; }
   & .tally-chart-summary { margin-top: var(--space-sm); }
   & .ledger-flow .tally-transactions { margin: 12px 0 var(--space-md); }
-  /* A single right edge for sums and amounts, clear of the fixed capture button
-     even when a different group scrolls into its vertical band. */
+  /* Align the ledger to the chart except beside the floating capture button. */
   & .ledger-flow .tally-record-group-title:not([hidden]),
+  & .ledger-flow .tally-record { padding-inline: 0; }
+  & .ledger-flow .tally-record-group-title.near-capture:not([hidden]),
   & .ledger-flow .tally-day-summary,
-  & .ledger-flow .tally-record {
+  & .ledger-flow .tally-record.near-capture {
     padding-inline: 0 calc(48px + var(--space-sm) + env(safe-area-inset-right, 0px));
   }
   & .ledger-flow .tally-record {
