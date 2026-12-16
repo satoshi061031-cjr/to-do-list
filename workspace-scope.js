@@ -138,8 +138,28 @@
       key: event.key?.slice(prefix.length) ?? null, oldValue: event.oldValue, newValue: event.newValue, url: event.url
     }));
   }, true);
-  // Cloud features can be mounted by any page. A device tab never issues an API request.
+  // Keep blanket API isolation. Only a user-enabled composer may send a
+  // single message and date, with neither session cookies nor page path.
   const fetchAsset = window.fetch.bind(window);
+  let enabled = false;
+  window.DayflyWorkspace.deviceAgent = Object.freeze({
+    get enabled() { return enabled; },
+    toggle(prompt) {
+      enabled = !enabled && !departing && window.confirm(prompt);
+      return enabled;
+    },
+    request(message, today, signal) {
+      if (!enabled || departing || typeof message !== 'string' || typeof today !== 'string') {
+        throw Error('Device AI is disabled');
+      }
+      return fetchAsset('/api/agent/device', {
+        method:'POST', mode:'same-origin', credentials:'omit', redirect:'error', referrerPolicy:'strict-origin',
+        cache:'no-store', signal, headers:{'Content-Type':'application/json'}, body:JSON.stringify({message,today})
+      });
+    }
+  });
+  window.addEventListener('dayfly-device-account-changed', () => { enabled = false; });
+  window.addEventListener('pagehide', () => { enabled = false; });
   window.fetch = (input, options) => {
     const url = new URL(input instanceof Request ? input.url : input, location.href);
     if (url.origin !== location.origin || url.pathname.startsWith('/api/')) {

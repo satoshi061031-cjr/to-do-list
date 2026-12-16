@@ -323,6 +323,38 @@ test('mobile Agent handles explicit completion and fits the visible keyboard vie
       assert.match(reply,done?/已标记完成/:/未修改/);
     });
   }
+  await t.test('昨天记一笔116cny，分类餐饮 stays local even when the model fails',async t=>{
+    const {page,calls}=await setup(t,[]);
+    await page.evaluate(()=>localStorage.setItem('tally-book-v1',JSON.stringify({baseCurrency:'CNY',records:[]})));
+    const records=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('tally-book-v1')).records);
+    const yesterday=await page.evaluate(()=>{
+      const d=new Date();
+      d.setDate(d.getDate()-1);
+      return new Intl.DateTimeFormat('sv-SE').format(d);
+    });
+    await page.tap('.home-chat-open');
+    const say=async text=>{
+      await page.fill('.todo-agent-input',text);
+      await page.tap('.todo-agent-send');
+      await page.waitForFunction(()=>!document.querySelector('.todo-agent-send').disabled);
+    };
+    const phrase='昨天记一笔116cny，分类餐饮';
+    await say(phrase);
+    assert.equal(calls(),0,JSON.stringify([await page.innerText('#todo-agent-messages'),await records()]));
+    const first=await records();
+    assert.deepEqual(first.map(r=>[r.date,r.amount,r.currency,r.category]),[[yesterday,116,'CNY','餐饮']]);
+    await say(phrase);
+    assert.deepEqual(await records(),first);
+    await page.locator('.home-plan').getByRole('button',{name:'取消',exact:true}).tap();
+    await page.tap('.home-undo');
+    assert.deepEqual(await records(),[]);
+    await say('帮我记账54rmb');
+    assert.deepEqual((await records()).map(r=>[r.amount,r.currency]),[[54,'CNY']]);
+    await page.tap('.home-undo');
+    assert.equal(calls(),0);
+    await say('昨天记一笔116cny，分类餐饮再记一笔');
+    assert.deepEqual(await records(),[]);
+  });
   await t.test('昨天添加116cny记账 saves yesterday locally and supports undo',async t=>{
     const {page,calls}=await setup(t,[]);
     await page.evaluate(()=>localStorage.setItem('tally-book-v1',JSON.stringify({baseCurrency:'CNY',records:[]})));

@@ -359,6 +359,8 @@ On phone Home the active focus clock sits beside the daily wordmark. On other pa
 
 The desktop account button and phone wordmark menu provide workspace access. The cloud label includes the active account. The selector changes which records are visible. Copying a device task, note or personal expense is a separate action with an item preview, a named destination and an explicit confirmation. Use the standard touch target, muted header text and visible keyboard focus.
 
+Device Agent starts offline. A 44px text button beside the composer offers Groq for this page only. Explain that only the submitted message and local date go to Groq through ghostly. Do not include account credentials, records, selected notes or chat history. Disabling, leaving the page or changing accounts ends permission. Show the selected service separately from successful connection status. Cloud Agent uses the built-in Groq service when configured. Keep receipt edits, undo, explicit notes and exact task completion local. Keep model proposals separate from verified writes. MCP connections grant external clients tool access only. Use a quiet, 44px outlined trash icon button with a localized accessible name and tooltip to clear the conversation.
+
 ### Page controls and summary cards
 
 Calendar combines three modes in one soft track. Home uses text tabs with a 600-weight selected label. The default desktop summary separates Schedule, Spending with Notes, and Focus by 38px. Each action has its own keyboard target.

@@ -22,7 +22,7 @@ const {
   upsertMailAccount,
 } = require("./db");
 const { isAgentConfigured, runTodoAgent } = require("./agent");
-const { runGlobalAgent } = require("./global-agent");
+const { runGlobalAgent, builtInGroq } = require("./global-agent");
 const { searchTravelPlaces, travelPlacesStatus } = require("./travel-places");
 const { getTravelCollabStore } = require("./travel-collab-store");
 const { summarizeInboxMessages } = require("./mail-digest");
@@ -684,9 +684,33 @@ async function handleApi(request, response, url) {
   if (method === "GET" && url.pathname === "/api/agent/status") {
     const configured = isAgentConfigured();
     // Configuration presence is not an upstream model connectivity probe.
-    sendJson(response, { ok: true, configured, connection: configured ? "unverified" : "unconfigured", modelVerified: false,
+    sendJson(response, { ok: true, configured, builtInGroq: builtInGroq(), connection: configured ? "unverified" : "unconfigured", modelVerified: false,
       receiptScan: configured && receiptScanner.enabled() });
     return;
+  }
+
+  // Device AI only accepts the explicitly submitted message and local date.
+  if (url.pathname === "/api/agent/device") {
+    const reject = (code, status) => sendJson(response, { ok: false, code }, status);
+    const { headers } = request;
+    if (method !== "POST") return reject("AGENT_METHOD", 405);
+    if (headers.origin !== mcpOrigins(request).hostOrigin || headers["sec-fetch-site"] === "cross-site" ||
+        session || headers.cookie || headers.authorization) return reject("AGENT_ORIGIN", 403);
+    if (!/^application\/json(?:\s*;|$)/i.test(headers["content-type"] || "")) return reject("AGENT_JSON", 415);
+    const input = await readJson(request, 16384);
+    if (!input || typeof input.message !== "string" || !input.message.trim() || input.message.length > 2000 ||
+        typeof input.today !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(input.today) ||
+        Object.keys(input).some(k => k !== "today" && k !== "message")) return reject("AGENT_INPUT", 400);
+    if (!builtInGroq()) return reject("AGENT_UNCONFIGURED", 503);
+    const release = agentLimiter.acquire(request.socket.remoteAddress);
+    try {
+      const result = await runGlobalAgent({ message: input.message, today: input.today, homeCapture: true, currentPage: "todo" });
+      if (result.actions.some(a => !["note_add", "calendar_add_reminder", "tally_add_expense", "todo_add"].includes(a.type)
+        || a.scope === "shared")) return reject("AGENT_DEVICE_LIMIT", 422);
+      return sendJson(response, { ok: true, reply: result.reply, actions: result.actions, provider: "groq" });
+    } catch (error) {
+      return reject("AGENT_UPSTREAM", error.statusCode || 502);
+    } finally { release(); }
   }
 
   if (method === "POST" && url.pathname === "/api/agent") {

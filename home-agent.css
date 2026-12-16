@@ -130,14 +130,6 @@ body.todo-mobile #todo-agent-overlay #todo-agent-panel {
   left:calc(50% - var(--touch-target)/2);
   width:var(--touch-target);
 }
-#todo-agent-panel #agent-clear-chat {
-  padding-inline:var(--space-xs);
-  min-width:var(--touch-target);
-  max-width:calc(50% - 2 * var(--touch-target));
-  overflow:hidden;
-  white-space:nowrap;
-  text-overflow:ellipsis;
-}
 #todo-agent-panel .todo-agent-messages {min-height:0}
 #todo-agent-panel > :is(.todo-agent-hint,.agent-connection) {
   max-height:var(--touch-target);

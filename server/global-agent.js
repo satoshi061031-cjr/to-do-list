@@ -47,6 +47,11 @@ function getAgentConfig() {
   return { apiKey, baseUrl, model };
 }
 
+function builtInGroq() {
+  const { apiKey, baseUrl } = getAgentConfig();
+  return Boolean(apiKey && baseUrl === DEFAULT_BASE_URL);
+}
+
 function buildSystemPrompt(today) {
   return [
     "You are the ghostly Agent — an optional assistant for the user's personal workbench.",
@@ -448,6 +453,7 @@ async function runGlobalAgent({ message, context, today, currentPage, conversati
 
 module.exports = {
   ACTION_TYPES,
+  builtInGroq,
   callModel,
   normalizeGlobalResult,
   runGlobalAgent,

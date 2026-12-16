@@ -291,7 +291,26 @@ window.mountHomeAgent = function ({t, owner, usable, open, panelInput, messages,
   }
   const quick = text=>window.DailySpaceQuickTask.parse(text);
   // Explicit offline capture only. Never invent an FX rate or resolve an ambiguous date.
+  function simpleExpense(message) {
+    // A trailing category belongs to this single expense, not a second command.
+    const entry = message.trim().replace(/[。!！]$/,'').match(/^(?:请)?(?:帮我)?(昨天|今天)?\s*(?:记账|记一笔|记支出|记录支出|log expense)\s*(\d+(?:\.\d{1,2})?)\s*(CNY|RMB|人民币|元|MYR|RM|USD|SGD|HKD|EUR|JPY|GBP)?(?:\s*[,，]\s*分类(?:为|是)?\s*[:：]?\s*([\p{L}]{1,40}))?$/iu);
+    if (!entry) return null;
+    const [,when,amount,unit,category]=entry;
+    if (category && /再记|记账|提醒|添加|删除|撤销|取消|改成|改为|然后|顺便|不要|不对|别记|再加|并且/.test(category)) return null;
+    const code=unit?.toUpperCase();
+    const currency=({元:'CNY',人民币:'CNY',RMB:'CNY',RM:'MYR'})[code]||code;
+    let date=window.DailySpaceAgentData.todayIso();
+    if (when==='昨天') {
+      const day=new Date();
+      day.setDate(day.getDate()-1);
+      date=[day.getFullYear(),day.getMonth()+1,day.getDate()].map(n=>String(n).padStart(2,'0')).join('-');
+    }
+    const review=Boolean(category && !/^(餐饮|交通|购物|娱乐|住宿|旅行|医疗|教育|其他|日用|生活|住房|通讯|运动|咖啡|food|transport|shopping|other)$/i.test(category));
+    return {type:expense,amount:Number(amount),currency,date,category:category||t('Other','其他'),note:'',review};
+  }
   function local(message) {
+    const entry=simpleExpense(message);
+    if (entry) return [entry];
     const parts = message.replace(/[。!！]$/,'').split(/[，,；;\n]/).map(s=>s.trim()).filter(Boolean);
     if (!parts.length || parts.length>16) return [];
     const rows = [];
@@ -300,11 +319,9 @@ window.mountHomeAgent = function ({t, owner, usable, open, panelInput, messages,
       const memo = part.match(/^(?:顺便|帮我)?(?:记一下|记笔记|笔记[:：]|note[: ])\s*(.+)$/i);
       const cost = part.match(/^(?:今天)?(.{0,60}?)(?:花了?|消费|支付|spent)\s*(RM|MYR|CNY|USD|SGD|HKD|EUR|JPY|GBP|CN¥)?\s*(\d+(?:\.\d+)?)\s*(元|人民币|马币|美元)?$/i);
       const dated = part.match(/^(昨天|今天)\s*(?:添加|记录)\s*(\d+(?:\.\d{1,2})?)\s*(CNY|人民币|元|MYR|RM|USD|SGD|HKD|EUR|JPY|GBP)\s*记账$/i);
-      const simple = part.match(/^(?:请)?(?:帮我)?(?:记账|记一笔|记支出|记录支出|log expense)\s*(\d+(?:\.\d{1,2})?)\s*(CNY|人民币|元|MYR|RM|USD|SGD|HKD|EUR|JPY|GBP)?$/i);
+      const simple = simpleExpense(part);
       if (simple) {
-        const code = simple[2]?.toUpperCase();
-        rows.push({type:expense,amount:Number(simple[1]),currency:({元:'CNY',人民币:'CNY',RM:'MYR'})[code]||code,
-          date:window.DailySpaceAgentData.todayIso(),category:t('Other','其他'),note:''});
+        rows.push(simple);
       } else if (dated) {
         const day = new Date();
         if (dated[1] === '昨天') day.setDate(day.getDate()-1);

@@ -3458,6 +3458,46 @@ body.todo-agent-open {
   cursor: wait;
 }
 
+#todo-agent-panel #agent-clear-chat {
+  margin-inline-start:auto;
+  padding:0;
+  flex:0 0 var(--touch-target);
+  width:var(--touch-target);
+  height:var(--touch-target);
+  border:0;
+  border-radius:50%;
+  box-shadow:none;
+  color:var(--text-muted);
+  background:transparent;
+}
+#todo-agent-panel #agent-clear-chat:not([hidden]) {display:grid;place-items:center}
+#todo-agent-panel #agent-clear-chat:is(:hover,:focus-visible) {color:var(--text);background:var(--surface)}
+
+.agent-connection {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex-shrink: 0;
+}
+.agent-connection .todo-agent-hint { flex: 1 1 auto; min-width: 0; }
+button.agent-service-link {
+  padding: 0 var(--space-xs);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  align-items: center;
+  font-family: inherit;
+}
+.agent-service-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-target);
+  min-width: var(--touch-target);
+  flex-shrink: 0;
+  color: var(--primary);
+  font-size: var(--type-meta-size);
+  text-underline-offset: 3px;
+}
 .todo-agent-hint {
   margin: 0;
   color: var(--text-muted);

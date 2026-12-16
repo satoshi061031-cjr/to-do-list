@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dayfly-v375-direct-capture';
+const CACHE_NAME = 'dayfly-v377-groq-capture';
 const SCOPE_PATH = new URL(self.registration.scope).pathname.replace(/\/$/, '');
 const withScope = (path) => `${SCOPE_PATH}${path}`;
 const urlsToCache = [

@@ -52,7 +52,7 @@
     }
 
     const add = raw.match(/^(?:(?:add|create|new|todo)\s+|(?:请|帮我)?(?:添加|创建|新增|加个|加一下|加)\s*)(.+)/i);
-    if (!add) return { actions: [], reply: t('Offline mode only accepts explicit task commands, such as “Add buy milk today”. Your message was not saved as a task.', '离线模式只处理明确的任务指令，例如“添加 今天买牛奶”。这条消息没有被保存为任务。') };
+    if (!add || /^(?:请|帮我)?(?:添加|新增|加)(?:一笔|支出|记账|消费|\s*\d+(?:\.\d+)?\s*(?:元|人民币|cny|rmb|myr|rm|usd))/i.test(raw)) return { actions: [], reply: t('Not saved. Try “Add buy milk today” or “Log expense 12 CNY”.', '本地未识别，未保存。试试「添加 今天买牛奶」或「记账 12 元」。') };
     let text = add[1].trim();
     let dueDate = null;
     if (/\b(today|tonight)\b/i.test(text) || /今天|今晚/.test(text)) {
@@ -97,6 +97,8 @@
       ? "Use the digest or ask the agent to turn important mail into Today."
       : "Primary capture for Todo — also reaches Planner, Calendar, and Tally.";
 
+  const deviceAI = window.DayflyWorkspace?.deviceAgent;
+  let groq = false;
   const panel = document.createElement("div");
   panel.className = "todo-agent";
   panel.innerHTML = `
@@ -112,7 +114,11 @@
             <p class="todo-agent-kicker">ghostly</p>
             <h2 class="todo-agent-title" id="todo-agent-title">${agentTitle}</h2>
           </div>
-          <button type="button" class="btn btn-ghost" id="agent-clear-chat" hidden>Clear conversation</button>
+          <button type="button" class="btn btn-ghost" id="agent-clear-chat" hidden>
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 6.5h16M9 6.5V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1.5M6 6.5l.9 12.6A2 2 0 0 0 8.9 21h6.2a2 2 0 0 0 2-1.9L18 6.5M10 10.5v6M14 10.5v6"/>
+            </svg>
+          </button>
           <button type="button" data-dialog-close class="todo-agent-close" aria-label="Close agent">×</button>
         </header>
         <div class="todo-agent-messages" id="todo-agent-messages" aria-live="polite"></div>
@@ -126,7 +132,10 @@
           />
           <button class="btn btn-primary todo-agent-send" type="submit">Send</button>
         </form>
-        <p class="todo-agent-hint">${agentHint}</p>
+        <div class="agent-connection">
+          <p class="todo-agent-hint">${agentHint}</p>
+          ${deviceAI ? '<button type="button" class="agent-service-link" data-i18n-ignore></button>' : ''}
+        </div>
       </section>
     </div>
   `;
@@ -172,6 +181,22 @@
 
   let busy = false;
   let configured = null;
+  const serviceLink = panel.querySelector('.agent-service-link');
+  serviceLink?.addEventListener('click', () => {
+    if (!usable() || overlay.hidden) return;
+    const enabled = deviceAI.toggle(t(
+      'Use Groq on this page? Each message sent for AI interpretation and the local date go through ghostly to Groq. No saved records, selected notes, login or chat history are attached. Changes stay on this device. Turn off here or leave the page to stop.',
+      '在本页开启 Groq？需要 AI 理解时，ghostly 会将当前输入和当地日期发送给 Groq。不附带账本、已选笔记、登录信息或对话历史。修改保存在本机，可随时关闭，离开此页后自动关闭。'));
+    if (!enabled && activeRequest) {
+      const pending = activeRequest;
+      generation++; activeRequest = null; busy = false;
+      pending.controller.abort();
+      if (pending.bubble) pending.bubble.textContent = t('Stopped. No changes made.', '已停止，未执行修改。');
+      restoreInput(pending.message);
+    }
+    connection = 'unknown';
+    refreshStatus({force:true});
+  });
   let identity = owner(), generation = 0, activeRequest = null;
   let statusVersion = 0, statusController = null, connection = 'unknown';
   const isCurrent = request => request === activeRequest && request.owner === owner() && request.generation === generation;
@@ -187,7 +212,8 @@
   function chatIndicator() {
     fab.classList.toggle('has-conversation', Boolean(conversation.length));
     clearChat.hidden = !conversation.length;
-    clearChat.textContent = t('Clear conversation','清空对话');
+    clearChat.title = t('Clear conversation','清空对话');
+    clearChat.setAttribute('aria-label',clearChat.title);
   }
   function appendSources(bubble,sources) {
       if (sources.length) {
@@ -282,6 +308,16 @@
               ? t('AI responded successfully in this session. Todo, Calendar, Planner and Tally are available.', '本次会话已收到 AI 回复，可操作任务、日历、项目和记账。')
               : t('AI is configured; model connectivity has not been verified yet.', 'AI 已配置，模型连通性尚未验证。');
     }
+    if (deviceAI) {
+      serviceLink.textContent = deviceAI.enabled ? t('Turn off Groq','关闭 Groq') : t('Enable Groq','开启 Groq');
+      serviceLink.title = serviceLink.textContent;
+      hintEl.textContent = !deviceAI.enabled ? t('Offline · On device','本机 · 离线指令')
+        : connection === 'error' ? t('Groq unavailable · Local commands','Groq 不可用 · 本地指令')
+        : t('Groq · Message and date','Groq · 仅当前输入和日期');
+    } else if (groq) {
+      hintEl.textContent = connection === 'error' ? t('Groq unavailable · Local commands','Groq 不可用 · 本地指令')
+        : connection === 'verified' ? t('Groq · Connected','Groq · 已连接') : t('Groq · Not yet verified','Groq · 待验证');
+    }
     publishStatus();
   }
 
@@ -323,8 +359,11 @@
 
   async function refreshStatus(options) {
     if (!options?.force && configured != null) return;
-    if (home && window.DayflyWorkspace?.local) {
-      configured = false; connection = "unconfigured"; applyConfiguredUi(); return;
+    if (window.DayflyWorkspace?.local) {
+      groq = Boolean(deviceAI?.enabled);
+      configured = groq;
+      connection = groq ? 'unverified' : 'unconfigured';
+      applyConfiguredUi(); return;
     }
     const version = ++statusVersion, requestedOwner = owner(), requestedGeneration = generation;
     statusController?.abort();
@@ -337,11 +376,12 @@
       if (!response.ok || typeof data.configured !== 'boolean') throw new Error('Invalid agent status');
       if (!current()) return;
       configured = data.configured;
+      groq = configured && data.builtInGroq === true;
       if (!configured) connection = 'unconfigured';
       else if (connection !== 'verified' && connection !== 'error') connection = 'unverified';
     } catch (_) {
       if (!current()) return;
-      configured = null; connection = 'error';
+      configured = null; groq = false; connection = 'error';
     } finally {
       clearTimeout(timer);
       if (current()) {
@@ -358,7 +398,13 @@
     const request = { owner: owner(), generation, controller: new AbortController(), message };
     activeRequest = request; busy = true; applyConfiguredUi();
     input.value = '';
-    let timer, thinking, mayFallback = true;
+    let timer, thinking, mayFallback = true, captures = [];
+    // A deterministic command owns its target, duplicate checks and undo.
+    // Never re-interpret it as another write after attempting to save.
+    function saveCapture() {
+      mayFallback = false;
+      return home.propose(captures,thinking,message);
+    }
     try {
       if (configured !== true) await refreshStatus({ force: true });
       if (!isCurrent(request)) return;
@@ -368,8 +414,13 @@
       if (home) {
         mayFallback = false;
         if (home.follow(message,thinking)) return;
-        // Never retry a failed local write as a model request or a new task.
-        if (home.propose(home.local(message),thinking,message)) return;
+        captures = home.local(message);
+        // Explicit notes and multi-entry drafts stay private. A connected
+        // Groq can interpret single expenses and reminders before fallback.
+        if (captures.length && (!groq || !navigator.onLine || captures.length !== 1 ||
+            captures[0].type === 'note_add')) {
+          if (saveCapture()) return;
+        }
         mayFallback = true;
       }
       // Explicit title-first completion never needs a cloud guess or a substring match.
@@ -399,8 +450,9 @@
         }
         return;
       }
-      if (configured !== true) {
+      if (configured !== true || !navigator.onLine) {
         const parsed = localTodoActions(message, api.todayIso());
+        mayFallback = false;
         const applied = parsed.actions.length ? applyConfirmed(parsed.actions, request) : [];
         if (!isCurrent(request)) return;
         if (applied === null) { thinking.textContent = t('Cancelled. No changes were applied.', '已取消，未执行任何修改。'); restoreInput(message); }
@@ -412,26 +464,53 @@
         return;
       }
       timer = setTimeout(() => request.controller.abort(), AGENT_REQUEST_TIMEOUT_MS);
-      const context = api.getSnapshot();
-      context.notes = window.DailySpaceNotes?.selectedContext?.() || [];
-      context.references = (window.DailySpaceAgentSources?.references(context) || []).map(item => item.key);
-      const response = await fetch('/api/agent', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message, context, conversation, today: api.todayIso(), currentPage: currentPage(), homeCapture: Boolean(home && currentPage() === "todo") }),
+      const context = deviceAI || captures.length ? {} : api.getSnapshot();
+      if (!deviceAI && !captures.length) {
+        context.notes = window.DailySpaceNotes?.selectedContext?.() || [];
+        context.references = (window.DailySpaceAgentSources?.references(context) || []).map(item => item.key);
+      }
+      const response = deviceAI ? await deviceAI.request(message, api.todayIso(), request.controller.signal)
+        : await fetch('/api/agent', {
+        method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message, context, conversation: captures.length ? [] : conversation, today: api.todayIso(), currentPage: currentPage(), homeCapture: Boolean(home && currentPage() === "todo") }),
         signal: request.controller.signal,
       });
       const data = await response.json();
       if (!isCurrent(request)) return;
+      if (!usable() || (deviceAI && !deviceAI.enabled)) return;
       if (request.controller.signal.aborted) throw new Error('Agent request timed out.');
-      if (!response.ok) throw new Error(data.error || 'Agent request failed.');
+      if ([401,403,409].includes(response.status) || (deviceAI && response.ok && data.provider !== 'groq')) {
+        mayFallback = false;
+        throw new Error('AGENT_CHANGED');
+      }
+      if (!response.ok) throw new Error(data.code || 'Agent request failed.');
       if (!Array.isArray(data.actions) || typeof data.reply !== 'string') throw new Error('Invalid agent response.');
       mayFallback = false; connection = 'verified';
-      if (currentPage() === "todo" && home?.propose(data.actions,thinking)) return;
+      if (captures.length) {
+        // Only a matching local command may write immediately. Never take an
+        // extra action, invented rate or changed amount from the model.
+        const item = captures[0], suggested = data.actions[0];
+        if (!item.review && suggested?.type === 'tally_add_expense' && data.actions.length === 1 &&
+            item.type === suggested.type && suggested.scope !== 'shared' &&
+            item.amount === suggested.amount && item.date === suggested.date &&
+            (!suggested.currency || suggested.currency === (item.currency || window.DailySpaceTallyCore.readState().baseCurrency)) &&
+            item.note && item.category === t('Other','其他') && !/分类/.test(message) &&
+            typeof suggested.category === 'string' && suggested.category.trim() && suggested.category.length <= 40) {
+          item.category = suggested.category.trim();
+        }
+        saveCapture();
+        return;
+      }
+      if ((groq || deviceAI || currentPage() === "todo") && home?.propose(data.actions,thinking)) return;
+      if (deviceAI && data.actions.length && !data.actions.every(a => a.type === 'todo_add')) {
+        thinking.textContent = t('Cannot change existing records in this mode.', '本机 AI 不支持改动已有记录。');
+        return;
+      }
       // Model prose is never proof of a write. Keep read-only answers and their references.
       const reply = data.reply.trim();
       if (!data.actions.length) {
         const requestedChange = /^(?:请|please\s+)?(?:帮我|替我|麻烦)?(?:把.{1,80}(?:放到|加入|改成|移到|标为)|记账|新增|添加|创建|删除|安排|提醒我|在日历.{0,8}(?:添加|安排|创建)|(?:add|create|schedule|move|delete|save|remind|update)\b)/i.test(message);
-        const claimsChange = /(?:我已(?:经)?.{0,24}|已(?:经)?(?:为你|为您|帮你)?)(?:添加|安排好|记下|创建|更新|修改|写入|保存|删除|加入|设置)|(?:安排|添加|记|保存|设置)好了|^(?:已完成[。！!]?|done[.!]?)$|\bi(?:['’]ve| have)? (?:added|scheduled|saved|updated|created|deleted|completed)\b/i.test(reply);
+        const claimsChange = /已记录|已记账|(?:我已(?:经)?.{0,24}|已(?:经)?(?:为你|为您|帮你)?)(?:添加|安排好|记下|创建|更新|修改|写入|保存|删除|加入|设置)|(?:安排|添加|记|保存|设置)好了|^(?:已完成[。！!]?|done[.!]?)$|\bi(?:['’]ve| have)? (?:added|scheduled|saved|updated|created|deleted|completed)\b/i.test(reply);
         if (!reply || claimsChange || requestedChange) {
           thinking.textContent = t('No changes made. No action was proposed. Check the details and try again.', '未执行任何修改。没有生成可确认的操作，请核对内容后重试。');
           restoreInput(message);
@@ -459,7 +538,12 @@
     } catch (error) {
       if (!isCurrent(request)) return;
       connection = 'error';
-      const parsed = mayFallback ? localTodoActions(message, api.todayIso()) : { actions: [] };
+      if (!usable() || (deviceAI && !deviceAI.enabled)) return;
+      if (mayFallback && captures.length) {
+        saveCapture();
+        return;
+      }
+      const parsed = mayFallback && !/记账|记一笔|花了|支出|记笔记|提醒我|日历/.test(message) ? localTodoActions(message, api.todayIso()) : { actions: [] };
       if (parsed.actions.length) {
         const applied = applyConfirmed(parsed.actions, request);
         if (!isCurrent(request)) return;
@@ -472,7 +556,9 @@
           if (changed) storeTurn(message,thinking.textContent); else restoreInput(message);
         }
       } else {
-        const text = request.controller.signal.aborted
+        const text = error.message === 'AGENT_DEVICE_LIMIT' ? t('Only new personal entries are supported here. Nothing changed.', '本机 AI 仅支持新增个人记录，未修改数据。')
+          : error.message === 'AGENT_UNCONFIGURED' ? t('Groq unavailable. Try a local command.', 'Groq 尚未配置，可使用本地指令。')
+          : request.controller.signal.aborted
           ? t('Agent request timed out. No local changes were applied; your message is ready to retry.', '助手请求超时，未执行本地修改，已保留消息供重试。')
           : t('Agent request failed. No automatic local changes were applied; your message is ready to retry.', '助手请求失败，未自动执行本地修改，已保留消息供重试。');
         if (thinking) thinking.textContent = text;
@@ -490,12 +576,25 @@
   function resetForIdentityChange(force = false) {
     if (!force && identity === owner()) return;
     clearConversation();
-    identity = owner(); generation++; statusVersion++;
+    groq = false; identity = owner(); generation++; statusVersion++;
     activeRequest?.controller.abort(); statusController?.abort();
     activeRequest = null; statusController = null; busy = false; configured = null; connection = 'unknown';
     messagesEl.replaceChildren(); input.value = '';
     if (!overlay.hidden) setOpen(false, true);
     applyConfiguredUi();
+  }
+  if (deviceAI) {
+    window.addEventListener('dayfly-device-account-changed', () => resetForIdentityChange(true));
+    window.addEventListener('pagehide', () => {
+      if (activeRequest) {
+        restoreInput(activeRequest.message);
+        if (activeRequest.bubble) activeRequest.bubble.textContent = t('Cancelled. No changes made.', '已取消，未执行修改。');
+      }
+      generation++;
+      activeRequest?.controller.abort();
+      activeRequest = null; busy = false;
+      refreshStatus({force:true});
+    });
   }
   window.addEventListener('daily-space-auth-updated', () => resetForIdentityChange());
   if (home) window.addEventListener('daily-space-user-sync-updated', () => {
