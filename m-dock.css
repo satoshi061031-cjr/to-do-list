@@ -344,3 +344,10 @@ body.has-mobile-dock .bento-rail-lens::before {
   .phone-swipe-week b { display: block; margin-top: var(--space-sm); color: var(--text); }
   .phone-swipe-week .is-today, .phone-swipe-week .is-today b { color: var(--primary); }
 }
+
+@media (max-width:819px) {
+  body.todo-mobile.has-mobile-dock:has(#home-chat)::after {
+    height:calc(var(--safe-bottom,0px) + 10.25rem);
+    background:linear-gradient(to top,var(--bg) 0%,var(--bg) 72%,transparent 100%);
+  }
+}

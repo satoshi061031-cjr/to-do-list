@@ -157,3 +157,20 @@
 .notes-page .note-operations .note-icon {display:inline-flex;align-items:center;width:auto;gap:var(--space-xs);padding-inline:var(--space-xs);font-size:var(--type-meta-size)}
 @media(max-width:1150px){.notes-page .note-stream{column-count:2}}
 @media(max-width:819px){.notes-page .note-stream{column-count:1}}
+
+#ghostly-bridge {
+  & [hidden] {display:none}
+  & form button {white-space:nowrap;flex:none}
+  & form button[data-connect-primary] {background:var(--text);color:var(--bg)}
+  & :is(.bridge-chat,.bridge-code):not([hidden]) {display:grid;gap:var(--space-sm);min-width:0}
+  & :is(output,code) {overflow-wrap:anywhere;user-select:all}
+  & form {display:flex;align-items:center;gap:var(--space-sm)}
+  & :is(input,select,textarea) {
+    width:100%;min-width:0;min-height:var(--touch-target);border:1px solid var(--quiet-line);
+    border-radius:var(--radius-sm);background:var(--surface);color:var(--text);padding:10px;font:400 16px/1.4 var(--font-ui);
+  }
+  & .bridge-log {max-height:36dvh;overflow:auto}
+  & .bridge-log > div {padding:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+  & .bridge-log > div:nth-child(odd) {margin-left:auto;width:fit-content;background:var(--surface-soft);border-radius:var(--radius-sm)}
+  & [role=alert]:empty {display:none}
+}

@@ -39,7 +39,69 @@ window.mountHomeAgent = function ({t, owner, usable, open, panelInput, messages,
     return b;
   }
   const defaultPrompt = panelInput.placeholder;
+  const command = document.querySelector('[data-command-bar]');
+  const manual = command?.querySelector('#home-manual');
+  const entry = command?.querySelector('#todo-input');
+  const intro = el('section','','home-examples');
+  intro.dataset.i18nIgnore = '';
+  if (trigger) messages.before(intro);
+  for (const mark of document.querySelectorAll('.home-ghost')) mark.innerHTML = window.DayflyGhost.outline;
+  function examples() {
+    const mark = el('i');
+    mark.innerHTML = window.DayflyGhost.outline;
+    intro.replaceChildren(mark,el('h3',t('Log, schedule, or jot down','记一笔、排日程，或随手说')),
+      el('p',t('Instant local parsing — review before saving','支持本地快速解析，保存前随时可改')));
+    for (const [example,kind] of [
+      [t('Lunch 38 CNY','午饭花了 38 元'),t('Tally','记账')],
+      [t('Remind me review tomorrow 15:00','明天 15:00 提醒我策展评审'),t('Calendar','日程')],
+      [t('Note: pick 120g eggshell paper','记一下 展览纸张选 120g 蛋壳白'),t('Notes','笔记')],
+    ]) {
+      const option = button('',()=>{
+        panelInput.value = example;
+        panelInput.dispatchEvent(new Event('input',{bubbles:true}));
+        panelInput.focus({preventScroll:true});
+      });
+      option.append(el('span',example),el('small',kind));
+      intro.append(option);
+    }
+  }
+  function commandLabels() {
+    const plain = command.classList.contains('manual-task');
+    manual.textContent = plain ? t('− Task','− 普通待办') : t('+ Task','+ 普通待办');
+    manual.setAttribute('aria-expanded',String(plain));
+    entry.placeholder = plain ? t('Write down today’s task…','写下今天的任务…') :
+      t('Tell ghostly, or add a task…','告诉 ghostly，或直接记一条任务…');
+    entry.setAttribute('aria-label',entry.placeholder);
+    command.querySelector('.add-form-submit').setAttribute('aria-label',plain ? t('Add','添加') : t('Send','发送'));
+  }
+  if (command) {
+    manual.onclick = () => {
+      command.classList.toggle('manual-task');
+      commandLabels();
+      entry.focus({preventScroll:true});
+    };
+    command.addEventListener('submit', e=>{
+      const text = entry.value.trim();
+      if (command.classList.contains('manual-task') || (text.startsWith('/') && !window.ghostlyBridgeIntent?.(text)?.explicit) || entry.dataset.quickExtras) return;
+      if (!text) { e.preventDefault(); e.stopImmediatePropagation(); entry.focus(); return; }
+      const question = /[?？]$|^(?:请问|请帮我|你能|能否|怎么|如何|为什么|帮我|告诉我|提醒我|ghostly\b|(?:can you|could you|how|what|why|when|where|who|please|remind me)\b)/i;
+      if (!question.test(text) && !local(text).length && !window.ghostlyBridgeIntent?.(text)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!valid() || open() === false || panelInput.value.trim() || panelInput.form.querySelector('[type=submit]').disabled) return;
+      panelInput.value = text;
+      entry.value = '';
+      entry.dispatchEvent(new Event('input',{bubbles:true}));
+      panelInput.form.requestSubmit();
+    },true);
+  }
   function labels() {
+    if (command) commandLabels();
+    if (trigger && (intro.lang !== document.documentElement.lang || !intro.children.length)) {
+      intro.lang = document.documentElement.lang;
+      examples();
+      document.getElementById('m-add-task').setAttribute('aria-label',t('New task','新建任务'));
+    }
     const prompt = t('Tell ghostly…','告诉 ghostly…');
     if (trigger) trigger.querySelector('span').textContent = prompt;
     panelInput.placeholder = draft.length ? t('Adjust this draft…','继续调整安排…') : trigger ? prompt : defaultPrompt;
@@ -309,6 +371,8 @@ window.mountHomeAgent = function ({t, owner, usable, open, panelInput, messages,
     return {type:expense,amount:Number(amount),currency,date,category:category||t('Other','其他'),note:'',review};
   }
   function local(message) {
+    const meal = message.trim().match(/^(breakfast|lunch|dinner|coffee)\s+(\d+(?:\.\d{1,2})?)\s+(CNY|USD|MYR|SGD|HKD|EUR|JPY|GBP)$/i);
+    if (meal) message = meal[1]+' spent '+meal[3]+' '+meal[2];
     const entry=simpleExpense(message);
     if (entry) return [entry];
     const parts = message.replace(/[。!！]$/,'').split(/[，,；;\n]/).map(s=>s.trim()).filter(Boolean);
@@ -334,8 +398,8 @@ window.mountHomeAgent = function ({t, owner, usable, open, panelInput, messages,
         const code = (cost[2]||'').toUpperCase();
         const currency = ({RM:'MYR','CN¥':'CNY'})[code] || code || ({元:'CNY',人民币:'CNY',马币:'MYR',美元:'USD'})[cost[4]];
         rows.push({type:expense,amount:Number(cost[3]),currency,date:window.DailySpaceAgentData.todayIso(),
-          review: Boolean(cost[2] && cost[4]) || !/^(?:我|我今天|我刚才|刚才|早饭|午饭|晚饭|早餐|午餐|晚餐|咖啡|打车|购物|餐饮|交通|i|lunch|dinner|coffee)?$/i.test(cost[1].trim()),
-          category:/饭|餐|咖啡/.test(cost[1])?t('Food','餐饮'):t('Other','其他'),note:cost[1].trim()});
+          review: Boolean(cost[2] && cost[4]) || !/^(?:我|我今天|我刚才|刚才|早饭|午饭|晚饭|早餐|午餐|晚餐|咖啡|打车|购物|餐饮|交通|i|breakfast|lunch|dinner|coffee)?$/i.test(cost[1].trim()),
+          category:/饭|餐|咖啡|breakfast|lunch|dinner|coffee/i.test(cost[1])?t('Food','餐饮'):t('Other','其他'),note:cost[1].trim()});
       } else if (calendar || /提醒我|remind me/i.test(part)) {
         const parsed = quick(calendar ? calendar[1] : part);
         if (!parsed?.dueDate || parsed.repeat) return [];

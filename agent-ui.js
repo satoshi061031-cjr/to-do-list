@@ -143,13 +143,14 @@
   document.body.appendChild(panel);
 
   const generatedFab = panel.querySelector(".todo-agent-fab");
-  const fab = document.querySelector(".page-action-cluster #m-agent-toggle, .page-action-cluster #daily-loop-focus") || generatedFab;
+  const capsule = mobileTodo && document.querySelector(".home-chat-open");
+  const fab = capsule || document.querySelector(".page-action-cluster #m-agent-toggle, .page-action-cluster #daily-loop-focus") || generatedFab;
   if (fab !== generatedFab) {
-    fab.replaceChildren(...generatedFab.childNodes);
+    if (!capsule) fab.replaceChildren(...generatedFab.childNodes);
     generatedFab.remove();
   }
   fab.classList.remove("btn", "btn-primary", "daily-loop-focus", "m-agent-toggle");
-  fab.classList.add("todo-agent-fab", "workspace-icon-button", "workspace-agent-button");
+  if (!capsule) fab.classList.add("todo-agent-fab", "workspace-icon-button", "workspace-agent-button");
   fab.setAttribute("data-workspace-agent", "");
   fab.setAttribute("aria-controls", "todo-agent-overlay");
   const overlay = panel.querySelector(".todo-agent-overlay");
@@ -209,9 +210,10 @@
     t,owner,usable,open:()=>setOpen(true),panelInput:input,
     messages:messagesEl,append:appendMessage,clear:clearChat,remember:storeTurn,
   });
+  const mac = home && window.mountHomeBridge?.({t,owner,usable,input,messages:messagesEl,append:appendMessage,changed:chatIndicator,local:home.local});
   function chatIndicator() {
-    fab.classList.toggle('has-conversation', Boolean(conversation.length));
-    clearChat.hidden = !conversation.length;
+    fab.classList.toggle('has-conversation', Boolean(conversation.length || mac?.hasTurns()));
+    clearChat.hidden = !conversation.length && !mac?.hasTurns();
     clearChat.title = t('Clear conversation','清空对话');
     clearChat.setAttribute('aria-label',clearChat.title);
   }
@@ -236,6 +238,7 @@
   }
   function clearConversation() {
     home?.reset();
+    mac?.reset();
     conversation = [];
     try { sessionStorage.removeItem(chatKey); } catch (_) {}
     chatIndicator();
@@ -318,6 +321,13 @@
       hintEl.textContent = connection === 'error' ? t('Groq unavailable · Local commands','Groq 不可用 · 本地指令')
         : connection === 'verified' ? t('Groq · Connected','Groq · 已连接') : t('Groq · Not yet verified','Groq · 待验证');
     }
+    if (capsule && ready && !groq && !deviceAI) {
+      hintEl.textContent = connection==='verified' ? t('AI responded successfully','AI 已响应')
+        : connection==='error' ? t('AI unavailable','AI 暂不可用') : t('AI has not been verified','AI 待验证');
+    }
+    if (capsule && !ready && !deviceAI && !groq) {
+      hintEl.textContent = t('Local commands ready','本地指令可用');
+    }
     publishStatus();
   }
 
@@ -330,15 +340,19 @@
       generation++; statusVersion++;
       activeRequest = null; busy = false;
       cancelled.controller.abort(); statusController?.abort(); statusController = null;
-      if (cancelled.bubble) cancelled.bubble.textContent = t('Cancelled. Your message is ready to retry.', '已取消，消息已保留，可重新发送。');
-      restoreInput(cancelled.message); applyConfiguredUi();
+      if (cancelled.mac) {
+        const last=messagesEl.querySelector('[data-mac-turn]:last-child span');
+        if(last) last.textContent=t('Check progress in Bridge.','请在 Bridge 查看进度。');
+      } else if (cancelled.bubble) cancelled.bubble.textContent = t('Cancelled. Your message is ready to retry.', '已取消，消息已保留，可重新发送。');
+      if (!cancelled.mac) restoreInput(cancelled.message);
+      applyConfiguredUi();
     }
     if (host instanceof HTMLElement) {
       host.hidden = !open;
     }
     overlay.hidden = !open;
     fab.setAttribute("aria-expanded", String(open));
-    fab.setAttribute("aria-label", open ? "Close ghostly Agent" : "Open ghostly Agent");
+    if (!capsule) fab.setAttribute("aria-label", open ? "Close ghostly Agent" : "Open ghostly Agent");
     panel.classList.toggle("is-open", open);
     document.body.classList.toggle("todo-agent-open", open);
     document.body.classList.toggle("m-agent-sheet-open", mobileTodo && open);
@@ -352,6 +366,7 @@
         appendSources(bubble,sources); delete bubble.dataset.sourceKeys;
       }
       home?.restore();
+      mac?.preview();
       refreshStatus({ force: true });
       (mobileTodo ? closeBtn : input).focus({preventScroll:true});
     }
@@ -398,6 +413,7 @@
     const request = { owner: owner(), generation, controller: new AbortController(), message };
     activeRequest = request; busy = true; applyConfiguredUi();
     input.value = '';
+    mac?.preview();
     let timer, thinking, mayFallback = true, captures = [];
     // A deterministic command owns its target, duplicate checks and undo.
     // Never re-interpret it as another write after attempting to save.
@@ -406,6 +422,14 @@
       return home.propose(captures,thinking,message);
     }
     try {
+      // Never send Mac work to Groq, another provider, or the task fallback.
+      const intent=mac?.route(message);
+      if (intent) {
+        mayFallback=false;
+        request.mac=true;
+        await mac.send(intent,request,()=>isCurrent(request));
+        return;
+      }
       if (configured !== true) await refreshStatus({ force: true });
       if (!isCurrent(request)) return;
       appendMessage('user', message);
@@ -537,6 +561,10 @@
       storeTurn(message,thinking.firstChild.textContent,sources);
     } catch (error) {
       if (!isCurrent(request)) return;
+      if (request.mac) {
+        appendMessage('assistant', t('Check Bridge on your Mac.','请在 Mac 上核对 Bridge。'));
+        return;
+      }
       connection = 'error';
       if (!usable() || (deviceAI && !deviceAI.enabled)) return;
       if (mayFallback && captures.length) {
@@ -583,6 +611,12 @@
     if (!overlay.hidden) setOpen(false, true);
     applyConfiguredUi();
   }
+  if (mac) window.addEventListener('pagehide', () => {
+    if (activeRequest?.mac) {
+      activeRequest.controller.abort(); activeRequest=null; busy=false;
+    }
+    mac.reset(); chatIndicator(); applyConfiguredUi();
+  });
   if (deviceAI) {
     window.addEventListener('dayfly-device-account-changed', () => resetForIdentityChange(true));
     window.addEventListener('pagehide', () => {
@@ -604,7 +638,7 @@
     if (event.key === 'daily-space-auth-v1' || event.key === null) resetForIdentityChange(true);
   });
 
-  fab.addEventListener("click", function () {
+  if (!capsule) fab.addEventListener("click", function () {
     setOpen(overlay.hidden);
   });
 
@@ -625,6 +659,7 @@
   });
 
   function mountInHeader() {
+    if (capsule) return true;
     const actions = document.querySelector("[data-page-header] .page-action-cluster");
     if (!(actions instanceof HTMLElement)) return false;
     actions.classList.add("has-workspace-agent");

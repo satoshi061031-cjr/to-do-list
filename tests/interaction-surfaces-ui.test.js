@@ -61,11 +61,11 @@ test('responsive surfaces and explicit sheet handles preserve navigation and dra
     const page=await pageFor();await openTools(page);await page.evaluate(()=>{document.documentElement.dataset.workspaceLocked='true';document.documentElement.dataset.workspaceReady='false';window.dispatchEvent(new CustomEvent('daily-space-user-sync-updated'));});
     await tools(page).waitFor({state:'hidden'});await page.evaluate(()=>window.DailySpaceNotes.open(null,{list:true}));assert.equal(await page.locator('#notes-sheet').isVisible(),false);
   });
-  await t.test('custom Agent role roots drag their visual panel through the original close path',async()=>{
+  await t.test('full screen Agent hides the sheet handle and preserves the draft on close',async()=>{
     const page=await pageFor();await page.locator('[data-workspace-agent]').click();const overlay=page.locator('#todo-agent-overlay');await overlay.waitFor({state:'visible'});
     await overlay.locator('.todo-agent-input').fill('Keep my unsent question');
     const handle=overlay.locator('.todo-agent-panel [data-sheet-drag-handle]');assert.equal(await handle.count(),1);
-    await settle(overlay.locator('.todo-agent-panel'));await drag(page,handle,150);await overlay.waitFor({state:'hidden'});
+    assert.equal(await handle.isVisible(),false);await page.click('.todo-agent-close');await overlay.waitFor({state:'hidden'});
     await page.locator('[data-workspace-agent]').click();await overlay.waitFor({state:'visible'});assert.equal(await overlay.locator('.todo-agent-input').inputValue(),'Keep my unsent question');
   });
   await t.test('an open filter keeps its name draft and focused field across phone and desktop surfaces',async()=>{

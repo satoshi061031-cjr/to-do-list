@@ -53,6 +53,7 @@
     <link rel="stylesheet" href="interaction-feedback.css" />
     <link rel="stylesheet" href="quiet-editorial.css" />
     <link rel="stylesheet" href="pure-paper.css" />
+    <link rel="stylesheet" href="home-agent.css" />
   </head>
   <body class="todo-bento todo-agent-page">
     <script>/* Apply the page-shell classes bento-rail.js will add, before first paint, so nothing jumps. */(function(b){b.classList.add("has-bento-rail");b.classList.toggle("has-mobile-dock",b.classList.contains("todo-mobile")||matchMedia("(max-width: 819px)").matches)})(document.body)</script>
@@ -145,19 +146,20 @@
           <section class="todo-agent-host" id="todo-agent-host" aria-label="ghostly Agent"></section>
 
           <section class="task-module app-module today-tasks" data-module-id="tasks" aria-label="To-do tasks">
-              <form class="add-form add-form-notion" id="add-form" autocomplete="off">
+              <form class="add-form add-form-notion" id="add-form" data-command-bar autocomplete="off">
                 <div class="add-form-row">
+                  <i class="home-ghost"></i>
                   <input
                     type="text"
                     id="todo-input"
                     class="todo-input"
-                    placeholder="Write down today’s task…"
+                    placeholder="Tell ghostly, or add a task…"
                     maxlength="500"
                     aria-label="New task"
                     aria-controls="todo-slash-menu"
                     aria-autocomplete="list"
                   />
-                  <label for="todo-input" class="command-hint" aria-hidden="true">/ Quick commands</label>
+                  <button type="button" id="home-manual" aria-expanded="false" data-i18n-ignore>+ Task</button>
                   <div class="add-form-deadline">
                     <div class="deadline-picker">
                       <input type="hidden" id="todo-deadline" value="" />
@@ -204,7 +206,9 @@
                       </div>
                     </div>
                   </div>
-                  <button type="submit" class="btn btn-primary add-form-submit">Add</button>
+                  <button type="submit" class="btn btn-primary add-form-submit" aria-label="Add">
+                    <svg class="home-up" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
+                  </button>
                 </div>
                 <div
                   class="slash-menu"
@@ -347,6 +351,8 @@
     <script src="task-details.js"></script>
     <script src="agent-data.js"></script>
     <script src="agent-sources.js"></script>
+    <script src="bridge-intent.js"></script>
+    <script src="home-bridge.js"></script>
     <script src="home-agent.js"></script>
     <script src="agent-ui.js"></script>
     <script src="workspace-tools.js"></script>

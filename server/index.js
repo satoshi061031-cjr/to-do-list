@@ -97,6 +97,9 @@ const { createMcp, serverOrigins } = require("./mcp");
 const mcp = createMcp({ getSecret: getSessionSecret, getSnapshotStore: getUserSnapshotStore });
 const mcpPublicUrl = () => process.env.MCP_PUBLIC_URL || process.env.MAIL_OAUTH_BASE_URL || process.env.RENDER_EXTERNAL_URL || "";
 const mcpOrigins = request => serverOrigins(request, mcpPublicUrl());
+const bridge = require('./ghostly-bridge').createBridge(getDb());
+const bridgeCleanup = setInterval(() => getDb().prepare('DELETE FROM bridge_links WHERE expires<=?').run(Date.now()), 60000);
+bridgeCleanup.unref();
 // Background reminders also survive a wiped SQLite file through a Supabase copy (when configured).
 let reminderBackup = null;
 const reminderStore = require("./reminder-store").createReminderStore(getDb(), { onChange: owner => reminderBackup?.scheduleSave(owner) });
@@ -146,6 +149,9 @@ async function handleRequest(request, response) {
 async function handleApi(request, response, url) {
   const method = request.method || "GET";
   const session = readSessionFromRequest(request);
+  if (url.pathname.startsWith('/api/bridge/')) {
+    return bridge.handle(request, response, url.pathname, session, {readJson, sendJson, origins: mcpOrigins});
+  }
   const expectedOwner = request.headers["x-dayfly-workspace-owner"];
   if (expectedOwner && !["GET", "HEAD", "OPTIONS"].includes(method) &&
       expectedOwner !== String(session?.userId || "").trim().toLowerCase()) {
@@ -753,7 +759,7 @@ async function handleApi(request, response, url) {
   }
 
   if (method === "POST" && url.pathname === "/api/auth/logout") {
-    if (session?.userId) reminderStore.revokeOwner(session.userId);
+    if (session?.userId) { bridge.clear(session.userId); reminderStore.revokeOwner(session.userId); }
     clearSessionCookie(response);
     sendJson(response, { ok: true });
     return;
@@ -859,6 +865,7 @@ async function handleApi(request, response, url) {
     const userId = session.userId;
     await getUserSnapshotStore().setMcpKey(userId, null);
     watchSpending.revoke(userId);
+    bridge.clear(userId);
     reminderStore.revokeOwner(userId);
     const mail = removeAllMailAccountsForUser(userId);
     const snapshot = await getUserSnapshotStore().deleteSnapshot(userId);

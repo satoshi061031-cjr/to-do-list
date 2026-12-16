@@ -1,0 +1,188 @@
+// The HTTP server never runs Codex. Phone sessions and Mac credentials use
+// separate endpoints. A conversation belongs to a binding, not just a user ID.
+const { createHash, randomBytes, randomInt, randomUUID } = require('node:crypto');
+const { createAgentLimiter } = require('./agent-limiter');
+const hash = value => createHash('sha256').update(value).digest('hex');
+const secret = () => randomBytes(32).toString('base64url');
+const invalid = (code = 'INVALID', statusCode = 400) => {
+  throw Object.assign(new Error('Bridge request rejected'), {code, statusCode});
+};
+const uuid = s => typeof s === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(s);
+const minute = 60000;
+function createBridge(db, { now = Date.now } = {}) {
+  const attempts = createAgentLimiter({now, clientLimit:15, ipLimit:60});
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS bridge_links (
+      owner TEXT PRIMARY KEY, id TEXT UNIQUE NOT NULL, pairing TEXT UNIQUE, verification TEXT,
+      credential TEXT UNIQUE, identity TEXT UNIQUE, name TEXT, seen INTEGER, expires INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS bridge_jobs (
+      id TEXT PRIMARY KEY, link TEXT NOT NULL REFERENCES bridge_links(id) ON DELETE CASCADE,
+      chat TEXT NOT NULL, nonce TEXT NOT NULL, prompt TEXT NOT NULL, created INTEGER NOT NULL,
+      state TEXT NOT NULL, started INTEGER, reply TEXT, UNIQUE(link,nonce)
+    );
+    CREATE INDEX IF NOT EXISTS bridge_history ON bridge_jobs(link,created);
+    CREATE UNIQUE INDEX IF NOT EXISTS bridge_busy ON bridge_jobs(link) WHERE state IN ('queued','running');
+  `);
+  // Existing text-only sessions keep their original privileges after upgrade.
+  if (!db.prepare('PRAGMA table_info(bridge_links)').all().some(c=>c.name==='project')) {
+    db.exec('ALTER TABLE bridge_links ADD COLUMN project TEXT');
+  }
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS bridge_root ON bridge_links(project)');
+  if (!db.prepare('PRAGMA table_info(bridge_links)').all().some(c=>c.name==='parents')) {
+    db.exec("ALTER TABLE bridge_links ADD COLUMN parents TEXT NOT NULL DEFAULT '[]'");
+  }
+  if (!db.prepare('PRAGMA table_info(bridge_jobs)').all().some(c=>c.name==='projectTask')) {
+    db.exec('ALTER TABLE bridge_jobs ADD COLUMN projectTask INTEGER NOT NULL DEFAULT 0');
+  }
+  const clear = owner => db.prepare('DELETE FROM bridge_links WHERE owner=?').run(owner);
+  const get = owner => db.prepare('SELECT * FROM bridge_links WHERE owner=?').get(owner);
+  const online = link => link.seen != null && now()-link.seen < 18000;
+  function expire() {
+    db.prepare('DELETE FROM bridge_links WHERE expires<=?').run(now());
+    db.prepare(`UPDATE bridge_jobs SET state='expired' WHERE
+      (state='queued' AND created<=?) OR (state='running' AND started<=?)`).run(now()-minute,now()-3*minute);
+  }
+  function view(owner) {
+    const link = get(owner);
+    if (!link) return {owner, status:'unpaired'};
+    const common = {owner, link:link.id, name:link.name, project:Boolean(link.project), expires:link.expires};
+    if (link.pairing) return {...common,status:'pairing'};
+    if (link.verification) return {...common,status:'verify'};
+    const jobs = db.prepare('SELECT id,chat,prompt,state,reply,created FROM bridge_jobs WHERE link=? ORDER BY rowid').all(link.id);
+    return {...common,status:online(link)?'online':'offline',jobs};
+  }
+  function phone(owner, op, body) {
+    const link = get(owner);
+    if (op === 'state') return view(owner);
+    if (op === 'pair') {
+      if (link) invalid('CHANGED',409);
+      const code = randomBytes(16).toString('hex');
+      db.prepare('INSERT INTO bridge_links(owner,id,pairing,expires) VALUES (?,?,?,?)')
+        .run(owner,randomUUID(),hash(code),now()+5*minute);
+      return {...view(owner),code};
+    }
+    if (!link || body.link !== link.id) invalid('CHANGED',409);
+    if (op === 'unlink') { clear(owner); return view(owner); }
+    if (op === 'confirm') {
+      if (!link.verification || typeof body.digits !== 'string' || link.verification !== hash(body.digits)) {
+        if (link.verification) clear(owner); // One attempt, then start a fresh pairing.
+        invalid('PAIR_FAILED',409);
+      }
+      db.prepare('UPDATE bridge_links SET verification=NULL,expires=? WHERE id=?').run(now()+8*60*minute,link.id);
+      return view(owner);
+    }
+    if (link.pairing || link.verification) invalid('PAIR_REQUIRED',403);
+    if (op === 'send') {
+      const projectTask=body.projectTask===true ? 1 : 0;
+      if (projectTask && !link.project) invalid('PROJECT_REQUIRED',403);
+      if (!uuid(body.nonce) || typeof body.prompt !== 'string' || !body.prompt.trim() || body.prompt.length>2000) invalid();
+      const existing = db.prepare('SELECT * FROM bridge_jobs WHERE link=? AND nonce=?').get(link.id,body.nonce);
+      if (existing) {
+        if (existing.projectTask!==projectTask || body.prompt.trim()!==existing.prompt || (body.chat && body.chat!==existing.chat)) invalid('CHANGED',409);
+        return {...view(owner),active:existing.chat};
+      }
+      if (!online(link)) invalid('OFFLINE',409);
+      if (body.chat != null && (!uuid(body.chat) ||
+          !db.prepare('SELECT 1 FROM bridge_jobs WHERE link=? AND chat=?').get(link.id,body.chat))) invalid('NOT_FOUND',404);
+      if (db.prepare("SELECT 1 FROM bridge_jobs WHERE link=? AND state IN ('queued','running')").get(link.id)) invalid('BUSY',409);
+      if (db.prepare('SELECT count(*) AS n FROM bridge_jobs WHERE link=?').get(link.id).n>=50) invalid('LIMIT',429);
+      const chat = body.chat ?? randomUUID();
+      db.prepare("INSERT INTO bridge_jobs(id,link,chat,nonce,prompt,created,projectTask,state) VALUES (?,?,?,?,?,?,?,'queued')")
+        .run(randomUUID(),link.id,chat,body.nonce,body.prompt.trim(),now(),projectTask);
+      return {...view(owner),active:chat};
+    }
+    if (op === 'cancel') {
+      if (!uuid(body.id) || !db.prepare("UPDATE bridge_jobs SET state='cancelled' WHERE link=? AND id=? AND state IN ('queued','running')")
+        .run(link.id,body.id).changes) invalid('NOT_FOUND',404);
+    } else if (op === 'forget') {
+      if (!uuid(body.chat) || !db.prepare('DELETE FROM bridge_jobs WHERE link=? AND chat=?').run(link.id,body.chat).changes)
+        invalid('NOT_FOUND',404);
+    } else invalid();
+    return view(owner);
+  }
+  function mac(op, token, body) {
+    if (op === 'redeem') {
+      if (token || typeof body.code!=='string' || !/^[0-9a-f]{32}$/.test(body.code) ||
+          typeof body.identity!=='string' || !/^[0-9a-f]{64}$/.test(body.identity) ||
+          typeof body.name!=='string' || !/^[\p{L}\p{N} ._’-]{1,48}$/u.test(body.name)) invalid();
+      if (body.project!==undefined && (typeof body.project!=='string' || !/^[a-f0-9]{64}$/.test(body.project))) invalid();
+      if (body.project) {
+        if (!Array.isArray(body.parents) || body.parents.length>128 ||
+            body.parents.some(p=>typeof p!=='string'||!/^[a-f0-9]{64}$/.test(p))) invalid();
+        const bound=db.prepare('SELECT project,parents FROM bridge_links WHERE project IS NOT NULL').all();
+        if (bound.some(b=>b.project===body.project || body.parents.includes(b.project) ||
+            JSON.parse(b.parents).includes(body.project))) invalid('PAIR_FAILED',409);
+      }
+      const link = db.prepare('SELECT * FROM bridge_links WHERE pairing=?').get(hash(body.code));
+      if (!link || db.prepare('SELECT 1 FROM bridge_links WHERE identity=?').get(body.identity)) invalid('PAIR_FAILED',409);
+      const key = secret(), digits = String(randomInt(100000,1000000));
+      db.prepare('UPDATE bridge_links SET pairing=NULL, credential=?, verification=?, name=?, identity=?, project=?, parents=? WHERE id=?')
+        .run(hash(key),hash(digits),body.name,body.identity,body.project??null,JSON.stringify(body.project?body.parents:[]),link.id);
+      return {key,digits,owner:link.owner};
+    }
+    if (!/^Bearer [A-Za-z0-9_-]{43}$/.test(token)) invalid('REVOKED',401);
+    const link = db.prepare('SELECT * FROM bridge_links WHERE credential=?').get(hash(token.slice(7)));
+    if (!link || link.identity!==body.identity) invalid('REVOKED',401);
+    if (op === 'disconnect') { clear(link.owner); return {}; }
+    if (link.verification) return {pending:true};
+    db.prepare('UPDATE bridge_links SET seen=? WHERE id=?').run(now(),link.id);
+    if (op === 'claim') {
+      const job = db.prepare(`UPDATE bridge_jobs SET state='running',started=? WHERE link=? AND state='queued'
+        RETURNING id,chat,prompt,projectTask`).get(now(),link.id);
+      if (!job) return {job:null};
+      const history = db.prepare(`SELECT prompt,reply FROM bridge_jobs WHERE link=? AND chat=? AND projectTask=? AND state='done'
+        ORDER BY rowid DESC LIMIT 5`).all(link.id,job.chat,job.projectTask).reverse();
+      return {job:{...job,history}};
+    }
+    if (!uuid(body.id)) invalid();
+    if (op === 'check') {
+      return {active:Boolean(db.prepare("SELECT 1 FROM bridge_jobs WHERE link=? AND id=? AND state='running'").get(link.id,body.id))};
+    }
+    if (op !== 'finish') invalid();
+    const failed = body.failed===true;
+    if (!failed && (typeof body.reply!=='string' || !body.reply.trim() || body.reply.length>8000)) invalid();
+    if (!db.prepare("UPDATE bridge_jobs SET state=?,reply=? WHERE link=? AND id=? AND state='running'")
+      .run(failed?'failed':'done',failed?null:body.reply.trim(),link.id,body.id).changes) invalid('NOT_FOUND',404);
+    return {};
+  }
+  function run(kind, who, op, body) {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) invalid();
+    // No asynchronous gap between credential validation and the scoped mutation.
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      expire();
+      const result = kind==='phone' ? phone(who,op,body) : mac(op,who,body);
+      db.exec('COMMIT');
+      return result;
+    } catch (error) {
+      // Expiration and a failed one-use confirmation are intentionally durable.
+      db.exec(error.code==='PAIR_FAILED' ? 'COMMIT' : 'ROLLBACK');
+      throw error;
+    }
+  }
+  async function handle(req,res,path,session,{readJson,sendJson,origins}) {
+    const h=req.headers;
+    let release;
+    try {
+      const match = /^\/api\/bridge\/(phone|mac)\/([a-z]+)$/.exec(path);
+      if (!match || req.method!=='POST') invalid('NOT_FOUND',404);
+      if (!/^application\/json(?:\s*;|$)/i.test(h['content-type']||'')) invalid('JSON',415);
+      const [,kind,op]=match;
+      if (kind==='phone') {
+        if (!session?.userId || session.userId==='guest') invalid('SIGN_IN',401);
+        if (!/^(google|gmail)$/i.test(session.provider)) invalid('SIGN_IN',403);
+        if (!h.origin || h.origin!==origins(req).hostOrigin || h['sec-fetch-site']==='cross-site' || h.authorization) invalid('ORIGIN',403);
+        if (h['x-dayfly-workspace-owner']!==session.userId) invalid('CHANGED',409);
+      } else if (h.cookie || h.origin || h['sec-fetch-site']) invalid('DEVICE_ONLY',403);
+      if (['pair','confirm','redeem','send'].includes(op)) release=attempts.acquire(req.socket.remoteAddress,session?.userId);
+      const body=await readJson(req,40000);
+      const data=run(kind,kind==='phone'?session.userId:h.authorization||'',op,body);
+      return sendJson(res,{ok:true,...data});
+    } catch (e) {
+      return sendJson(res,{ok:false,code:e.statusCode ? e.code || 'INVALID':'UNAVAILABLE'},e.statusCode||503);
+    } finally { release?.(); }
+  }
+  return {handle,clear,run};
+}
+module.exports={createBridge};

@@ -108,29 +108,6 @@ body.has-mobile-dock .planner-add-card:not(.is-inline) {
     & .task-planning-bar :is(.task-planning-options > summary,#task-select-mode) {
       background:none; box-shadow:none; border:0; padding-inline:6px; font:450 14px/1.4 var(--font-ui); color:var(--ink-secondary);
     }
-    & .today-tasks #add-form {
-      padding:3px 8px; border:0; border-radius:10px; background:var(--hover); box-shadow:none;
-      & .add-form-row { position:relative; }
-      & .add-form-row::before { content:"+"; font:400 21px/1 var(--font-ui); color:var(--ink-secondary); padding-inline-start:6px; }
-      & #todo-input { border:0; background:none; font:430 15px/1.5 var(--font-ui); padding-inline:4px; }
-      &:has(#todo-input:focus-visible) { outline:2px solid var(--text); outline-offset:2px; }
-      & #todo-input:focus-visible { outline:none; }
-      & .command-hint { position:absolute; right:8px; color:var(--ink-secondary); font:400 13px/1.4 var(--font-ui); pointer-events:none; }
-      /* A touch-only screen has no hover preview. Make the idle strip focus
-         the input, even where the secondary actions will appear. */
-      @media (hover:none) {
-        &:not(:focus-within,:has(#todo-input:not(:placeholder-shown))) .command-hint {
-          display:flex; align-items:center; justify-content:flex-end; inset:0 8px 0 auto; width:100%;
-          pointer-events:auto; cursor:text; z-index:1; opacity:1;
-        }
-        &:not(:focus-within,:has(#todo-input:not(:placeholder-shown))) .add-form-row > :is(.add-form-deadline,.workspace-task-shortcuts,.quick-task-voice,.add-form-submit) { opacity:0; }
-      }
-      & .add-form-row :is(button,.deadline-field) { border:0; box-shadow:none; background:transparent; }
-      & .add-form-row .add-form-submit { color:var(--bg); background:var(--text); border-radius:8px; }
-      & .add-form-row > :is(.command-hint,.add-form-deadline,.workspace-task-shortcuts,.quick-task-voice,.add-form-submit) { transition:opacity var(--motion-fast); }
-      &:is(:focus-within,:hover,:has(#todo-input:not(:placeholder-shown))) .command-hint { opacity:0; }
-      &:not(:focus-within,:hover,:has(#todo-input:not(:placeholder-shown))) .add-form-row > :is(.add-form-deadline,.workspace-task-shortcuts,.quick-task-voice,.add-form-submit) { opacity:0; }
-    }
     & #todo-list .todo-item { padding:13px 12px; position:relative; align-items:center; }
     & #todo-list .todo-item .todo-block-handle { position:absolute; right:100%; width:44px; margin:0; }
     @media (hover:hover) {

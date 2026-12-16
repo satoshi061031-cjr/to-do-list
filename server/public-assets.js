@@ -10,6 +10,7 @@ module.exports = [
   "toolbox-page.js",
   "toolbox-tasks.js",
   "toolbox-connect.js",
+  "ghostly-bridge.js",
 
   "todo.html",
   "todo-m.html",
@@ -82,6 +83,8 @@ module.exports = [
   "agent-data.js",
   "agent-ui.js",
   "home-agent.css",
+  "bridge-intent.js",
+  "home-bridge.js",
   "home-agent.js",
   "workspace-search.js",
   "workspace-tasks.js",

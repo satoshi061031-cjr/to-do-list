@@ -368,7 +368,7 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
         const fadeTop = await page.locator('.bento-rail').evaluate(rail =>
           rail.getBoundingClientRect().top + parseFloat(getComputedStyle(rail, '::before').top));
         assert.ok(fadeTop >= page.viewportSize().height - 84, 'dock backdrop stays inside the page fade');
-        assert.equal(box.width, 48);
+        assert.equal(box.width, route==='todo-m' ? 50 : 48);
       }
     }
     const media = await page.context().newCDPSession(page);
@@ -477,11 +477,10 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
     await page.goto(base+'/todo.html#today');
     const input = page.locator('#todo-input');
     const opacity = selector => page.locator('#add-form '+selector).evaluate(el => getComputedStyle(el).opacity);
-    assert.equal(await opacity('.command-hint'),'1');
-    await page.waitForFunction(()=>getComputedStyle(document.querySelector('#add-form .add-form-submit')).opacity==='0');
+    assert.equal(await opacity('.add-form-submit'),'1');
+    assert.equal(await page.locator('#deadline-trigger').isVisible(),false);
     await input.focus();
-    await page.waitForFunction(()=>getComputedStyle(document.querySelector('#add-form .add-form-submit')).opacity==='1' && getComputedStyle(document.querySelector('.command-hint')).opacity==='0');
-    assert.equal(await opacity('.command-hint'),'0');
+    assert.equal(await opacity('.add-form-submit'),'1');
     assert.equal(await page.locator('[data-id=plain] .todo-due').count(),0);
     assert.equal(await page.locator('#todo-list [data-id=timed] .todo-due').innerText(),'11:00');
     await input.fill('A new task');
@@ -497,7 +496,7 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
     assert.ok(await page.evaluate(()=>matchMedia('(hover:none)').matches));
     const submit = page.locator('#add-form .add-form-submit');
     const rect = await submit.boundingBox();
-    assert.equal(await submit.evaluate(el=>getComputedStyle(el).opacity),'0');
+    assert.equal(await submit.evaluate(el=>getComputedStyle(el).opacity),'1');
     await page.touchscreen.tap(rect.x+rect.width/2,rect.y+rect.height/2);
     assert.ok(await page.locator('#todo-input').evaluate(el=>document.activeElement===el));
     await page.locator('#todo-input').fill('Tablet entry');
@@ -546,6 +545,7 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
     assert.equal(await page.locator('.todo-agent-input').inputValue(), 'An unsent draft');
     await page.keyboard.press('Escape');
     await page.locator('#todo-agent-overlay').waitFor({state: 'hidden'});
+    await page.click("#home-manual");
     for (const width of [820, 1024, 1140, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await settled(page);

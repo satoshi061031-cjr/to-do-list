@@ -156,7 +156,7 @@ test("browser interactions on desktop and touch screens", async t => {
     await page.goto(`${base}/todo-m.html`, { waitUntil: "load" });
     const verifyInk = async (ink, surface) => {
       assert.equal(await page.locator('meta[name="theme-color"]').getAttribute("content"), surface);
-      const icons = await page.locator(".bento-rail-brand svg, [data-workspace-agent] svg, .todo-agent-portrait").evaluateAll(nodes =>
+      const icons = await page.locator(".bento-rail-brand svg, [data-workspace-agent] svg:not(.home-up), .todo-agent-portrait").evaluateAll(nodes =>
         nodes.map(icon => getComputedStyle(icon).stroke));
       assert.ok(icons.length >= 2 && icons.every(color => color === ink), JSON.stringify(icons));
     };
@@ -868,7 +868,7 @@ test("browser interactions on desktop and touch screens", async t => {
     await page.evaluate(() => window.pendingAgentStatus.shift()(new Response(JSON.stringify({configured:true}),{headers:{'Content-Type':'application/json'}})));
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
     assert.equal(await page.evaluate(() => document.body.dataset.agentConfigured),'0');
-    assert.match(await page.locator('.todo-agent-hint').textContent(),/could not be checked/);
+    assert.match(await page.locator('.todo-agent-hint').textContent(),/Local commands ready/);
     const status = await page.request.get(`${base}/api/agent/status`);
     const data = await status.json(); assert.equal(data.modelVerified,false); assert.equal(data.connection, data.configured ? 'unverified' : 'unconfigured');
   });
@@ -1944,6 +1944,7 @@ test("browser interactions on desktop and touch screens", async t => {
     const input = await page.locator("#todo-input").boundingBox();
     const first = await page.locator("#todo-list .todo-item").first().boundingBox();
     assert.ok(input.y < 600 && first.y + first.height < 740, JSON.stringify({ input, first }));
+    await page.click("#home-manual");
     assert.ok(await page.locator("#add-form").getByRole("button",{name:"Templates",exact:true}).isVisible());
     assert.equal(await page.locator("[data-workbench-tools-trigger]").count(),0);
     assert.equal(await page.locator(".today-list-actions #task-select-mode").isVisible(), true);
@@ -2121,11 +2122,13 @@ test("browser interactions on desktop and touch screens", async t => {
       await header.locator("[data-workspace-search]").waitFor({state:"attached"});
       assert.equal(await page.locator("[data-workspace-agent]").count(), 1, route);
       assert.equal(await page.locator(".bento-rail .todo-agent-fab").count(), 0, route);
-      const agent = header.locator("[data-workspace-agent]");
+      const phoneHome = await page.locator('.home-chat-open').count();
+      if (phoneHome) assert.equal(await header.locator('[data-workspace-agent]').count(),0);
+      const agent = phoneHome ? page.locator('.home-chat-open') : header.locator("[data-workspace-agent]");
       const ghost = agent.locator('svg[viewBox="0 0 28 28"]');
       assert.equal(await ghost.getAttribute('stroke'), 'currentColor', route);
       assert.equal(await ghost.getAttribute('aria-hidden'), 'true', route);
-      assert.deepEqual(await ghost.evaluate(el => [el.clientWidth, el.clientHeight]), [22, 22], route);
+      assert.deepEqual(await ghost.evaluate(el => [el.clientWidth, el.clientHeight]), phoneHome ? [19,19] : [22, 22], route);
       await agent.click();
       await page.locator("#todo-agent-overlay").waitFor({ state: "visible" });
       assert.equal(await agent.getAttribute("aria-expanded"), "true", route);
@@ -2143,7 +2146,7 @@ test("browser interactions on desktop and touch screens", async t => {
           const first = controls[a], second = controls[b];
           assert.ok(first.x + first.width <= second.x || second.x + second.width <= first.x || first.y + first.height <= second.y || second.y + second.height <= first.y, route);
         }
-        assert.ok(await agent.evaluate(node => { const box = node.getBoundingClientRect(), cluster = node.parentElement.getBoundingClientRect(); return Math.abs(box.right - cluster.right) <= 1 && Math.abs(box.top - cluster.top) <= 1; }), `${route} header corner`);
+        if (!phoneHome) assert.ok(await agent.evaluate(node => { const box = node.getBoundingClientRect(), cluster = node.parentElement.getBoundingClientRect(); return Math.abs(box.right - cluster.right) <= 1 && Math.abs(box.top - cluster.top) <= 1; }), `${route} header corner`);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${route} ${width}px overflow`);
       }
       await page.setViewportSize({ width: 390, height: 844 });

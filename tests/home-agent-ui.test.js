@@ -496,3 +496,70 @@ test('Quick capture and correction across desktop pages, safe form shortcuts', {
   await page.waitForSelector('#tally-add-sheet',{state:'hidden'});
   assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('tally-book-v1')).records.map(r=>r.amount)),[21]);
 });
+
+test('Home command bar separates tasks, explicit questions and personal capture, with a manual override',async t=>{
+  const {base}=await startTestServer(t);
+  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',
+    args:process.env.CHROMIUM_NO_SANDBOX==='1'?['--no-sandbox']:[]});
+  t.after(()=>browser.close());
+  for(const mobile of [true,false]){
+    const page=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1440,height:900},
+      isMobile:mobile,hasTouch:mobile,serviceWorkers:'block'});
+    page.setDefaultTimeout(5000);
+    await page.route('https://**/*',r=>r.abort());
+    await page.route('**/api/agent/status',r=>r.fulfill({json:{configured:false}}));
+    await page.addInitScript(()=>{
+      sessionStorage.setItem('daily-space-guest-save-dismissed-v1','1');
+      localStorage.setItem('daily-space-language-v1','zh');
+      localStorage.setItem('tally-book-v1',JSON.stringify({baseCurrency:'CNY',records:[]}));
+    });
+    await page.goto(base+(mobile?'/todo-m.html':'/todo.html'));
+    if(mobile){
+      assert.equal(await page.locator('.page-action-cluster [data-workspace-agent]').count(),0);
+      const a=await page.locator('.home-chat-open').boundingBox(),b=await page.locator('#m-add-task').boundingBox();
+      assert.equal(b.x-a.x-a.width,10);
+      assert.equal(a.height,50);
+      assert.equal(b.height,50);
+      assert.equal(await page.isVisible('[data-workbench-section=shortcuts]'),false);
+      assert.equal(await page.locator('.home-up').evaluate(el=>el.getBoundingClientRect().width),34);
+      assert.equal(await page.evaluate(()=>getComputedStyle(document.body,'::after').height),'164px');
+      await page.evaluate(()=>document.querySelector('.home-chat-open').addEventListener('click',()=>{
+        window.focusOnClick=document.activeElement.matches('.todo-agent-input');
+      }));
+      await page.tap('.home-chat-open');
+      assert.equal(await page.evaluate(()=>window.focusOnClick),true);
+      const options=page.locator('.home-examples button');
+      assert.equal(await options.count(),3);
+      for(const option of await options.all()){
+        await option.tap();
+        assert.equal(await page.inputValue('.todo-agent-input'),await option.locator('span').innerText());
+        assert.equal(await page.locator('.todo-agent-messages > *').count(),0);
+      }
+      await page.click('.todo-agent-send');
+      await page.locator('.home-examples').waitFor({state:'hidden'});
+      await page.locator('.home-undo').waitFor();
+      await page.click('.home-undo');
+    } else {
+      const submit=async text=>{await page.fill('#todo-input',text);await page.press('#todo-input','Enter');};
+      await submit('整理画册');
+      await page.locator('#todo-list').getByText('整理画册',{exact:true}).waitFor();
+      await submit('午饭花了 38 元');
+      await page.locator('.home-undo').waitFor();
+      await page.click('.home-undo');
+      await page.fill('.todo-agent-input','午饭花了 RM 38');
+      await page.click('.todo-agent-send');
+      await page.locator('.home-warning').waitFor();
+      assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('tally-book-v1')).records),[]);
+      await page.click('.todo-agent-close');
+      await page.waitForFunction(()=>!history.state?.agent);
+      await page.click('#home-manual');
+      await page.locator('#deadline-trigger').waitFor();
+      await submit('午饭花了 38 元');
+      await page.locator('#todo-list').getByText('午饭花了 38 元',{exact:true}).waitFor();
+      await page.click('#home-manual');
+      await submit('今天有什么安排？');
+      await page.locator('.todo-agent-msg-user').filter({hasText:'今天有什么安排？'}).waitFor();
+      assert.equal(await page.locator('#todo-list').getByText('今天有什么安排？').count(),0);
+    }
+  }
+});

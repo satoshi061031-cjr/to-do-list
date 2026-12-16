@@ -161,6 +161,11 @@
       if (next) { agendaLink.textContent = `${next.time} · ${next.text}`; agendaLink.href = next.href; }
       shortcutLabel.textContent = sectionLabel('shortcuts');
       const external = Preferences.getBookmarks(config);
+      // Suppress the stock phone footer, never a user-selected link or bookmark.
+      const standard = Preferences.defaults();
+      blocks.shortcuts.classList.toggle('stock-shortcuts', !external.length &&
+        config.shortcuts.join() === standard.shortcuts.join() &&
+        config.sections.indexOf('shortcuts') === standard.sections.indexOf('shortcuts'));
       const signature = JSON.stringify([config.shortcuts, external, locale()]);
       if (signature !== shortcutSignature) {
         shortcutSignature = signature;

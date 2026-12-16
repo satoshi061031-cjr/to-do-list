@@ -1,23 +1,32 @@
-/* Loaded only on the phone workbench. Keep the existing task trigger and sheet. */
+/* Home only. Keep the launcher and task editor independently focusable. */
 body.todo-mobile #home-chat {
-  left: max(var(--space-md), env(safe-area-inset-left));
-  right: max(var(--space-md), env(safe-area-inset-right));
-  margin-inline: auto;
-  max-width: 28rem;
-  gap: 0;
-  padding: var(--space-xs);
-  background: var(--panel-fill);
-  border: 1px solid var(--quiet-line);
-  border-radius: var(--radius-pill);
-  box-shadow: var(--shadow-soft);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  left:max(var(--space-md),env(safe-area-inset-left));
+  right:max(var(--space-md),env(safe-area-inset-right));
+  margin-inline:auto;
+  max-width:28rem;
+  gap:10px;
 }
-body.todo-mobile #home-chat #m-add-task {
-  color: var(--text);
-  box-shadow: none;
-  background: transparent;
+body.todo-mobile #home-chat :is(.home-chat-open,#m-add-task) {
+  height:50px; border:1px solid var(--quiet-line); box-shadow:none;
+  border-radius:999px; background:var(--surface-soft); color:var(--text);
 }
+body.todo-mobile #home-chat #m-add-task {border-radius:50%;width:50px;flex:none;padding:0}
+body.todo-mobile #home-chat button.home-chat-open[data-workspace-agent] {
+  display:flex;align-items:center;flex:1;min-width:0;gap:var(--space-sm);
+  background:var(--panel-fill);color:var(--text-muted);font:inherit;padding:0 7px 0 15px;
+}
+.home-chat-open span {flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:start}
+.home-ghost {position:relative;display:flex;flex:none;color:var(--text)}
+.home-ghost svg {width:19px;height:19px}
+.home-chat-open.has-conversation .home-ghost::after {
+  content:"";position:absolute;right:-2px;top:0;width:5px;height:5px;border-radius:50%;background:var(--primary);
+}
+.home-up {
+  box-sizing:border-box;flex:none;width:34px;height:34px;padding:7px;border-radius:50%;
+  color:var(--text-muted);background:var(--surface-soft);
+}
+body.todo-mobile:not(.task-selecting) .m-shell {padding-bottom:calc(var(--safe-bottom,0px) + 10.5rem)}
+body.todo-mobile [data-workbench-section="shortcuts"].stock-shortcuts {display:none}
 body.todo-mobile .todo-agent-form .todo-agent-input {
   flex: 1;
   width: 0;
@@ -30,37 +39,6 @@ body.todo-mobile .todo-agent-form .todo-agent-input {
   border: none;
   border-radius: var(--radius-md);
   padding: 0 var(--space-xs);
-}
-body.todo-mobile #home-chat .home-chat-open {
-  display:flex;
-  flex:1;
-  align-items:center;
-  justify-content:space-between;
-  gap:var(--space-sm);
-  min-width:0;
-  min-height:var(--touch-target);
-  padding:0 0 0 var(--space-xs);
-  background:transparent;
-  color:var(--text-muted);
-  border:0;
-  box-shadow:none;
-  font:inherit;
-  border-radius:var(--radius-pill);
-}
-.home-chat-open span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-body.todo-mobile #home-chat .home-chat-open svg {
-  flex:none;
-  box-sizing:border-box;
-  width:var(--touch-target);
-  height:var(--touch-target);
-  padding:var(--space-sm);
-  border-radius:50%;
-  background:var(--text);
-  color:var(--bg);
-}
-#home-chat:focus-within, body.todo-mobile .todo-agent-form:focus-within {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
 }
 body.todo-agent-open #home-chat {visibility:hidden}
 body.todo-mobile .todo-agent-header .todo-agent-kicker {display:none}
@@ -85,7 +63,7 @@ body.todo-mobile .todo-agent-form {
 }
 body.todo-mobile .todo-agent-form .todo-agent-send {min-width:var(--touch-target);border-radius:var(--radius-pill)}
 @media (prefers-reduced-transparency:reduce) {
-  body.todo-mobile #home-chat {background:var(--bg);backdrop-filter:none;-webkit-backdrop-filter:none}
+  body.todo-mobile #home-chat button.home-chat-open[data-workspace-agent] {background:var(--bg)}
 }
 
 /* The sheet owns the visible viewport. Reveal it without transforming the focused field. */
@@ -110,33 +88,27 @@ body.todo-mobile #todo-agent-overlay #todo-agent-panel {
     max(var(--space-sm),min(var(--safe-bottom),calc(var(--workspace-sheet-height,100dvh) - 75dvh)))
     max(var(--space-md),env(safe-area-inset-left));
 }
-#todo-agent-panel .todo-agent-header {flex:none;min-height:var(--touch-target)}
-#todo-agent-panel .todo-agent-header > div {
+body.todo-mobile #todo-agent-panel .todo-agent-header {flex:none;min-height:var(--touch-target)}
+body.todo-mobile #todo-agent-panel .todo-agent-header > div {
   display:flex;
   align-items:center;
   padding-inline-start:0;
   margin-inline-end:auto;
 }
-#todo-agent-panel .todo-agent-header .todo-agent-portrait {
+body.todo-mobile #todo-agent-panel .todo-agent-header .todo-agent-portrait {
   position:static;
   width:36px;
   height:36px;
 }
-#todo-agent-panel .todo-agent-close {width:var(--touch-target);height:var(--touch-target)}
-#todo-agent-panel .workspace-sheet-handle {
-  position:absolute;
-  top:max(var(--space-sm),env(safe-area-inset-top));
-  z-index:1;
-  left:calc(50% - var(--touch-target)/2);
-  width:var(--touch-target);
-}
-#todo-agent-panel .todo-agent-messages {min-height:0}
-#todo-agent-panel > :is(.todo-agent-hint,.agent-connection) {
+body.todo-mobile #todo-agent-panel .todo-agent-close {width:var(--touch-target);height:var(--touch-target)}
+body.todo-mobile #todo-agent-panel .workspace-sheet-handle {display:none}
+body.todo-mobile #todo-agent-panel .todo-agent-messages {min-height:0}
+body.todo-mobile #todo-agent-panel > :is(.todo-agent-hint,.agent-connection) {
   max-height:var(--touch-target);
   overflow:auto;
   flex:none;
 }
-#todo-agent-panel .todo-agent-form {
+body.todo-mobile #todo-agent-panel .todo-agent-form {
   order:1;
   flex:none;
   border-radius:var(--radius-lg);
@@ -151,4 +123,80 @@ body.todo-mobile #todo-agent-overlay #todo-agent-panel {
 @keyframes home-chat-rise {
   from {clip-path:inset(94% 5% 0 round var(--radius-lg))}
   to {clip-path:inset(0 round 0)}
+}
+body.todo-mobile #todo-agent-panel {
+  & .todo-agent-header {padding:0;gap:var(--space-sm)}
+  & .todo-agent-close {
+    border:4px solid transparent;background:var(--surface-soft);background-clip:padding-box;
+    color:var(--text);border-radius:50%;padding:0;
+  }
+  & .agent-connection {display:flex;align-items:center;justify-content:space-between;gap:var(--space-sm)}
+  & .todo-agent-hint {margin:0;text-align:start;min-width:0}
+  & .agent-service-link {flex:none;display:flex;align-items:center;min-height:44px;color:var(--text-muted);text-decoration:none}
+  & .todo-agent-form:focus-within {border-color:color-mix(in srgb,var(--text) 24%,transparent);outline:none}
+  & .todo-agent-input:focus {box-shadow:none;outline:none}
+  & .todo-agent-form:has(.todo-agent-input:focus-visible) {border-color:color-mix(in srgb,var(--text) 36%,transparent)}
+  & .todo-agent-input {font-size:16px}
+  & .home-examples {
+    flex:1;min-height:0;overflow:auto;align-content:center;text-align:center;padding-block:var(--space-sm);
+    & i svg {width:42px;height:42px;color:var(--text-muted)}
+    & h3 {margin:8px auto;font:520 19px/1.4 var(--font-ui);color:var(--text)}
+    & p {font:400 13px/1.5 var(--font-ui);color:var(--text-muted);margin:0 auto 20px}
+    & button {
+      display:flex;align-items:center;justify-content:space-between;gap:10px;
+      min-height:48px;margin:8px auto;padding:10px 14px;width:100%;max-width:24rem;
+      font:450 14px/1.5 var(--font-ui);text-align:start;color:var(--text);background:var(--surface-soft);
+      border-radius:13px;border:0;box-shadow:none;
+    }
+    & small {flex:none;color:var(--text-muted)}
+  }
+  & .todo-agent-messages:empty, & .home-examples:has(+ .todo-agent-messages:not(:empty)) {display:none}
+}
+body.todo-mobile #home-chat button:focus-visible,
+body.todo-mobile #todo-agent-panel button:focus-visible {outline:2px solid var(--text-muted);outline-offset:1px}
+body.personal-workbench .today-tasks #add-form[data-command-bar] {
+  padding:6px 8px 6px 14px;border:1px solid var(--quiet-line);border-radius:14px;
+  background:var(--palette-panel);box-shadow:0 2px 8px color-mix(in srgb,var(--palette-text) 4%,transparent);
+  &:focus-within {border-color:color-mix(in srgb,var(--text) 24%,transparent)}
+  & .add-form-row {display:flex;align-items:center;gap:8px}
+  & .workspace-task-shortcuts {flex:none}
+  @media (max-width:1100px) {
+    &.manual-task .home-ghost {display:none}
+    &.manual-task .add-form-row {gap:3px}
+    &.manual-task #home-manual {padding-inline:6px}
+  }
+  & .add-form-row::before {content:none}
+  & #todo-input {flex:1;min-width:70px;border:0;background:none;font:430 15px/1.5 var(--font-ui);padding-inline:4px;box-shadow:none}
+  & .add-form-row :is(button,.deadline-field) {border:0;box-shadow:none;background:transparent}
+  & #home-manual {white-space:nowrap;flex:none;min-height:44px;padding:0 12px;font:450 13px var(--font-ui);color:var(--text-muted);background:var(--surface-soft);border-radius:11px}
+  & #home-manual[aria-expanded=true] {color:var(--text)}
+  &:not(.manual-task) .add-form-row > :is(.add-form-deadline,.workspace-task-shortcuts,.quick-task-voice) {display:none}
+  & .add-form-row .add-form-submit {display:grid;place-items:center;padding:0;min-width:44px;width:44px;height:44px;border-radius:50%}
+  &:has(#todo-input:not(:placeholder-shown)) .home-up {background:var(--text);color:var(--bg)}
+  & :is(button,input):focus-visible {outline:1px solid var(--text-muted);outline-offset:1px}
+}
+:root[data-theme=dark] body.personal-workbench .today-tasks #add-form[data-command-bar] {background:var(--palette-command-dark)}
+
+/* The source stays visible on every remote reply, including errors. */
+.home-mac-destination:not([hidden]) {
+  flex:none;order:0;color:var(--text-muted);font-size:var(--type-meta-size);
+}
+#todo-agent-panel .home-mac-destination:not([hidden]) {
+  display:flex;align-items:center;min-height:var(--touch-target);
+}
+#todo-agent-panel .home-mac-destination:not([hidden]) ~ .agent-connection {display:none}
+#todo-agent-panel .todo-agent-msg-assistant[data-mac-turn] {
+  flex:none;
+  display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-xs);
+  white-space:pre-wrap;overflow-wrap:anywhere;
+}
+.todo-agent-msg-assistant[data-mac-turn] strong {
+  font-size:var(--type-meta-size);color:var(--text-muted);font-weight:500;
+}
+.todo-agent-msg-assistant[data-mac-turn] :is(a,button) {
+  display:inline-flex;align-items:center;min-height:var(--touch-target);padding:0 var(--space-sm);
+  text-decoration:none;border:0;border-radius:var(--radius-sm);background:var(--surface-soft);color:var(--text);
+}
+[data-command-bar] .home-mac-destination:not([hidden]) {
+  display:block;margin:var(--space-xs) 0 var(--space-xs) var(--space-sm);
 }

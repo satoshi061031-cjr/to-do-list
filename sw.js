@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dayfly-v377-groq-capture';
+const CACHE_NAME = 'dayfly-v379-bridge-project';
 const SCOPE_PATH = new URL(self.registration.scope).pathname.replace(/\/$/, '');
 const withScope = (path) => `${SCOPE_PATH}${path}`;
 const urlsToCache = [
@@ -13,6 +13,7 @@ const urlsToCache = [
   '/toolbox-page.js',
   '/toolbox-tasks.js',
   '/toolbox-connect.js',
+  '/ghostly-bridge.js',
 
   '/todo.html',
   '/todo-m.html',
@@ -100,6 +101,8 @@ const urlsToCache = [
   '/agent-data.js',
   '/agent-ui.js',
   '/home-agent.css',
+  '/bridge-intent.js',
+  '/home-bridge.js',
   '/home-agent.js',
   '/planner.js',
   '/calendar.js',
