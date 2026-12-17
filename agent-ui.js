@@ -22,6 +22,9 @@
     return `${yy}-${mm}-${dd}`;
   }
 
+  // The offline parser and error fallback must not flatten compound or recurring requests.
+  const complexTask = /[?？,，;；\n]|(?:不要|取消|顺便|然后|并|提醒|记账|日历|删除|修改|是否|每|重复)|\b(?:and|every|if|not|daily|weekdays?|weekly|monthly|yearly|repeat)\b/i;
+
   /** Lightweight offline capture so Todo never depends on an LLM key. */
   function localTodoActions(message, today) {
     const raw = String(message || "").trim();
@@ -52,7 +55,7 @@
     }
 
     const add = raw.match(/^(?:(?:add|create|new|todo)\s+|(?:请|帮我)?(?:添加|创建|新增|加个|加一下|加)\s*)(.+)/i);
-    if (!add || /^(?:请|帮我)?(?:添加|新增|加)(?:一笔|支出|记账|消费|\s*\d+(?:\.\d+)?\s*(?:元|人民币|cny|rmb|myr|rm|usd))/i.test(raw)) return { actions: [], reply: t('Not saved. Try “Add buy milk today” or “Log expense 12 CNY”.', '本地未识别，未保存。试试「添加 今天买牛奶」或「记账 12 元」。') };
+    if (!add || complexTask.test(raw) || /^(?:请|帮我)?(?:添加|新增|加)(?:一笔|支出|记账|消费|\s*\d+(?:\.\d+)?\s*(?:元|人民币|cny|rmb|myr|rm|usd))/i.test(raw)) return { actions: [], reply: t('Not saved. Try “Add buy milk today” or “Log expense 12 CNY”.', '本地未识别，未保存。试试「添加 今天买牛奶」或「记账 12 元」。') };
     let text = add[1].trim();
     let dueDate = null;
     if (/\b(today|tonight)\b/i.test(text) || /今天|今晚/.test(text)) {
@@ -414,13 +417,7 @@
     activeRequest = request; busy = true; applyConfiguredUi();
     input.value = '';
     mac?.preview();
-    let timer, thinking, mayFallback = true, captures = [];
-    // A deterministic command owns its target, duplicate checks and undo.
-    // Never re-interpret it as another write after attempting to save.
-    function saveCapture() {
-      mayFallback = false;
-      return home.propose(captures,thinking,message);
-    }
+    let timer, thinking, mayFallback = false;
     try {
       // Never send Mac work to Groq, another provider, or the task fallback.
       const intent=mac?.route(message);
@@ -430,26 +427,40 @@
         await mac.send(intent,request,()=>isCurrent(request));
         return;
       }
-      if (configured !== true) await refreshStatus({ force: true });
+      const plan = window.DailySpaceAgentSources.route(message);
+      const captures = plan.stop || plan.onlyAction || (plan.readOnly && !plan.preview) ? [] : home?.local(message) || [];
+      const localOnly = plan.stop || plan.totalOffset != null || captures.length;
+      if (!localOnly && configured !== true) await refreshStatus({ force: true });
       if (!isCurrent(request)) return;
       appendMessage('user', message);
       thinking = appendMessage('assistant', t('Working…', '处理中…'));
       request.bubble = thinking;
-      if (home) {
+      if (plan.stop) {
+        clearChat.hidden = false;
+        thinking.textContent = plan.stop === 'cancel'
+          ? t('Nothing changed. Use Undo on the receipt or select the entry in Tally.', '未执行修改。请在回执上撤销，或在记账页选择原记录。')
+          : plan.stop === 'negative'
+          ? t('Understood. Nothing changed.', '好的，未执行任何修改。')
+          : plan.stop === 'invalid'
+            ? t('Invalid time. What time did you mean? Nothing changed.', '时间无效，请补充正确的时间。未执行修改。')
+            : t('Which day and time? Nothing changed.', '请补充具体日期和时间。未执行修改。');
+        return;
+      }
+      if (home && plan.totalOffset != null) {
+        clearChat.hidden = false;
+        thinking.textContent = home.spendingTotal(shiftIso(api.todayIso(), plan.totalOffset));
+        return;
+      }
+      if (plan.preview && captures.length && home.propose(captures,thinking)) return;
+      if (home && !plan.readOnly) {
         mayFallback = false;
         if (home.follow(message,thinking)) return;
-        captures = home.local(message);
-        // Explicit notes and multi-entry drafts stay private. A connected
-        // Groq can interpret single expenses and reminders before fallback.
-        if (captures.length && (!groq || !navigator.onLine || captures.length !== 1 ||
-            captures[0].type === 'note_add')) {
-          if (saveCapture()) return;
-        }
-        mayFallback = true;
+        // Local entries, duplicate checks, edits and undo have a single owner.
+        if (captures.length && home.propose(captures,thinking,message)) return;
       }
       // Explicit title-first completion never needs a cloud guess or a substring match.
       const completion = message.match(/^(?:请帮我把|帮我把|请把|把)?([^，,。！？!?；;\n]+?)\s*标记(?:为)?完成[。！!]?$/);
-      if (completion) {
+      if (completion && !plan.readOnly && !plan.onlyAction) {
         mayFallback = false;
         const title = completion[1].trim();
         const matches = api.exactTodos(title);
@@ -474,8 +485,24 @@
         }
         return;
       }
-      if (configured !== true || !navigator.onLine) {
-        const parsed = localTodoActions(message, api.todayIso());
+      const simpleTask = message.match(/^(?:(?:请|帮我)?(?:添加|创建|新增)(?:一条|一个)?(?:待办|任务)\s*[:：]?\s*|(?:(?:add|create) (?:a )?)?todo[: ]\s*)(.{1,200})$/i);
+      const directTask = !plan.readOnly && !plan.expense && !plan.onlyAction && simpleTask && simpleTask[1].trim() && !complexTask.test(message);
+      if (directTask || configured !== true || !navigator.onLine) {
+        if (plan.readOnly || plan.expense || plan.onlyAction) {
+          thinking.textContent = t('AI unavailable. Nothing changed.', 'AI 暂不可用，未执行修改。');
+          restoreInput(message);
+          return;
+        }
+        const task = directTask && simpleTask[1].trim();
+        const parsed = localTodoActions(task ? 'todo '+task : message, api.todayIso());
+        if (task && parsed.actions.length) {
+          const scheduled = window.DailySpaceQuickTask?.parse(task);
+          if (scheduled?.text && !scheduled.repeat) {
+            Object.assign(parsed.actions[0], scheduled);
+            const detail = window.DailySpaceQuickTask.describe(scheduled, t);
+            if (detail) parsed.reply = t('Added locally · ', '已在本机添加 · ') + detail;
+          }
+        }
         mayFallback = false;
         const applied = parsed.actions.length ? applyConfirmed(parsed.actions, request) : [];
         if (!isCurrent(request)) return;
@@ -487,18 +514,18 @@
         }
         return;
       }
+      mayFallback = !plan.readOnly && !plan.expense && !plan.onlyAction;
       timer = setTimeout(() => request.controller.abort(), AGENT_REQUEST_TIMEOUT_MS);
-      const context = deviceAI || captures.length ? {} : api.getSnapshot();
-      if (!deviceAI && !captures.length) {
-        context.notes = window.DailySpaceNotes?.selectedContext?.() || [];
-        context.references = (window.DailySpaceAgentSources?.references(context) || []).map(item => item.key);
-      }
+      const today = api.todayIso();
+      const scope = window.DailySpaceAgentSources.scope(message, conversation, currentPage());
+      const context = deviceAI ? {} : api.requestContext(scope, today);
       const response = deviceAI ? await deviceAI.request(message, api.todayIso(), request.controller.signal)
         : await fetch('/api/agent', {
         method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message, context, conversation: captures.length ? [] : conversation, today: api.todayIso(), currentPage: currentPage(), homeCapture: Boolean(home && currentPage() === "todo") }),
+        body: JSON.stringify({ message, context, conversation: scope.turns, today, currentPage: currentPage(), homeCapture: Boolean(home && currentPage() === "todo") }),
         signal: request.controller.signal,
       });
+      if (response.status === 413) throw new Error('AGENT_TOO_LARGE');
       const data = await response.json();
       if (!isCurrent(request)) return;
       if (!usable() || (deviceAI && !deviceAI.enabled)) return;
@@ -510,19 +537,13 @@
       if (!response.ok) throw new Error(data.code || 'Agent request failed.');
       if (!Array.isArray(data.actions) || typeof data.reply !== 'string') throw new Error('Invalid agent response.');
       mayFallback = false; connection = 'verified';
-      if (captures.length) {
-        // Only a matching local command may write immediately. Never take an
-        // extra action, invented rate or changed amount from the model.
-        const item = captures[0], suggested = data.actions[0];
-        if (!item.review && suggested?.type === 'tally_add_expense' && data.actions.length === 1 &&
-            item.type === suggested.type && suggested.scope !== 'shared' &&
-            item.amount === suggested.amount && item.date === suggested.date &&
-            (!suggested.currency || suggested.currency === (item.currency || window.DailySpaceTallyCore.readState().baseCurrency)) &&
-            item.note && item.category === t('Other','其他') && !/分类/.test(message) &&
-            typeof suggested.category === 'string' && suggested.category.trim() && suggested.category.length <= 40) {
-          item.category = suggested.category.trim();
-        }
-        saveCapture();
+      const badClock = data.actions.some(row => ['dueTime','startTime','endTime'].some(key =>
+        row?.[key] != null && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(row[key])));
+      if (badClock || (plan.readOnly && data.actions.length) ||
+          (plan.onlyAction && (data.actions.length !== 1 || data.actions[0]?.type !== plan.onlyAction)) ||
+          (plan.expense && !window.DailySpaceAgentSources.matchesExpense(plan.expense,data.actions,today))) {
+        thinking.textContent = t('The suggestion did not match your request. Nothing changed.', '建议与原话不符，未执行修改。请核对后重试。');
+        restoreInput(message);
         return;
       }
       if ((groq || deviceAI || currentPage() === "todo") && home?.propose(data.actions,thinking)) return;
@@ -565,10 +586,11 @@
         appendMessage('assistant', t('Check Bridge on your Mac.','请在 Mac 上核对 Bridge。'));
         return;
       }
-      connection = 'error';
+      if (error.message !== 'AGENT_TOO_LARGE') connection = 'error';
       if (!usable() || (deviceAI && !deviceAI.enabled)) return;
-      if (mayFallback && captures.length) {
-        saveCapture();
+      if (error.message === 'AGENT_TOO_LARGE') {
+        thinking.textContent = t('Too much context. Narrow your request and retry. Nothing changed.', '内容超出上限，请缩小范围后重试。未执行修改。');
+        restoreInput(message);
         return;
       }
       const parsed = mayFallback && !/记账|记一笔|花了|支出|记笔记|提醒我|日历/.test(message) ? localTodoActions(message, api.todayIso()) : { actions: [] };

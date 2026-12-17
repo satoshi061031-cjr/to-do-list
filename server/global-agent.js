@@ -1,3 +1,5 @@
+const { route, matchesExpense } = require('../agent-sources');
+const { chatPrompt, tooLarge, OUTPUT_LIMIT, oversized } = require('./agent-budget');
 const DEFAULT_BASE_URL = "https://api.groq.com/openai/v1";
 const REPEAT_UNITS = ["daily", "weekdays", "weekly", "monthly", "yearly"];
 function normalizeRepeatUnit(value) {
@@ -64,6 +66,7 @@ function buildSystemPrompt(today) {
     'When the user names a clock time (e.g. "3pm", "15:00", "下午3点", "三点"), you MUST keep that time.',
     'Timed reminders / 提醒 / 叫我 / alert me → calendar_add_reminder with startTime as 24h HH:MM (下午3点 = 15:00).',
     'Timed personal tasks → todo_add with dueDate and dueTime (HH:MM). Do not drop dueTime.',
+    "Context is scoped to the request. Never infer totals or absence from missing or partial data. Ask for clarification when you lack the record needed for a change.",
     "Use IDs from context when available. Otherwise provide a distinctive matchText/name/title.",
     "Do not invent IDs. Do not perform a mutation unless the user clearly requests it.",
     "Destructive deletes are confirmed in the client UI — still only emit them when clearly requested.",
@@ -144,6 +147,7 @@ function optionalNumber(value) {
   return Number.isFinite(number) ? number : null;
 }
 
+const INVALID_CLOCK = Symbol('invalid clock');
 function normalizeAction(raw) {
   if (!raw || typeof raw !== "object") return null;
   let source = raw;
@@ -158,6 +162,10 @@ function normalizeAction(raw) {
   if (!ACTION_TYPES.has(type)) return null;
   const action = { type };
   raw = source;
+  // Do not silently turn malformed model times into all-day tasks or clear
+  // an existing time during an update. Explicit null remains a valid clear.
+  const clocks = type.startsWith('calendar_') ? ['startTime', 'endTime'] : ['dueTime'];
+  if (clocks.some(key => raw[key] != null && !optionalTime(raw[key]))) return INVALID_CLOCK;
 
   if (type === "note_add") {
     action.body = text(raw.body, 2000);
@@ -309,19 +317,13 @@ function normalizeGlobalResult(payload) {
       ? [payload.actions]
       : [];
   const actions = rawActions.slice(0, MAX_ACTIONS).map(normalizeAction).filter(Boolean);
+  if (actions.includes(INVALID_CLOCK)) return {reply:'', actions:[]};
   const result = { reply, actions };
   if (Array.isArray(payload?.sources)) {
     const sources = [...new Set(payload.sources.filter(value => typeof value === 'string' && /^(todo|note|expense|trip|card|reminder):[^\u0000-\u001f\u007f]{1,200}$/.test(value)))].slice(0, 8);
     if (sources.length) result.sources = sources;
   }
   return result;
-}
-
-function compactContext(raw) {
-  if (!raw || typeof raw !== "object") return {};
-  const json = JSON.stringify(raw);
-  if (json.length <= 60000) return raw;
-  return { warning: "Context was too large. Ask the user to narrow the request." };
 }
 
 function extractJsonObject(value) {
@@ -355,6 +357,7 @@ async function callModel({
   model,
   system,
   user,
+  compact,
   timeoutMs = DEFAULT_MODEL_TIMEOUT_MS,
 }) {
   const signal = AbortSignal.timeout(timeoutMs);
@@ -368,6 +371,7 @@ async function callModel({
         { role: "user", content: user },
       ],
     };
+    if (compact) body.max_completion_tokens = OUTPUT_LIMIT;
     if (jsonMode) body.response_format = { type: "json_object" };
     return fetch(`${baseUrl}/chat/completions`, {
       method: "POST",
@@ -382,16 +386,25 @@ async function callModel({
 
   try {
     let response = await request(true);
-    if (!response.ok && response.status === 400) response = await request(false);
-    const data = await response.json().catch(() => ({}));
+    let data = await response.json().catch(() => ({}));
+    if (compact && oversized(response.status,data?.error)) {
+      user = compact();
+      if (!user) throw tooLarge();
+      response = await request(true);
+      data = await response.json().catch(() => ({}));
+    } else if (response.status === 400 && (!compact || data?.error?.param === 'response_format' ||
+        /response_format|json_object/i.test(data?.error?.message || ''))) {
+      response = await request(false);
+      data = await response.json().catch(() => ({}));
+    }
     if (!response.ok) {
-      const detail = data?.error?.message || data?.error || `LLM request failed (${response.status}).`;
-      const error = new Error(typeof detail === "string" ? detail : "LLM request failed.");
-      error.statusCode = 502;
-      throw error;
+      if (compact && oversized(response.status,data?.error)) throw tooLarge();
+      const code = [401,403].includes(response.status) ? 'AGENT_AUTH' :
+        response.status === 429 ? 'AGENT_RATE_LIMITED' : 'AGENT_UPSTREAM';
+      throw Object.assign(new Error('Model request failed.'),{code,statusCode:response.status === 429 ? 429 : 502});
     }
     const content = data?.choices?.[0]?.message?.content;
-    if (!content) {
+    if (!content || (compact && data.choices[0].finish_reason && data.choices[0].finish_reason !== 'stop')) {
       const error = new Error("The model returned an empty response.");
       error.statusCode = 502;
       throw error;
@@ -414,30 +427,29 @@ async function runGlobalAgent({ message, context, today, currentPage, conversati
     error.statusCode = 503;
     throw error;
   }
+  if (typeof message === 'string' && message.trim().length > MAX_MESSAGE_CHARS) throw tooLarge();
   const trimmed = text(message, MAX_MESSAGE_CHARS);
   if (!trimmed) {
     const error = new Error("Message is required.");
     error.statusCode = 400;
     throw error;
   }
+  const plan = route(trimmed);
+  if (plan.stop) return {reply:['negative','cancel'].includes(plan.stop) ? 'No changes made.' : 'Please specify a valid date and time.',actions:[]};
   const todayIso = optionalDate(today) || new Date().toISOString().slice(0, 10);
-  const content = await callModel({
-    apiKey,
-    baseUrl,
-    model,
-    system: buildSystemPrompt(todayIso) + (homeCapture
+  const providerConfig = { apiKey,baseUrl,model };
+  const extractExpense = plan.expense && baseUrl === DEFAULT_BASE_URL;
+  const system = extractExpense ? [
+    'Extract one personal expense proposal. Reply only with JSON {"reply":"","actions":[{"type":"tally_add_expense","amount":number,"currency":"ISO code","date":"YYYY-MM-DD","category":"短中文分类","note":"简短描述"}]}.',
+    'Use the corrected exact amount. 元 or 块 means CNY. Meals are 餐饮. Resolve dates relative to today, default today.',
+    'Never apply changes or invent exchange rates. If unclear or multiple, return {"reply":"","actions":[]}.',
+  ].join('\n') : buildSystemPrompt(todayIso) + (homeCapture
       ? "\nMobile home: also allow note_add {body:string} for explicit private notes (记一下/记笔记). Return a separate action per request, including mixed expenses, calendar reminders and notes. RM means MYR. Never invent a rate. These are proposals only."
-      : ""),
-    user: JSON.stringify({
-      message: trimmed,
-      previousTurns: (Array.isArray(conversation) ? conversation : []).slice(-6).map(turn => ({
-        question: text(turn?.question, 1500), answer: text(turn?.answer, 2000),
-      })),
-      currentPage: text(currentPage, 30) || "unknown",
-      today: todayIso,
-      context: compactContext(context),
-    }),
+      : "");
+  const prompt = chatPrompt({
+    system, message:trimmed, today:todayIso, currentPage:text(currentPage, 30) || "unknown", context, conversation,
   });
+  const content = await callModel({ ...providerConfig, system, user:prompt.user, compact:prompt.compact });
   const parsed = extractJsonObject(content);
   if (!parsed) {
     const error = new Error("The model returned invalid JSON.");
@@ -445,6 +457,15 @@ async function runGlobalAgent({ message, context, today, currentPage, conversati
     throw error;
   }
   const result = normalizeGlobalResult(parsed);
+  if (plan.readOnly && result.actions.length) return {reply:'', actions:[]};
+  if (plan.onlyAction && (!Array.isArray(parsed.actions) || parsed.actions.length !== 1 ||
+      result.actions[0]?.type !== plan.onlyAction)) return {reply:'',actions:[]};
+  if (plan.expense) {
+    if (!Array.isArray(parsed.actions) || parsed.actions.length !== 1 ||
+        !matchesExpense(plan.expense,result.actions,todayIso)) return {reply:'',actions:[]};
+    result.actions[0].fxRate = null;
+  }
+  if (result.sources) result.sources = result.sources.filter(prompt.cited);
   if (!homeCapture && result.actions.some(a => a.type === "note_add")) {
     return {reply:"Open the mobile home assistant to save a note.",actions:[]};
   }

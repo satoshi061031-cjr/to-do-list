@@ -84,8 +84,9 @@ window.mountHomeAgent = function ({t, owner, usable, open, panelInput, messages,
       const text = entry.value.trim();
       if (command.classList.contains('manual-task') || (text.startsWith('/') && !window.ghostlyBridgeIntent?.(text)?.explicit) || entry.dataset.quickExtras) return;
       if (!text) { e.preventDefault(); e.stopImmediatePropagation(); entry.focus(); return; }
-      const question = /[?？]$|^(?:请问|请帮我|你能|能否|怎么|如何|为什么|帮我|告诉我|提醒我|ghostly\b|(?:can you|could you|how|what|why|when|where|who|please|remind me)\b)/i;
-      if (!question.test(text) && !local(text).length && !window.ghostlyBridgeIntent?.(text)) return;
+      const question = /[?？]$|^(?:请问|请帮我|你能|能否|怎么|如何|为什么|帮我|告诉我|提醒我|(?:添加|新增|创建)(?:一条|一个)?(?:待办|任务)|ghostly\b|(?:can you|could you|how|what|why|when|where|who|please|remind me)\b)/i;
+      const route = window.DailySpaceAgentSources.route(text);
+      if (!route.stop && !route.readOnly && !route.expense && !route.onlyAction && !question.test(text) && !local(text).length && !window.ghostlyBridgeIntent?.(text)) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       if (!valid() || open() === false || panelInput.value.trim() || panelInput.form.querySelector('[type=submit]').disabled) return;
@@ -352,6 +353,21 @@ window.mountHomeAgent = function ({t, owner, usable, open, panelInput, messages,
     window.dispatchEvent(new CustomEvent('daily-space-agent-data-updated',{detail:{domains}}));
   }
   const quick = text=>window.DailySpaceQuickTask.parse(text);
+  // A daily total needs the full personal ledger, not the truncated model context.
+  // Never add this private answer to the conversation sent on a later turn.
+  function spendingTotal(date) {
+    try {
+      const {state} = read(ledger.STORAGE_KEY);
+      const book = ledger.normalizeState(state);
+      if (state.records != null && (!Array.isArray(state.records) || state.records.length !== book.records.length)) throw Error();
+      const rows = ledger.personalRecords(book.records).filter(item=>item.date===date);
+      const sum = rows.reduce((value,item)=>value+ledger.baseAmount(item),0);
+      if (!Number.isFinite(sum)) throw Error();
+      return date + t(' · Personal spending · ', ' · 个人支出 · ') + ledger.formatAmount(book,sum);
+    } catch {
+      return t('Could not verify the total. Check Tally.', '无法核实合计，请检查账本。');
+    }
+  }
   // Explicit offline capture only. Never invent an FX rate or resolve an ambiguous date.
   function simpleExpense(message) {
     // A trailing category belongs to this single expense, not a second command.
@@ -369,6 +385,22 @@ window.mountHomeAgent = function ({t, owner, usable, open, panelInput, messages,
     }
     const review=Boolean(category && !/^(餐饮|交通|购物|娱乐|住宿|旅行|医疗|教育|其他|日用|生活|住房|通讯|运动|咖啡|food|transport|shopping|other)$/i.test(category));
     return {type:expense,amount:Number(amount),currency,date,category:category||t('Other','其他'),note:'',review};
+  }
+  // Calendar shorthand needs a clear activity and an unambiguous leading clock.
+  // Do not promote questions, past-tense reports, ranges or edits to new events.
+  function appointment(part) {
+    const match = part.match(/^((?:今天|明天|后天)?\s*(?:(?:上午|下午|晚上|早上|中午|傍晚|凌晨)\s*[一二三四五六七八九十\d]{1,3}点(?:半|一刻|三刻|[一二三四五六七八九十\d]{1,3}分)?|(?:[01]?\d|2[0-3]):[0-5]\d))\s*(.{1,100})$/u);
+    if (!match || !/^(?:在|去|和|跟|到|与|参加|吃|开会|上课|复习|跑步|健身|见|面试|聚餐|午餐|晚餐)/.test(match[2])) return null;
+    const title = match[2];
+    if (!/(?:吃饭|吃午饭|午餐|晚餐|聚餐|开会|会议|上课|复习|跑步|健身|见面|面试|约会|打球|喝咖啡)$/.test(title) ||
+        /[?？。！!]|[不没别吗呢么]|是否|能否|已经|刚才|取消|删除|推迟|改到|改成|提醒|点|[:：]|之后|以前|明天|今天|后天|周[一二三四五六日天]|然后|再去|顺便/.test(title)) return null;
+    const parsed = quick(match[1] + ' ' + title);
+    if (!parsed?.dueTime || parsed.text !== title || parsed.repeat) return null;
+    const now = new Date();
+    const minutes = now.getHours()*60 + now.getMinutes();
+    const [h,m] = parsed.dueTime.split(':').map(Number);
+    return {type:event, text:title, date:parsed.dueDate || window.DailySpaceAgentData.todayIso(),
+      startTime:parsed.dueTime, review:!parsed.dueDate && h*60+m < minutes};
   }
   function local(message) {
     const meal = message.trim().match(/^(breakfast|lunch|dinner|coffee)\s+(\d+(?:\.\d{1,2})?)\s+(CNY|USD|MYR|SGD|HKD|EUR|JPY|GBP)$/i);
@@ -404,7 +436,11 @@ window.mountHomeAgent = function ({t, owner, usable, open, panelInput, messages,
         const parsed = quick(calendar ? calendar[1] : part);
         if (!parsed?.dueDate || parsed.repeat) return [];
         rows.push({type:event,date:parsed.dueDate,startTime:parsed.dueTime,text:calendar ? parsed.text.trim().replace(/^的\s*/,'') : parsed.text.replace(/提醒我|remind me( to)?/i,'').trim()});
-      } else return [];
+      } else {
+        const meeting = appointment(part);
+        if (!meeting) return [];
+        rows.push(meeting);
+      }
     }
     return rows;
   }
@@ -542,5 +578,5 @@ window.mountHomeAgent = function ({t, owner, usable, open, panelInput, messages,
     saveReceipt([]);
     if (!draft.length) box.remove();
   }
-  return {reset,restore,follow,propose,local,forgetReceipt};
+  return {reset,restore,follow,propose,local,spendingTotal,forgetReceipt};
 };

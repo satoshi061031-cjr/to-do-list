@@ -243,6 +243,18 @@ test("normalizes flexible clock times and keeps dueTime on todos", () => {
   assert.match(applied[1].label, /15:00/);
 });
 
+test('invalid model clocks reject the entire action set, explicit null still clears', () => {
+  const task = {type:'todo_add',text:'do not partially save'};
+  for (const action of [
+    {type:'todo_add',text:'task',dueTime:'25:15'},
+    {type:'todo_update',todoId:'x',dueTime:'13:60'},
+    {calendar_add_reminder:{text:'oops',date:'2026-12-17',startTime:'12:99'}},
+    {type:'calendar_update_reminder',reminderId:'x',endTime:'13pm'},
+  ]) assert.deepEqual(normalizeGlobalResult({reply:'Done',actions:[task,action]}),{reply:'',actions:[]});
+  const clear = normalizeGlobalResult({actions:[{type:'todo_update',todoId:'x',dueTime:null}]});
+  assert.equal(clear.actions[0].dueTime,null);
+});
+
 test("requires confirmation for deletes and budget changes", () => {
   const { api } = createAgentData();
   assert.equal(api.needsConfirmation([{ type: "tally_set_budget", budget: 500 }]), true);
@@ -310,4 +322,179 @@ test("Home Agent accepts explicit note bodies without model-supplied ids or link
 
 test("missing reply and discarded action do not imply successful execution", () => {
   assert.deepEqual(normalizeGlobalResult({actions:[{type:"unknown"}]}), {reply:"",actions:[]});
+});
+
+const {runGlobalAgent}=require('../server/global-agent');
+const today = "2026-12-12";
+const reply = JSON.stringify({ reply: "OK", actions: [] });
+const completion = (content = reply, extra = {}) => Response.json({
+  choices: [{ message: { content }, finish_reason: "stop", ...extra }],
+});
+
+function fixture(t, respond = () => completion()) {
+  const saved = process.env;
+  process.env = { ...saved };
+  t.after(() => { process.env = saved; });
+  for (const name of Object.keys(process.env)) {
+    if (/^(GROQ_|OPENAI_|DEEPSEEK_|DAYFLY_(OPENAI|DEEPSEEK)_)/.test(name)) delete process.env[name];
+  }
+  const calls = [];
+  t.mock.method(global, "fetch", async (url, options) => {
+    calls.push({ url, ...options, body: JSON.parse(options.body) });
+    return respond(calls.length);
+  });
+  return calls;
+}
+
+const { countTokens } = require('gpt-tokenizer/encoding/o200k_harmony');
+const tokens = call => call.body.messages.reduce((sum,row)=>sum+countTokens(row.content, {disallowedSpecial:new Set()}),0);
+function stressContext() {
+  return {
+    todo:{todos:Array.from({length:140},(_,i)=>({
+      id:'row-'+i, text:'项目 / task '+i+' 📅 复习'.repeat(48), dueDate:today, completed:false,
+      notes:'not requested', attachments:['private'], sourceMailId:'private',
+    }))},
+    calendar:{reminders:[{id:'private',date:today,text:'private'}]},
+    tally:{records:[{id:'private',date:today,amount:19}]},
+    teamwork:{members:[{name:'private'}]},
+    references:['expense:private'],
+  };
+}
+
+test('Groq bounds the full serialized chat, retries size once and cites only the smaller input', async t=>{
+  const calls=fixture(t, n=>n===1 ?
+    Response.json({error:{code:'rate_limit_exceeded',message:'Request too large for tokens per minute'}},{status:413}) :
+    completion(JSON.stringify({reply:'read',actions:[],sources:['todo:row-0','todo:row-7','expense:private']})));
+  process.env.GROQ_API_KEY='fixture-only';
+  const message='今天的待办是什么？<|end|>';
+  const result=await runGlobalAgent({message,today,context:stressContext(),homeCapture:true,
+    conversation:[{question:'private',answer:'private'}]});
+  assert.equal(calls.length,2);
+  assert.equal(calls[0].signal,calls[1].signal);
+  assert.equal(calls[0].url,calls[1].url);
+  assert.equal(calls[0].headers.Authorization,calls[1].headers.Authorization);
+  for (const [i,call] of calls.entries()) {
+    assert.ok(tokens(call) <= (i ? 3000 : 6000));
+    assert.equal(call.body.max_completion_tokens,1536);
+    const user=JSON.parse(call.body.messages[1].content);
+    assert.equal(user.context.partial,true);
+    assert.equal(user.message,message);
+    assert.equal(user.today,today);
+    assert.deepEqual(user.previousTurns,[]);
+    assert.doesNotMatch(JSON.stringify(user),/private|not requested|sourceMailId|attachments/);
+    assert.deepEqual(user.context.references,user.context.todo.todos.map(item=>'todo:'+item.id));
+    assert.equal(user.context.todo.todos[0].id,'row-0');
+  }
+  assert.ok(tokens(calls[1])<tokens(calls[0]));
+  assert.deepEqual(result.sources,['todo:row-0']);
+});
+
+test('size fallback shares the retry allowance with JSON mode and never retries ordinary rate limits',async t=>{
+  const cases=[
+    [400,{code:'context_length_exceeded'}],[413,{}],
+    [429,{message:'Request too large for model'}],[400,{param:'response_format'}],
+    [400,{param:'response_format'}],[413,{}],
+    [429,{code:'rate_limit_exceeded',message:'Rate limit reached on tokens per minute'}],
+    [401,{message:'Request too large'}],[503,{}],
+    [413,{}],
+  ];
+  const calls=fixture(t,n=>Response.json({error:cases[n-1][1]},{status:cases[n-1][0]}));
+  process.env.GROQ_API_KEY='fixture-only';
+  const run=()=>runGlobalAgent({message:'今天的任务',today,context:stressContext()});
+  for (const [code,total] of [['AGENT_TOO_LARGE',2],['AGENT_UPSTREAM',4],['AGENT_TOO_LARGE',6],
+    ['AGENT_RATE_LIMITED',7],['AGENT_AUTH',8],['AGENT_UPSTREAM',9]]) {
+    await assert.rejects(run(),{code});
+    assert.equal(calls.length,total);
+  }
+  await assert.rejects(runGlobalAgent({message:'hello'}),{code:'AGENT_TOO_LARGE'});
+  assert.equal(calls.length,10,'never resend the same prompt when it cannot shrink');
+  for (const message of ['x'.repeat(2001),'⽮'.repeat(2000)]) {
+    await assert.rejects(runGlobalAgent({message}),{code:'AGENT_TOO_LARGE'});
+    assert.equal(calls.length,10,'never truncate a command to make it executable');
+  }
+});
+
+test('unknown questions and calendar shorthand omit unrelated records even from legacy clients',async t=>{
+  const calls=fixture(t);
+  process.env.GROQ_API_KEY='fixture-only';
+  const context=stressContext();
+  for (const message of ['中午12点在square吃饭','讲个笑话','添加一条任务去超市']) {
+    await runGlobalAgent({message,today,currentPage:'todo',context,conversation:[{question:'今天的任务',answer:'private'}]});
+    const user=JSON.parse(calls.at(-1).body.messages[1].content);
+    assert.deepEqual(user.context,{});
+    assert.deepEqual(user.previousTurns,[]);
+  }
+  const {select,scope}=require('../agent-sources');
+  const reads=[];
+  const request=scope('昨天的支出？',[],'todo');
+  const ledger={records:[{id:'good',amount:23,date:'2026-12-11',note:'private'},
+    {id:'other',amount:21,date:today}],people:[{id:'secret'}]};
+  const selected=select(request,today,key=>{reads.push(key);return ledger;});
+  assert.deepEqual(reads,['tally']);
+  assert.deepEqual(selected.references,['expense:good']);
+  assert.doesNotMatch(JSON.stringify(selected),/other|secret|private/);
+});
+
+test('original requests gate unsafe writes even for older clients and over-eager models',async t=>{
+  const calls=fixture(t,()=>completion(JSON.stringify({reply:'已完成',actions:[{type:'todo_add',text:'oops'}]})));
+  process.env.GROQ_API_KEY='fixture-only';
+  for (const message of ['中午12点不要在square吃饭','不要帮我记账','明天别提醒我复习','明天25点半提醒我开会',
+    '下周交作业，具体时间还没定','明天二十五点半提醒我','明天23点六十分提醒我','后天24：01去机场',
+    '提醒我 19:65 复习','remind me at 25 tomorrow','do not add lunch','remind me at 13:40pm',
+    '明天-1点提醒我','明天 25 点提醒我','不 要 帮我记账','提醒我明天12 : 99去开会',
+    '明天负一点提醒我开会','明天下午0点提醒我开会','明天十点负五分提醒我','明天13:-20提醒我',
+    '明天请勿提醒我开会','先不改到明天下午','remind me tomorrow 25 p.m.',
+    '取消昨天116元的记账','撤销昨天116元的记账','撤回昨天116元的记账','不是要删掉昨天116元的记账',
+    '午饭不是38元，帮我记账','不是让我记账，午饭38元','中午12点不吃饭','我没有让你记账']) {
+    assert.deepEqual((await runGlobalAgent({message,today})).actions,[],message);
+  }
+  assert.equal(calls.length,0);
+  for (const message of ['昨天花了多少钱？','今天有哪些日程？','How many tasks?']) {
+    assert.deepEqual(await runGlobalAgent({message,today}),{reply:'',actions:[]});
+  }
+  assert.equal(calls.length,3);
+  const {route}=require('../agent-sources');
+  for(const text of ['下午三点半提醒我开会','明天23:59提醒我','remind me at 3:45pm','明天凌晨零点提醒我','添加待办 明天买牛奶','下周三十点开会']) {
+    assert.deepEqual(route(text),{},text);
+  }
+});
+
+test('existing expenses cannot be reinterpreted as new, even with the same amount and date', async t=>{
+  const add={type:'tally_add_expense',amount:116,date:'2026-12-11',currency:'CNY',category:'餐饮'};
+  const remove={type:'tally_delete_expense',recordId:'one'};
+  const calls=fixture(t,n=>completion(JSON.stringify({reply:'已记账',actions:n===5?[remove]:[add]})));
+  process.env.GROQ_API_KEY='fixture-only';
+  const {route,scope}=require('../agent-sources');
+  const message='删掉昨天116元的记账';
+  for (const text of [message,'去掉昨天116元的记账','把昨天的记账调整到116元','记账金额改为116元']) {
+    assert.equal(scope(text,[],'todo').modules.has('tally'),true);
+    assert.deepEqual(await runGlobalAgent({message:text,today}),{reply:'',actions:[]});
+    assert.doesNotMatch(calls.at(-1).body.messages[0].content,/Extract one personal expense/);
+  }
+  assert.equal((await runGlobalAgent({message,today})).actions[0].type,remove.type);
+  for (const join of ['同时','顺便','然后','并且']) {
+    assert.equal(route('帮我记账 午饭花了35元，'+join+'买牛奶').expense,undefined);
+  }
+});
+
+test('Groq gets only the expense request and date, mismatches and extra actions cannot reach a draft',async t=>{
+  const entry={type:'tally_add_expense',amount:35,date:today,category:'餐饮',currency:'CNY'};
+  const bad={type:'todo_add',text:'unexpected'};
+  const variants=[[entry],[{...entry,amount:38}],[{...entry,currency:'MYR'}],[{...entry,date:'2026-12-11'}],
+    [{...entry,scope:'shared'}],[bad],[entry,bad],[entry,{}],[]];
+  const calls=fixture(t,n=>completion(JSON.stringify({reply:'已保存',actions:variants[n-1]})));
+  process.env.GROQ_API_KEY='fixture-only';
+  const message='午饭不是38元，是35元，帮我记账';
+  for (let i=0;i<variants.length;i++) {
+    const result=await runGlobalAgent({message,today,homeCapture:true,currentPage:'todo',context:stressContext(),
+      conversation:[{question:'private',answer:'private'}]});
+    if (!i) assert.equal(result.actions[0].amount,35);
+    else assert.deepEqual(result,{reply:'',actions:[]});
+    const user=JSON.parse(calls[i].body.messages[1].content);
+    assert.equal(user.message,message);
+    assert.deepEqual(user.context,{});
+    assert.deepEqual(user.previousTurns,[]);
+    assert.ok(tokens(calls[i])<300);
+    assert.doesNotMatch(JSON.stringify(calls[i].body),/private|todo_add/);
+  }
 });

@@ -791,6 +791,13 @@
 
   window.DailySpaceAgentData = {
     getSnapshot,
+    // Read only the requested stores. Unlike getSnapshot, this does not create
+    // default boards, normalize unrelated records or write back to storage.
+    requestContext(scope, today) {
+      return window.DailySpaceAgentSources.select(scope, today, key => key === 'notes'
+        ? window.DailySpaceNotes?.selectedContext?.() || []
+        : read(KEYS[key], null), { client:true });
+    },
     // Match against the complete local list, not the truncated AI context.
     exactTodos(title) {
       const rows = read(KEYS.todo, {}).todos;
