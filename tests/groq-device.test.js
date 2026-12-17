@@ -20,7 +20,9 @@ test('device Groq accepts only an anonymous message and date, never a workspace 
   assert.equal(fx.callCount(),0);
   const reply = await fx.request(alice,'POST',path,body,anonymous);
   assert.equal(reply.provider,'groq');
-  const payload = JSON.parse(reply.reply);
+  assert.equal(reply.reply, '', 'an unconfirmed proposal carries no execution receipt');
+  assert.equal(reply.actions[0].type, 'tally_add_expense');
+  const payload = fx.lastGroqPrompt();
   assert.equal(payload.message,body.message);
   assert.deepEqual(payload.context,{});
   assert.deepEqual(payload.previousTurns,[]);

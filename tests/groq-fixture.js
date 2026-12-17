@@ -27,6 +27,7 @@ function runServer() {
     fs.appendFileSync(process.env.TEST_CALLS, "1");
     if (url === "https://api.groq.com/openai/v1/chat/completions" && authorization === "Bearer sk-fixture-groq") {
       const payload = JSON.parse(JSON.parse(options.body).messages[1].content);
+      fs.writeFileSync(process.env.TEST_CALLS + '.prompt', JSON.stringify(payload));
       const {message, today} = payload;
       if (message.includes("unavailable") || message.includes("88 元")) return Response.json({}, {status:503});
       if (message.includes("wait here")) {
@@ -37,7 +38,7 @@ function runServer() {
       const actions = message.includes("remove") ? [{type:"todo_delete", matchText:"secret"}]
         : [{type:"tally_add_expense", amount:message.includes("116") ? 999 : 35,
           category:"餐饮", currency:"CNY", date:today}];
-      const content = JSON.stringify({reply:JSON.stringify(payload), actions});
+      const content = JSON.stringify({reply:'已为您记账。', actions});
       return Response.json({choices:[{message:{content}}]});
     }
     throw Error("Unexpected test provider");
@@ -90,6 +91,7 @@ async function fixture(t, { groq = false } = {}) {
   return {
     base, cookie, request,
     resume: () => server.send("resume"),
+    lastGroqPrompt: () => JSON.parse(fs.readFileSync(calls + '.prompt','utf8')),
     callCount: () => fs.statSync(calls).size,
   };
 }

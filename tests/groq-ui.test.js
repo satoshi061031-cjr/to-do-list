@@ -66,6 +66,15 @@ for (const device of [true,false]) test('Local first, Groq for ambiguous input �
   await send('午饭花了 38 元');
   assert.equal((await records())[0].amount,38);
   await page.click('.home-undo');
+  await send('刚在 FamilyMart 买水花了 RM 7.40');
+  assert.match(await page.innerText('.home-entry'), /MYR 7\.40/);
+  assert.equal(fx.callCount(),0);
+  await page.click('.home-commit');
+  assert.deepEqual(await records(),[]);
+  assert.match(await page.innerText('.home-feedback'), /换算汇率/);
+  // Validation opens the editor. Cancel editing, then discard the draft.
+  await page.locator('.home-plan').getByRole('button',{name:'取消',exact:true}).click();
+  await page.locator('.home-plan').getByRole('button',{name:'取消',exact:true}).click();
   await send('中午12点在square吃饭');
   assert.deepEqual(await meals(),[['2026-12-16','12:00','在square吃饭']]);
   for (const phrase of ['不要改到下午一点','改到25点半','改到12:67']) {

@@ -1,4 +1,4 @@
-const { route, matchesExpense } = require('../agent-sources');
+const { route, matchesExpense, appointment, answerOnly } = require('../agent-sources');
 const { chatPrompt, tooLarge, OUTPUT_LIMIT, oversized } = require('./agent-budget');
 const DEFAULT_BASE_URL = "https://api.groq.com/openai/v1";
 const REPEAT_UNITS = ["daily", "weekdays", "weekly", "monthly", "yearly"];
@@ -65,7 +65,7 @@ function buildSystemPrompt(today) {
     'Phrases like "tomorrow" / "明天" mean the next calendar day.',
     'When the user names a clock time (e.g. "3pm", "15:00", "下午3点", "三点"), you MUST keep that time.',
     'Timed reminders / 提醒 / 叫我 / alert me → calendar_add_reminder with startTime as 24h HH:MM (下午3点 = 15:00).',
-    'Timed personal tasks → todo_add with dueDate and dueTime (HH:MM). Do not drop dueTime.',
+    'When a clock precedes a meeting or meal at a place, use calendar_add_reminder. Timed personal tasks → todo_add with dueDate and dueTime (HH:MM). Do not drop dueTime.',
     "Context is scoped to the request. Never infer totals or absence from missing or partial data. Ask for clarification when you lack the record needed for a change.",
     "Use IDs from context when available. Otherwise provide a distinctive matchText/name/title.",
     "Do not invent IDs. Do not perform a mutation unless the user clearly requests it.",
@@ -309,7 +309,7 @@ function normalizeAction(raw) {
   return action;
 }
 
-function normalizeGlobalResult(payload) {
+function normalizeGlobalResult(payload, message = '') {
   const reply = text(payload?.reply, 1200) || "";
   const rawActions = Array.isArray(payload?.actions)
     ? payload.actions
@@ -318,7 +318,8 @@ function normalizeGlobalResult(payload) {
       : [];
   const actions = rawActions.slice(0, MAX_ACTIONS).map(normalizeAction).filter(Boolean);
   if (actions.includes(INVALID_CLOCK)) return {reply:'', actions:[]};
-  const result = { reply, actions };
+  // Even rejected proposals may include confident model prose.
+  const result = { reply: rawActions.length ? '' : answerOnly(reply, message), actions };
   if (Array.isArray(payload?.sources)) {
     const sources = [...new Set(payload.sources.filter(value => typeof value === 'string' && /^(todo|note|expense|trip|card|reminder):[^\u0000-\u001f\u007f]{1,200}$/.test(value)))].slice(0, 8);
     if (sources.length) result.sources = sources;
@@ -441,7 +442,7 @@ async function runGlobalAgent({ message, context, today, currentPage, conversati
   const extractExpense = plan.expense && baseUrl === DEFAULT_BASE_URL;
   const system = extractExpense ? [
     'Extract one personal expense proposal. Reply only with JSON {"reply":"","actions":[{"type":"tally_add_expense","amount":number,"currency":"ISO code","date":"YYYY-MM-DD","category":"短中文分类","note":"简短描述"}]}.',
-    'Use the corrected exact amount. 元 or 块 means CNY. Meals are 餐饮. Resolve dates relative to today, default today.',
+    'Use the corrected exact amount. 元 or 块 means CNY. RM means MYR. Meals are 餐饮. Resolve dates relative to today, default today.',
     'Never apply changes or invent exchange rates. If unclear or multiple, return {"reply":"","actions":[]}.',
   ].join('\n') : buildSystemPrompt(todayIso) + (homeCapture
       ? "\nMobile home: also allow note_add {body:string} for explicit private notes (记一下/记笔记). Return a separate action per request, including mixed expenses, calendar reminders and notes. RM means MYR. Never invent a rate. These are proposals only."
@@ -456,13 +457,26 @@ async function runGlobalAgent({ message, context, today, currentPage, conversati
     error.statusCode = 502;
     throw error;
   }
-  const result = normalizeGlobalResult(parsed);
+  const result = normalizeGlobalResult(parsed, trimmed);
   if (plan.readOnly && result.actions.length) return {reply:'', actions:[]};
   if (plan.onlyAction && (!Array.isArray(parsed.actions) || parsed.actions.length !== 1 ||
       result.actions[0]?.type !== plan.onlyAction)) return {reply:'',actions:[]};
+  // Preserve the user's local day, time and place even when Groq chooses
+  // todo_add. Never turn an empty, mixed or destructive result into an add.
+  const single = Array.isArray(parsed.actions) && parsed.actions.length === 1 && result.actions.length === 1;
+  if (!plan.readOnly && !plan.onlyAction && !plan.expense) {
+    const meeting = appointment(trimmed.replace(/[。!！]$/,''), todayIso);
+    if (meeting) {
+      if (!single || !['todo_add','calendar_add_reminder'].includes(result.actions[0].type)) return {reply:'',actions:[]};
+      return {reply:'',actions:[{type:meeting.type,text:meeting.text,date:meeting.date,startTime:meeting.startTime}]};
+    }
+  }
   if (plan.expense) {
-    if (!Array.isArray(parsed.actions) || parsed.actions.length !== 1 ||
-        !matchesExpense(plan.expense,result.actions,todayIso)) return {reply:'',actions:[]};
+    const row = result.actions[0];
+    if (single && plan.expense.explicitRinggit && row.type === 'tally_add_expense' && !row.currency) {
+      row.currency = plan.expense.currency;
+    }
+    if (!single || !matchesExpense(plan.expense,result.actions,todayIso)) return {reply:'',actions:[]};
     result.actions[0].fxRate = null;
   }
   if (result.sources) result.sources = result.sources.filter(prompt.cited);

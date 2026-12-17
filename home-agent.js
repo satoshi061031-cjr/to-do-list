@@ -386,21 +386,14 @@ window.mountHomeAgent = function ({t, owner, usable, open, panelInput, messages,
     const review=Boolean(category && !/^(餐饮|交通|购物|娱乐|住宿|旅行|医疗|教育|其他|日用|生活|住房|通讯|运动|咖啡|food|transport|shopping|other)$/i.test(category));
     return {type:expense,amount:Number(amount),currency,date,category:category||t('Other','其他'),note:'',review};
   }
-  // Calendar shorthand needs a clear activity and an unambiguous leading clock.
-  // Do not promote questions, past-tense reports, ranges or edits to new events.
   function appointment(part) {
-    const match = part.match(/^((?:今天|明天|后天)?\s*(?:(?:上午|下午|晚上|早上|中午|傍晚|凌晨)\s*[一二三四五六七八九十\d]{1,3}点(?:半|一刻|三刻|[一二三四五六七八九十\d]{1,3}分)?|(?:[01]?\d|2[0-3]):[0-5]\d))\s*(.{1,100})$/u);
-    if (!match || !/^(?:在|去|和|跟|到|与|参加|吃|开会|上课|复习|跑步|健身|见|面试|聚餐|午餐|晚餐)/.test(match[2])) return null;
-    const title = match[2];
-    if (!/(?:吃饭|吃午饭|午餐|晚餐|聚餐|开会|会议|上课|复习|跑步|健身|见面|面试|约会|打球|喝咖啡)$/.test(title) ||
-        /[?？。！!]|[不没别吗呢么]|是否|能否|已经|刚才|取消|删除|推迟|改到|改成|提醒|点|[:：]|之后|以前|明天|今天|后天|周[一二三四五六日天]|然后|再去|顺便/.test(title)) return null;
-    const parsed = quick(match[1] + ' ' + title);
-    if (!parsed?.dueTime || parsed.text !== title || parsed.repeat) return null;
+    const meeting = window.DailySpaceAgentSources.appointment(part, window.DailySpaceAgentData.todayIso());
+    if (!meeting) return null;
+    const {undated, ...row} = meeting;
     const now = new Date();
     const minutes = now.getHours()*60 + now.getMinutes();
-    const [h,m] = parsed.dueTime.split(':').map(Number);
-    return {type:event, text:title, date:parsed.dueDate || window.DailySpaceAgentData.todayIso(),
-      startTime:parsed.dueTime, review:!parsed.dueDate && h*60+m < minutes};
+    const [h,m] = row.startTime.split(':').map(Number);
+    return {...row, review:undated && h*60+m < minutes};
   }
   function local(message) {
     const meal = message.trim().match(/^(breakfast|lunch|dinner|coffee)\s+(\d+(?:\.\d{1,2})?)\s+(CNY|USD|MYR|SGD|HKD|EUR|JPY|GBP)$/i);

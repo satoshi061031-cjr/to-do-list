@@ -498,3 +498,73 @@ test('Groq gets only the expense request and date, mismatches and extra actions 
     assert.doesNotMatch(JSON.stringify(calls[i].body),/private|todo_add/);
   }
 });
+
+function mockGroq(t) {
+  const saved = process.env;
+  process.env = { ...saved, OPENAI_BASE_URL: '', GROQ_API_KEY: 'test-only' };
+  t.after(() => { process.env = saved; });
+  const { runGlobalAgent } = require('../server/global-agent');
+  let response;
+  t.mock.method(global, 'fetch', async url => {
+    assert.equal(url, 'https://api.groq.com/openai/v1/chat/completions');
+    return Response.json({choices:[{message:{content:JSON.stringify(response)},finish_reason:'stop'}]});
+  });
+  return (message, actions, reply = '已为您添加了记录。') => {
+    response = {actions, reply};
+    return runGlobalAgent({message, today:'2026-12-31', currentPage:'todo', homeCapture:true});
+  };
+}
+
+test('Groq timed activity keeps the original place, calendar date and clock across year end', async t => {
+  const run = mockGroq(t);
+  const task = {type:'todo_add',text:'吃饭',dueDate:'2026-12-31',dueTime:'12:00'};
+  for (const [message,date,startTime] of [
+    ['中午12点在square吃饭','2026-12-31','12:00'],
+    ['明天晚上七点半在KL吃饭','2027-01-01','19:30'],
+  ]) {
+    assert.deepEqual(await run(message,[task]), {reply:'',actions:[{
+      type:'calendar_add_reminder', text:message.endsWith('KL吃饭')?'在KL吃饭':'在square吃饭', date, startTime,
+    }]});
+  }
+  const message = '中午12点在square吃饭';
+  for (const actions of [[task,task],[task,{}],[{...task,dueTime:'29:00'}],[{type:'todo_delete',todoId:'x'}],[]]) {
+    assert.deepEqual(await run(message,actions),{reply:'',actions:[]});
+  }
+  assert.equal((await run('添加待办 中午12点在square吃饭',[task])).actions[0].type,'todo_add');
+  assert.deepEqual((await run(message+'吗？',[task])).actions,[]);
+});
+
+test('Groq cannot silently use the ledger currency or invent FX for explicit ringgit', async t => {
+  const run = mockGroq(t);
+  const entry = {type:'tally_add_expense',amount:7.4,category:'其他',date:'2026-12-31',currency:null,fxRate:2};
+  const message = '刚在 FamilyMart 买水花了 RM 7.40';
+  for (const text of [message,'记账 RM7.40','咖啡花了rm7.40','昨天买水花了 MYR 7.4']) {
+    const date = text.startsWith('昨天') ? '2026-12-30':'2026-12-31';
+    const result = await run(text,[{...entry,date}]);
+    assert.equal(result.actions.length,1);
+    assert.equal(result.actions[0].currency,'MYR');
+    assert.equal(result.actions[0].fxRate,null);
+    assert.equal(result.reply,'');
+  }
+  for (const actions of [[{...entry,amount:74}],[{...entry,currency:'USD'}],[{...entry,scope:'shared'}],
+    [{...entry,date:'2026-12-29'}],[entry,entry],[entry,{}]]) {
+    assert.deepEqual(await run(message,actions),{reply:'',actions:[]});
+  }
+  const {route}=require('../agent-sources');
+  for (const mixed of ['分账买水花了 RM 7.40','午饭花了 RM 7.40，晚饭花了 RM 8','买水花了 RM 7.40 美元']) {
+    assert.equal(route(mixed).expense,undefined);
+  }
+});
+
+test('model prose is never a receipt for proposed, rejected or missing actions', () => {
+  for (const actions of [[{type:'note_add',body:'Idea'}],[{type:'unknown'}],[]]) {
+    for (const reply of ['好的，我已为您在明天下午4点设置提醒。','已记录笔记。','已为您添加待办。','好的，帮你搞定了。','好的，帮您记下来了。','我帮你记了这笔账。','记到日历里了。','给你安排上了。','已经帮您把这条记下来了。','All set!','已于今天中午 12 点安排用餐。','已完成任务。','Reminder set successfully.','Task added.','已帮你记好了。','Successfully saved.','I have scheduled it.', 'Done!']) {
+      assert.equal(normalizeGlobalResult({reply,actions}).reply,'',reply);
+    }
+  }
+  assert.equal(normalizeGlobalResult({reply:'All set!',actions:[]},'请帮我添加活动').reply,'');
+  assert.equal(normalizeGlobalResult({reply:'A draft',actions:[{type:'note_add',body:'Idea'}]}).reply,'');
+  for (const reply of ['今天已完成 0 项任务。','已完成的任务有两项。','You completed 2 tasks today.','Completed tasks today: 2','Which date?']) {
+    assert.equal(normalizeGlobalResult({reply,actions:[]}).reply,reply);
+  }
+});

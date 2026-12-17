@@ -188,6 +188,30 @@ test('Home Agent draft boundaries', async t=>{
     assert.doesNotMatch(await page.evaluate(()=>sessionStorage.getItem('dayfly-agent-tab-chat-v1')||''),/为您添加了/);
     assert.deepEqual(await records(page),[[],[]]);
   });
+  await t.test('a stale model response cannot claim more than its verified action',async t=>{
+    const page=await fixture(t,'帮忙处理阅读计划',model('已为您添加待办并设置提醒。',[
+      {type:'todo_add',text:'阅读'},
+    ]),false);
+    assert.equal(await page.innerText('.todo-agent-msg-assistant'),'已执行 1 项改动。');
+    const [events,tasks]=await records(page);
+    assert.deepEqual(events,[]);
+    assert.deepEqual(tasks.map(task=>task.text),['阅读']);
+    assert.doesNotMatch(await page.evaluate(()=>sessionStorage.getItem('dayfly-agent-tab-chat-v1')||''),/设置提醒/);
+  });
+  await t.test('empty action claims are suppressed even without an explicit request verb', async t=>{
+    const page=await fixture(t,'处理一下',model('Successfully saved.'),false);
+    assert.match(await page.innerText('.todo-agent-msg-assistant'),/未执行/);
+    assert.doesNotMatch(await page.innerText('.todo-agent-msg-assistant'),/Successfully saved/);
+    assert.deepEqual(await records(page),[[],[]]);
+  });
+  await t.test('conversational acknowledgement without actions never reaches the chat history', async t=>{
+    const page=await fixture(t,'处理一下',model('好的，帮您记下来了。'),false);
+    const reply=await page.innerText('.todo-agent-msg-assistant');
+    assert.match(reply,/未执行/);
+    assert.doesNotMatch(reply,/记下来了/);
+    assert.doesNotMatch(await page.evaluate(()=>sessionStorage.getItem('dayfly-agent-tab-chat-v1')||''),/记下来了/);
+    assert.deepEqual(await records(page),[[],[]]);
+  });
   await t.test('read-only completion summaries remain available without a write receipt',async t=>{
     const page=await fixture(t,'帮我总结今天的完成情况',model('今天已完成 0 项任务。'),false);
     assert.match(await page.innerText('.todo-agent-msg-assistant'),/今天已完成 0 项任务。/);

@@ -48,9 +48,33 @@
     return false;
   }
 
+  // Calendar shorthand needs a clear activity and an unambiguous leading clock.
+  // Do not promote questions, past-tense reports, ranges or edits to new events.
+  function appointment(part, today) {
+    const match = part.match(/^((?:今天|明天|后天)?\s*(?:(?:上午|下午|晚上|早上|中午|傍晚|凌晨)\s*[一二三四五六七八九十\d]{1,3}点(?:半|一刻|三刻|[一二三四五六七八九十\d]{1,3}分)?|(?:[01]?\d|2[0-3]):[0-5]\d))\s*(.{1,100})$/u);
+    if (!match || /[，,；;\n]/.test(part) || !/^(?:在|去|和|跟|到|与|参加|吃|开会|上课|复习|跑步|健身|见|面试|聚餐|午餐|晚餐)/.test(match[2])) return null;
+    const title = match[2];
+    if (!/(?:吃饭|吃午饭|午餐|晚餐|聚餐|开会|会议|上课|复习|跑步|健身|见面|面试|约会|打球|喝咖啡)$/.test(title) ||
+        /[?？。！!]|[不没别吗呢么]|是否|能否|已经|刚才|取消|删除|推迟|改到|改成|提醒|点|[:：]|之后|以前|明天|今天|后天|周[一二三四五六日天]|然后|再去|顺便/.test(title)) return null;
+    const base = new Date(today + 'T12:00:00');
+    if (!Number.isFinite(+base) || base.getDate() !== Number(today.slice(-2))) return null;
+    const quick = global ? global.DailySpaceQuickTask : require('./quick-task');
+    const parsed = quick.parse(match[1] + ' ' + title, base);
+    if (!parsed?.dueTime || parsed.text !== title || parsed.repeat) return null;
+    return {type:'calendar_add_reminder', text:title, date:parsed.dueDate || today,
+      startTime:parsed.dueTime, undated:!parsed.dueDate};
+  }
+
   // Only a self-contained, single personal expense can use the small model
   // prompt. The model supplies a category and description, never a write.
   function expenseHint(text) {
+    // Limit prefix recovery to a single explicit personal amount. Never
+    // override another ISO code, interpret a split or supply an exchange rate.
+    const ringgit = text.match(/^(昨天|昨日|昨晚|今天)?\s*([^\d,;\n]{0,60}?)(?:花了?|消费了?|支付了?|记账|记一笔|spent)\s*(?:RM|MYR)\s*(\d+(?:\.\d{1,2})?)[。!]?$/i);
+    if (ringgit && !/昨天|昨晚|前天|明天|后天|周|月|年|日|号|那笔|上一笔|这笔|之前|另外|并且|分账|分摊|转账|退款|预算|汇率|提醒|日历|笔记|记一下|任务|待办|同时|然后|顺便|修改|取消|撤销|删除|不是|yesterday|tomorrow|last|split|shared|refund/i.test(ringgit[2])) {
+      return {amount:Number(ringgit[3]),currency:'MYR',offset:ringgit[1]?.startsWith('昨')?-1:0,
+        correction:false, explicitRinggit:true};
+    }
     if (!/记账|记一笔|记一下|记录支出|登记一下/.test(text) ||
         /^(?:帮我)?记一下|笔记|日历|提醒|任务|待办|记两|分账|分摊|退款|转账|预算|汇率|和上次|那笔|上一笔|[年月周号]|前天|明天|后天|顺便|然后|并且|再帮|同时|另外|[;\n]/.test(text)) return null;
     const amounts = [...text.matchAll(/(\d+(?:\.\d+)?)\s*(元|块|人民币|CNY|RMB|MYR|马币|美元|USD|SGD|港币|HKD)/gi)];
@@ -259,7 +283,23 @@
     context.references = references(context).map(item=>item.key);
     return context;
   }
-  const api = { references, resolve, scope, select, route, matchesExpense };
+  // An action is only a proposal. A reply without actions can answer a
+  // question, but must never stand in for an execution receipt.
+  function answerOnly(reply, message = '') {
+    const requestedChange = /^(?:请|please\s+)?(?:帮我|替我|麻烦)?(?:把.{1,80}(?:放到|加入|改成|移到|标为)|记账|新增|添加|创建|删除|安排|提醒我|在日历.{0,8}(?:添加|安排|创建)|(?:add|create|schedule|move|delete|save|remind|update)\b)/i.test(message);
+    if (requestedChange) return '';
+    const prose = reply.normalize('NFKC').trim();
+    const zh = prose.replace(/\s/g,'');
+    const change = /(?:已(?:经)?(?:为你|为您|帮你|帮您)?|(?:我已|已[于在]|已为[您你]|已帮[您你]).{0,48})(?:记录|记账|添加|安排|记下|创建|更新|修改|写入|保存|删除|加入|设置|标记|录入|登记|记好|办妥)/;
+    const done = /(?:安排|添加|创建|记|保存|设置|处理|修改|删除)好了|(?:操作|记录|记账|添加|保存|创建|修改|删除)成功|^(?:已完成(?!\d|的)|全部完成)|(?:我已|已为[您你]|已帮[您你]).{0,20}完成|搞定了|^搞定[。!]?$/;
+    // Conversational acknowledgements often omit 已 ("帮您记下来了").
+    const acknowledgement = /(?:记下(?:来)?|安排上|记到(?:日历|账本|笔记|待办)(?:里|中)?|存好|记上|加上)了|(?:帮|给|替|为)[你您].{0,32}(?:记|记录|安排|添加|存|保存|设置|改|删|创建|更新)(?:好|完)?了/;
+    const performed = /\b(?:i(?:['’]ve| have)?|successfully|has been|have been|was|were)\s+(?:successfully\s+)?(?:added|scheduled|saved|updated|created|deleted|completed|recorded|logged|set|marked)\b/i;
+    const confirmation = /\b(?:task|reminder|event|note|expense)\s+(?:set|added|scheduled|created|saved|recorded|logged|deleted|updated)\b|^(?:all set|done|saved|added|scheduled|created|recorded|logged|updated|deleted|completed)\b(?!\s*(?:\d|tasks?\b))/i;
+    return change.test(zh) || done.test(zh) || acknowledgement.test(zh) || performed.test(prose) || confirmation.test(prose) ? '' : reply;
+  }
+
+  const api = { references, resolve, scope, select, route, matchesExpense, appointment, answerOnly };
   if (global) global.DailySpaceAgentSources = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : null);
