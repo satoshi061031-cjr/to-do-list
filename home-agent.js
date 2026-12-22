@@ -173,6 +173,9 @@ window.mountHomeAgent = function ({t, owner, usable, open, panelInput, messages,
     return [a.date,a.category,a.currency + ' ' + Number(a.amount).toFixed(2),
       a.currency !== base && a.fxRate ? '× ' + a.fxRate + ' → ' + base : ''].filter(Boolean).join(' · ');
   }
+  function draftUpdate(detail) {
+    return t('Draft updated, not saved · ', '草稿已调整，尚未保存 · ') + detail;
+  }
   function editor(a,index) {
     const next = {...a};
     function field(key,label,type='text',length=200) {
@@ -217,7 +220,7 @@ window.mountHomeAgent = function ({t, owner, usable, open, panelInput, messages,
       const error = validate(next);
       if (error) { feedback.textContent = error; return; }
       draft[index] = next;
-      render(t('Updated · ','已调整 · ') + summary(next));
+      render(draftUpdate(summary(next)));
     },'home-commit'));
   }
   function render(info='', edit=-1) {
@@ -548,7 +551,7 @@ window.mountHomeAgent = function ({t, owner, usable, open, panelInput, messages,
       direct(items[0],bubble,previous);
       return true;
     }
-    bubble.textContent = change ? t('Updated · ','已调整 · ')+change :
+    bubble.textContent = change ? draftUpdate(change) :
       t('Use Edit for a specific item, or say “Move to 17:00”.','可说「改到五点」「金额改为 26」「笔记改成…」，或点对应条目的编辑。');
     render();
     return true;

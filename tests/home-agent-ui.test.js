@@ -46,7 +46,8 @@ test('Home Agent stages, revises, commits and undoes real workspace records', {t
   await page.waitForSelector('.home-commit');
   assert.equal(await page.locator('.home-entry').count(),3);
   await follow('改到五点');
-  assert.match(await page.innerText('#todo-agent-messages'),/已调整.*17:00/);
+  assert.match(await page.innerText('#todo-agent-messages'),/草稿已调整，尚未保存 · 日历.*17:00/);
+  assert.deepEqual(await get(),initial);
   await close();
   assert.match(await page.innerText('.home-chat-open'),/告诉/);
   await open();
@@ -57,9 +58,12 @@ test('Home Agent stages, revises, commits and undoes real workspace records', {t
   await page.fill('.home-plan [name=text]','');await commit();
   assert.match(await page.innerText('.home-feedback'),/填写/);
   await page.fill('.home-plan [name=text]','午餐');await commit();
+  assert.match(await page.innerText('.home-feedback'),/草稿已调整，尚未保存.*MYR 26/);
   assert.deepEqual(await get(),initial);
   await page.locator('.home-commit').evaluate(b=>{b.click();b.click();});
   await page.waitForSelector('.home-undo');
+  assert.match(await page.innerText('#todo-agent-messages'),/已保存 · .*交作业.*17:00/);
+  assert.equal(await page.locator('.home-commit').count(),0);
   const [book,calendar,notes]=await get();
   assert.deepEqual(book.records.map(r=>r.amount),[26]);
   assert.deepEqual(calendar.reminders.map(r=>r.text),['交作业','Existing']);
