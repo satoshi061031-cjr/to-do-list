@@ -94,12 +94,20 @@ body :is(.auth-card, .shortcuts-sheet-panel, .todo-agent-panel, .mail-booking-pa
   background:none;
   font-size:var(--type-meta-size);
 }
-.home-plan .home-commit {
+.home-plan :is(.home-commit,.draft-apply) {
   float:right;
-  background:var(--text);
-  color:var(--bg);
   padding-inline:var(--space-md);
   border-radius:var(--radius-pill);
+}
+.home-plan .draft-apply {
+  color:var(--text);
+  font-weight:var(--type-action-weight);
+  background:var(--surface-soft);
+}
+.home-plan .draft-apply:hover {background:var(--material-edge)}
+.home-plan .home-commit {
+  background:var(--text);
+  color:var(--bg);
 }
 .home-entry {
   display:flex;
@@ -113,7 +121,18 @@ body :is(.auth-card, .shortcuts-sheet-panel, .todo-agent-panel, .mail-booking-pa
 .home-entry small,.home-plan label,.home-feedback {color:var(--text-muted);font-size:var(--type-meta-size)}
 .home-entry:last-of-type,.home-plan label {margin-bottom:var(--space-sm)}
 .home-plan label {display:block}
-.home-plan input {width:100%;min-width:0;min-height:var(--touch-target);font-size:var(--type-body-size)}
+#todo-agent-panel .home-plan {padding:var(--space-xs)}
+body.todo-mobile #todo-agent-panel .home-plan button:focus-visible {outline:2px solid var(--primary);outline-offset:2px}
+.home-plan label input {
+  width:100%;min-width:0;min-height:var(--touch-target);box-sizing:border-box;
+  font-family:var(--font-ui);font-size:var(--type-body-size);color:var(--text);
+  background:var(--surface-soft);border:1px solid transparent;border-radius:var(--radius-sm);
+  padding-inline:var(--space-sm);margin-block:var(--space-xs);
+}
+.home-plan label input:focus-visible {outline:2px solid var(--primary);outline-offset:-2px}
+:root[data-theme=light] .home-plan :is(label,.home-entry small:not(.home-warning),.home-feedback,button:not(.home-commit,.home-undo,.draft-apply)) {
+  color:var(--ink-secondary);
+}
 .home-feedback {clear:both;margin:0;padding-top:var(--space-sm)}
 .home-entry .home-warning {color:var(--danger)}
 

@@ -213,15 +213,23 @@ window.mountHomeAgent = function ({t, owner, usable, open, panelInput, messages,
       rate = field('fxRate',t('Rate to ','汇率 → ') + base,'number');
       rate.parentElement.hidden = next.currency === base;
     }
+    // Rendering replaces the editor. Resume at this entry, or its nearest neighbour.
+    function finishEdit(message) {
+      render(message);
+      const edits = box.querySelectorAll('.home-entry button');
+      const target = edits[Math.min(index, edits.length - 1)] || panelInput;
+      target.focus({preventScroll:true});
+      if (target !== panelInput) target.scrollIntoView({block:'nearest'});
+    }
     box.append(button(t('Remove','移除'),()=>{
       draft.splice(index,1);
-      render(t('Removed from draft.','已从草稿移除。'));
-    }),button(t('Cancel','取消'),()=>render()),button(t('Save','保存'),()=>{
+      finishEdit(t('Removed from draft.','已从草稿移除。'));
+    }),button(t('Cancel','取消'),()=>finishEdit()),button(t('Apply to draft','应用到草稿'),()=>{
       const error = validate(next);
       if (error) { feedback.textContent = error; return; }
       draft[index] = next;
-      render(draftUpdate(summary(next)));
-    },'home-commit'));
+      finishEdit(draftUpdate(summary(next)));
+    },'draft-apply'));
   }
   function render(info='', edit=-1) {
     editing = edit;
@@ -496,7 +504,7 @@ window.mountHomeAgent = function ({t, owner, usable, open, panelInput, messages,
       return true;
     }
     if (editing>=0) {
-      bubble.textContent = t('Finish editing first.','请先保存或取消行内修改。');
+      bubble.textContent = t('Apply or cancel the draft edit first.','请先应用到草稿，或取消本次编辑。');
       return true;
     }
     const parsed = quick(message);

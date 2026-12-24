@@ -74,6 +74,38 @@ test('headline totals use the same currency display as records in English and Ch
   }
 });
 
+test('phone Tally menu stays inside both margins and returns focus on Escape', async t => {
+  const base = await startServer(t), browser = await launch(t);
+  const { page, errors } = await guestPage(browser, t, {
+    viewport: { width: 320, height: 640 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce'
+  });
+  await page.goto(base + '/tally.html');
+  const trigger = page.locator('#tally-tools summary');
+  const panel = page.locator('#tally-tools .workspace-menu-panel');
+  for (const language of ['en', 'zh']) {
+    if (language === 'zh') {
+      await page.evaluate(() => localStorage.setItem('daily-space-language-v1', 'zh'));
+      await page.reload();
+    }
+    await page.locator('html[lang^=' + language + '] body.has-mobile-dock').waitFor();
+    await trigger.tap();
+    await panel.waitFor();
+    for (const width of [320, 360, 375, 390]) {
+      await page.setViewportSize({ width, height: 640 });
+      const box = await panel.boundingBox();
+      assert.ok(box.x >= 12 && box.x + box.width <= width - 12, language + width + JSON.stringify(box));
+      const buttons = panel.locator('button:visible');
+      assert.equal(await buttons.count(), 7);
+      assert.ok(await buttons.evaluateAll(nodes => nodes.every(n =>
+        n.getBoundingClientRect().height >= 44 && n.scrollWidth <= n.clientWidth + 1)));
+    }
+    await panel.locator('button').last().focus();
+    await page.keyboard.press('Escape');
+    assert.ok(await trigger.evaluate(el => document.activeElement === el && !el.parentElement.open));
+  }
+  assert.deepEqual(errors, []);
+});
+
 test('phone totals stay above the fade and clear of the capture button across date groups', async t => {
   const base = await startServer(t), browser = await launch(t);
   const records = [18.5, 6, 62, 35, 72, 90].map((amount, index) => ({

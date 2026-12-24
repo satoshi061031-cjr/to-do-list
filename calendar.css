@@ -1720,6 +1720,7 @@ body.calendar-page.phone-calendar-month-open #week-grid,
 #task-list .calendar-item-delete:hover { color:var(--danger); background:var(--surface); }
 #task-list .todo-check-target { order:1; }
 #task-list .todo-delete { order:2; }
+:root:where([data-theme=light]) #task-list :is(.cal-clock,.calendar-item-sub) { color:var(--ink-secondary); }
 #task-list [aria-current=time] .cal-clock { color:var(--text); }
 #task-list .cal-live-label { color:var(--text); font-size:.8125rem; font-weight:550; }
 #task-list .cal-live-label::before {
