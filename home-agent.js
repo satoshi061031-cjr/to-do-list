@@ -12,6 +12,8 @@ window.mountHomeAgent = function ({t, owner, usable, open, panelInput, messages,
   panelInput.enterKeyHint = 'send';
   const receiptKey = 'ghostly-home-receipt-v1';
   const device = Boolean(window.DayflyWorkspace?.local);
+  const router=window.GhostlyRouter;
+  let draftRoute, receiptRoute;
   let identity = owner(), draft = [], receipt = [], receiptBase, base, editing = -1;
   const valid = () => usable() && identity === owner();
   const el = (tag, text = '', cls = '') => {
@@ -82,11 +84,11 @@ window.mountHomeAgent = function ({t, owner, usable, open, panelInput, messages,
     };
     command.addEventListener('submit', e=>{
       const text = entry.value.trim();
-      if (command.classList.contains('manual-task') || (text.startsWith('/') && !window.ghostlyBridgeIntent?.(text)?.explicit) || entry.dataset.quickExtras) return;
+      if (command.classList.contains('manual-task') || (text.startsWith('/') && !router.inspect(text).tool && !window.ghostlyBridgeIntent?.(text)?.explicit) || entry.dataset.quickExtras) return;
       if (!text) { e.preventDefault(); e.stopImmediatePropagation(); entry.focus(); return; }
       const question = /[?？]$|^(?:请问|请帮我|你能|能否|怎么|如何|为什么|帮我|告诉我|提醒我|(?:添加|新增|创建)(?:一条|一个)?(?:待办|任务)|ghostly\b|(?:can you|could you|how|what|why|when|where|who|please|remind me)\b)/i;
-      const route = window.DailySpaceAgentSources.route(text);
-      if (!route.stop && !route.readOnly && !route.expense && !route.onlyAction && !question.test(text) && !local(text).length && !window.ghostlyBridgeIntent?.(text)) return;
+      const route = router.inspect(text);
+      if (!route.stop && !route.tool && !router.isRead(text,route) && !route.expense && !route.onlyAction && !question.test(text) && !/^取消完成/.test(text) && !local(text).length && !window.ghostlyBridgeIntent?.(text)) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       if (!valid() || open() === false || panelInput.value.trim() || panelInput.form.querySelector('[type=submit]').disabled) return;
@@ -131,6 +133,7 @@ window.mountHomeAgent = function ({t, owner, usable, open, panelInput, messages,
     } catch (_) { /* Undo remains available on this page. */ }
   }
   function reset() {
+    draftRoute=receiptRoute=null;
     identity = owner();
     panelInput.value = '';
     draft = [];
@@ -253,7 +256,7 @@ window.mountHomeAgent = function ({t, owner, usable, open, panelInput, messages,
           row.append(detail,editButton);
           box.append(row);
         });
-        box.append(button(t('Cancel','取消'),()=>{ draft=[]; render(t('Cancelled.','已取消，未保存。')); }),
+        box.append(button(t('Cancel','取消'),()=>{ router.record(draftRoute,{result:'cancelled'}); draft=[]; render(t('Cancelled.','已取消，未保存。')); }),
           button(t('Confirm all','确认全部执行'),()=>apply(false),'home-commit'));
       }
     } else if (receipt.length) {
@@ -269,7 +272,8 @@ window.mountHomeAgent = function ({t, owner, usable, open, panelInput, messages,
     const items = undo ? receipt : draft;
     if (!items.length || !valid()) return;
     const baseline = {}, payload = {}, created = [], domains = [];
-    const conflict = () => { (bubble || feedback).textContent = t('Record changed. Nothing was written.', '记录已变更，未执行任何修改。'); };
+    const operation = undo ? receiptRoute : draftRoute;
+    const conflict = () => { router.record(operation,{result:'conflict'}); (bubble || feedback).textContent = t('Record changed. Nothing was written.', '记录已变更，未执行任何修改。'); };
     for (const [type,[key,field,domain]] of stores) {
       const group = items.filter(item=>item.type===type);
       if (!group.length) continue;
@@ -346,6 +350,8 @@ window.mountHomeAgent = function ({t, owner, usable, open, panelInput, messages,
       payload[key] = JSON.stringify(state);
     }
     if (!valid() || !domains.length) return;
+    if (!undo && !previous && (!operation || operation.intent.access==='read' ||
+        (operation.route==='local_rule' && domains.some(domain=>!operation.allowedSources.includes(domain))))) return conflict();
     workspace.apply({baseline,payload},localStorage);
     if (!valid()) return;
     if (Object.keys(payload).some(key=>localStorage.getItem(key)!==payload[key])) {
@@ -355,6 +361,8 @@ window.mountHomeAgent = function ({t, owner, usable, open, panelInput, messages,
     const result = undo ? (created.length ? t('Previous value restored.','已恢复修改前的内容。') : t('Undone.','已撤销本次操作。')) :
       (previous ? t('Updated','已更新') : t('Saved','已保存')) + ' · ' +
       draft.map(a=>a.type===expense ? summary(a) : a.text+' '+summary(a)).join(' / ');
+    if (!undo) receiptRoute=operation;
+    router.record(operation,{calls:[undo?'undo':'write'],result:undo?'undone':'applied'});
     draft = [];
     saveReceipt(created);
     if (bubble) bubble.textContent=result; else append('assistant',result);
@@ -439,7 +447,7 @@ window.mountHomeAgent = function ({t, owner, usable, open, panelInput, messages,
       } else if (calendar || /提醒我|remind me/i.test(part)) {
         const parsed = quick(calendar ? calendar[1] : part);
         if (!parsed?.dueDate || parsed.repeat) return [];
-        rows.push({type:event,date:parsed.dueDate,startTime:parsed.dueTime,text:calendar ? parsed.text.trim().replace(/^的\s*/,'') : parsed.text.replace(/提醒我|remind me( to)?/i,'').trim()});
+        rows.push({type:event,review:!calendar,date:parsed.dueDate,startTime:parsed.dueTime,text:calendar ? parsed.text.trim().replace(/^的\s*/,'') : parsed.text.replace(/提醒我|remind me( to)?/i,'').trim()});
       } else {
         const meeting = appointment(part);
         if (!meeting) return [];
@@ -458,14 +466,15 @@ window.mountHomeAgent = function ({t, owner, usable, open, panelInput, messages,
       labels();
     }
   }
-  function propose(actions,bubble,command) {
+  function propose(actions,bubble,command,decision) {
     if (!actions.some(a=>stores.has(a.type) && a.scope!=='shared')) return false;
     if (!valid()) return true;
     if (actions.some(a=>!stores.has(a.type) || a.scope==='shared') || actions.length>16) {
       bubble.textContent=t('Send personal entries separately. Nothing changed.','请将个人记账、日程和笔记与其他操作分开发送，尚未写入。');
       return true;
     }
-    base = ledger.readState().baseCurrency;
+    draftRoute=decision;
+    base = actions.some(a=>a.type===expense) ? ledger.readState().baseCurrency : undefined;
     draft = actions.map(a=>{
       if (a.type===note) return {type:note,text:a.body};
       if (a.type===event) return {...a,startTime:a.startTime||'',endTime:a.endTime||''};
@@ -473,7 +482,8 @@ window.mountHomeAgent = function ({t, owner, usable, open, panelInput, messages,
         currency:a.currency||base,fxRate:null};
     });
     // Only the deterministic parser can supply a command. Model output stays reviewable.
-    if (command && draft.length===1 && !actions[0].review && !validate(draft[0]) &&
+    if (command && decision?.route==='local_rule' && decision.intent.access==='write' &&
+        !decision.requiresConfirmation && draft.length===1 && !actions[0].review && !validate(draft[0]) &&
         !/[?？]|不要|不用|取消|别记|别帮|无需|不想|不需要|未支付|假设|如果|假如|是否|多少|查询|统计|总结|没有|没花|上周|前天|上个月|上月|分账|转账|收入|退款|\b(?:if|not|never|how|what|why|did|last)\b/i.test(command)) {
       const item=draft[0];
       const last=receipt.length===1 && receipt[0];
@@ -494,7 +504,7 @@ window.mountHomeAgent = function ({t, owner, usable, open, panelInput, messages,
     render();
     return true;
   }
-  function follow(message,bubble) {
+  function follow(message,bubble,decision) {
     const saved = !draft.length;
     const previous = saved && receipt.length===1 && receipt[0];
     if (saved && !previous) return false;
@@ -556,6 +566,7 @@ window.mountHomeAgent = function ({t, owner, usable, open, panelInput, messages,
       const error=validate(items[0]);
       if (error) { bubble.textContent=error; return true; }
       base=receiptBase;
+      draftRoute=decision;
       direct(items[0],bubble,previous);
       return true;
     }
@@ -582,5 +593,9 @@ window.mountHomeAgent = function ({t, owner, usable, open, panelInput, messages,
     saveReceipt([]);
     if (!draft.length) box.remove();
   }
-  return {reset,restore,follow,propose,local,spendingTotal,forgetReceipt};
+  function routingState() {
+    return {draft:!!draft.length,receipt:receipt.length===1,
+      sources:router.captureSources(draft.length?draft:receipt)};
+  }
+  return {reset,restore,follow,propose,local,spendingTotal,forgetReceipt,routingState};
 };

@@ -104,6 +104,7 @@ module.exports = [
   "record-history.js",
   "record-history.css",
   "agent-sources.js",
+  "agent-router.js",
   "workspace-tools.js",
   "trip-expenses.js",
   "task-details.js",

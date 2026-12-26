@@ -710,12 +710,12 @@ async function handleApi(request, response, url) {
     if (!builtInGroq()) return reject("AGENT_UNCONFIGURED", 503);
     const release = agentLimiter.acquire(request.socket.remoteAddress);
     try {
-      const result = await runGlobalAgent({ message: input.message, today: input.today, homeCapture: true, currentPage: "todo" });
+      const result = await runGlobalAgent({ message: input.message, today: input.today, device:true, allowedSources:[], homeCapture: true, currentPage: "todo" });
       if (result.actions.some(a => !["note_add", "calendar_add_reminder", "tally_add_expense", "todo_add"].includes(a.type)
         || a.scope === "shared")) return reject("AGENT_DEVICE_LIMIT", 422);
       return sendJson(response, { ok: true, reply: result.reply, actions: result.actions, provider: "groq" });
     } catch (error) {
-      return reject("AGENT_UPSTREAM", error.statusCode || 502);
+      return reject(["AGENT_DEVICE_LIMIT","AGENT_TOO_LARGE","AGENT_TIMEOUT"].includes(error.code) ? error.code : "AGENT_UPSTREAM", error.statusCode || 502);
     } finally { release(); }
   }
 
@@ -725,7 +725,7 @@ async function handleApi(request, response, url) {
     let result;
     try {
       result = await runGlobalAgent({
-        message: body.message,
+        message: body.message, requestId:body.requestId, localOnly:body.localOnly, allowedSources:body.allowedSources,
         context: body.context,
         today: body.today,
         currentPage: body.currentPage,
@@ -743,7 +743,7 @@ async function handleApi(request, response, url) {
     let result;
     try {
       result = await runTodoAgent({
-        message: body.message,
+        message: body.message, requestId:body.requestId, localOnly:body.localOnly, allowedSources:body.allowedSources,
         todos: body.todos,
         categories: body.categories,
         today: body.today,
@@ -2121,12 +2121,13 @@ function clearSessionCookie(response) {
 function sendError(response, error) {
   const status = error.statusCode || 500;
   if (status >= 500) {
-    console.error(error);
-    notifyCriticalError(error, status);
+    if (error.evidence) console.error("Agent request failed", status);
+    else { console.error(error); notifyCriticalError(error, status); }
   }
   if (error.retryAfter) response.setHeader("Retry-After", String(error.retryAfter));
   const body = { error: error.message || "Unexpected server error." };
   if (error.code) body.code = error.code;
+  if (error.evidence) body.evidence = error.evidence;
   if (Number.isInteger(error.currentRevision)) {
     body.currentRevision = error.currentRevision;
   }

@@ -22,8 +22,17 @@
     return `${yy}-${mm}-${dd}`;
   }
 
-  // The offline parser and error fallback must not flatten compound or recurring requests.
-  const complexTask = /[?？,，;；\n]|(?:不要|取消|顺便|然后|并|提醒|记账|日历|删除|修改|是否|每|重复)|\b(?:and|every|if|not|daily|weekdays?|weekly|monthly|yearly|repeat)\b/i;
+  const router = window.GhostlyRouter;
+  const {complexTask} = router;
+
+  function deleteTitles(raw) {
+    const match = raw.match(/^(?:(?:请|帮我|请帮我)\s*(?:删除|去掉)|(?:删除|去掉)|(?:please\s+)?(?:delete|remove)\s+)\s*(.+)$/i);
+    if (!match) return [];
+    const literal = match[1].trim();
+    // In “删除任务 买牛奶”, both “买牛奶” and “任务 买牛奶” are possible titles.
+    const short = literal.replace(/^(?:任务|待办|(?:task|todo|to-do)\b)\s*[:：]?\s*/i, '');
+    return short && short !== literal ? [literal, short] : [literal];
+  }
 
   /** Lightweight offline capture so Todo never depends on an LLM key. */
   function localTodoActions(message, today) {
@@ -46,10 +55,9 @@
       };
     }
 
-    m = raw.match(/^(?:(?:delete|remove)\s+|(?:删除|去掉)\s*)(.+)/i);
-    if (m) {
+    if (deleteTitles(raw).length) {
       return {
-        actions: [{ type: "todo_delete", matchText: m[1].trim() }],
+        actions: [{ type: "todo_delete" }],
         reply: t("Deleted (offline).", "已在本机删除。"),
       };
     }
@@ -208,6 +216,13 @@
   const clearChat = document.getElementById('agent-clear-chat');
   const byteLength = value => new TextEncoder().encode(JSON.stringify(value)).length;
   let conversation = [];
+  const retiredTools = new WeakSet();
+  function currentTools() {
+    const tools=window.GhostlyReadTools;
+    if (window.DayflyWorkspace?.local || !(tools instanceof Map) || !usable() ||
+        identity!==owner() || identity==='guest' || !identity) return;
+    return new Map([...tools].filter(([,grant])=>grant?.owner===identity && !retiredTools.has(grant)));
+  }
   const usable = () => !window.DayflyWorkspace?.departing && window.DailySpaceWorkbenchPreferences?.ready() !== false;
   const home = window.mountHomeAgent?.({
     t,owner,usable,open:()=>setOpen(true),panelInput:input,
@@ -232,14 +247,32 @@
         bubble.append(list);
       }
   }
+  function persistConversation() {
+    try {
+      sessionStorage.removeItem(chatKey);
+      sessionStorage.setItem(chatKey,JSON.stringify({owner:identity,conversation}));
+    } catch (_) { /* In-memory conversation only. */ }
+  }
+  // A local answer, tool call or Mac turn need not be saved in the chat.
+  // Still close the older thread for follow-ups, including after reload.
+  function stopSharingHistory() {
+    const last=conversation.at(-1);
+    if (last?.localOnly===false) {
+      last.localOnly=true;
+      persistConversation();
+    }
+  }
   function storeTurn(question, answer, sources = []) {
-    conversation.push({ question:question.slice(0,2000), answer:answer.slice(0,4000), sources:sources.map(source => source.key) });
+    const d=activeRequest?.decision;
+    const localOnly=!!deviceAI || d?.route!=='cloud_llm' || d.allowedSources.some(key=>['planner','notes'].includes(key));
+    conversation.push({localOnly, question:question.slice(0,2000), answer:answer.slice(0,4000), sources:sources.map(source => source.key) });
     conversation = conversation.slice(-10);
     while (byteLength(conversation) > 32768) conversation.shift();
-    try { sessionStorage.setItem(chatKey,JSON.stringify({owner:identity,conversation})); } catch (_) {}
+    persistConversation();
     chatIndicator();
   }
   function clearConversation() {
+    router.clear();
     home?.reset();
     mac?.reset();
     conversation = [];
@@ -264,11 +297,39 @@
   });
   window.addEventListener('daily-space-locale-changed',chatIndicator);
   function restoreInput(message) { if (!input.value.trim()) input.value = message; }
-  function applyConfirmed(actions, request) {
-    if (!isCurrent(request)) return null;
-    if (api.needsConfirmation(actions) && !window.confirm(api.confirmationText(actions))) return null;
-    if (!isCurrent(request) || !usable()) return null;
-    const results = api.applyActions(actions);
+  function notApplied(request) {
+    if (request.result==='conflict') return t('Records changed. No changes applied.', '记录已变化，未执行修改。');
+    if (request.result==='clarify') return t('No unique task found. Select one in the list. Nothing deleted.', '无法确定唯一任务，请在列表中选择。未删除任何待办。');
+    return t('Cancelled. No changes were applied.', '已取消，未执行任何修改。');
+  }
+  function applyConfirmed(actions, request, contextUnchanged) {
+    if (!isCurrent(request) || !usable() || request.decision.route==='clarify' ||
+        request.applied || !actions.length || request.decision.intent.access==='read') return null;
+    const bound = api.bindTodoDeletes(actions, deleteTitles(request.message));
+    if (!bound) {
+      request.result='clarify';
+      return null;
+    }
+    const cloud = request.decision.route==='cloud_llm';
+    if (cloud || api.needsConfirmation(bound.actions)) {
+      const prompt=api.confirmationText(bound.actions) || t('Apply these changes?', '确认执行以下操作？');
+      const details=cloud ? bound.actions.filter(a=>a.type!=='todo_delete')
+        .map(a=>a.type+' · '+(a.text || a.title || a.matchText || a.name || a.recordId || a.budget || '')) : [];
+      if (!window.confirm([prompt,...details].join('\n'))) {
+        request.result='cancelled';
+        return null;
+      }
+      if (!isCurrent(request) || !usable()) return null;
+      if ((cloud && !contextUnchanged()) || !bound.unchanged()) {
+        request.result='conflict';
+        return null;
+      }
+    }
+    request.applied=true;
+    const results = api.applyActions(bound.actions);
+    const count=results.filter(row=>row.ok).length;
+    if (count) request.onCall('write');
+    request.result = !count?'failed':count===actions.length?'applied':'partial';
     if (results.some(result=>result?.ok)) home?.forgetReceipt();
     return results;
   }
@@ -335,7 +396,7 @@
   }
 
   function setOpen(open, fromHistory = false) {
-    if (home && open && !usable()) return false;
+    if (open && !usable()) return false;
     const wasOpen = !overlay.hidden;
     if (open && !wasOpen && !fromHistory && !agentHistory.push({})) return false;
     if (!open && wasOpen && activeRequest) {
@@ -363,8 +424,7 @@
     if (!open && wasOpen && !fromHistory) agentHistory.back();
     if (open) {
       for (const bubble of messagesEl.querySelectorAll('[data-source-keys]')) {
-        const context = api.getSnapshot();
-        context.notes = window.DailySpaceNotes?.selectedContext?.() || [];
+        const context = api.citationContext(JSON.parse(bubble.dataset.sourceKeys));
         const sources = window.DailySpaceAgentSources?.resolve(context,JSON.parse(bubble.dataset.sourceKeys)) || [];
         appendSources(bubble,sources); delete bubble.dataset.sourceKeys;
       }
@@ -411,30 +471,59 @@
 
   async function sendMessage(raw) {
     const message = String(raw || '').trim();
-    if (!message || busy || (home && !usable())) return;
-    if (home && identity !== owner()) { resetForIdentityChange(); return; }
-    const request = { owner: owner(), generation, controller: new AbortController(), message };
+    if (!message || busy) return;
+    if (identity !== owner()) { resetForIdentityChange(); return; }
+    if (!usable()) return;
+    const calls=[];
+    const requestId=crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint8Array(16)),
+      value=>value.toString(16).padStart(2,'0')).join('');
+    const request = { requestId, owner: owner(), generation, controller: new AbortController(),
+      message, onCall:kind=>calls.push(kind),result:'clarify' };
     activeRequest = request; busy = true; applyConfiguredUi();
     input.value = '';
     mac?.preview();
-    let timer, thinking, mayFallback = false;
+    let timer, thinking;
     try {
-      // Never send Mac work to Groq, another provider, or the task fallback.
       const intent=mac?.route(message);
-      if (intent) {
-        mayFallback=false;
+      const today=api.todayIso();
+      const scope=deviceAI ? {modules:new Set(),turns:[]} :
+        window.DailySpaceAgentSources.scope(message,conversation,currentPage());
+      const localModel=window.GhostlyLocalModel?.onDevice===true ? window.GhostlyLocalModel : null;
+      const choose=(statusKnown=configured!=null || !navigator.onLine || !!deviceAI)=>router.decide({requestId:request.requestId,message,mac:intent,capture:home?.local,
+        scope,statusKnown,state:home?.routingState(),deviceWorkspace:!!window.DayflyWorkspace?.local,
+        deviceConsent:deviceAI?.enabled===true,owner:request.owner,tools:currentTools(),
+        localModel,cloud:configured===true && navigator.onLine});
+      let selected=choose();
+      if (selected.decision.reason==='unavailable' && configured!==true && navigator.onLine) {
+        await refreshStatus({force:true});
+        if (!isCurrent(request) || !usable()) return;
+        selected=choose(true);
+      }
+      const {decision,plan,captures,completion,task}=selected;
+      request.decision=decision;
+      if (decision.route!=='cloud_llm' || !decision.allowedSources.includes('conversation')) stopSharingHistory();
+      if (decision.route==='codex_thread') {
         request.mac=true;
-        await mac.send(intent,request,()=>isCurrent(request));
+        request.result=await mac.send(intent,request,()=>isCurrent(request));
         return;
       }
-      const plan = window.DailySpaceAgentSources.route(message);
-      const captures = plan.stop || plan.onlyAction || (plan.readOnly && !plan.preview) ? [] : home?.local(message) || [];
-      const localOnly = plan.stop || plan.totalOffset != null || captures.length;
-      if (!localOnly && configured !== true) await refreshStatus({ force: true });
-      if (!isCurrent(request)) return;
+      if (decision.route==='local_rule') request.onCall('local_rule');
       appendMessage('user', message);
       thinking = appendMessage('assistant', t('Working…', '处理中…'));
       request.bubble = thinking;
+      if (decision.reason==='too_large') throw Error('AGENT_TOO_LARGE');
+      if (decision.reason==='preview_only') {
+        clearChat.hidden=false;
+        thinking.textContent=t('Preview only. Nothing saved.','仅预览，未保存。');
+        return;
+      }
+      if (decision.reason==='not_authorized' || decision.reason==='tool_unavailable' || plan.stop==='ambiguous') {
+        clearChat.hidden=false;
+        thinking.textContent=plan.stop==='ambiguous' ?
+          t('Which item and action? Nothing changed.','请明确操作对象和动作。未执行修改。') :
+          t('No authorized connection for this request. Nothing sent.','没有可用的授权连接，未发送请求。');
+        return;
+      }
       if (plan.stop) {
         clearChat.hidden = false;
         thinking.textContent = plan.stop === 'cancel'
@@ -446,22 +535,54 @@
             : t('Which day and time? Nothing changed.', '请补充具体日期和时间。未执行修改。');
         return;
       }
-      if (home && plan.totalOffset != null) {
-        clearChat.hidden = false;
-        thinking.textContent = home.spendingTotal(shiftIso(api.todayIso(), plan.totalOffset));
+      if (decision.route==='mcp_tool') {
+        const answer=await router.externalRead(selected.tool,request.controller.signal,()=>
+          isCurrent(request) && currentTools()?.get(selected.tool.name)===selected.tool.grant);
+        if (isCurrent(request) && usable()) thinking.textContent=answer;
         return;
       }
-      if (plan.preview && captures.length && home.propose(captures,thinking)) return;
-      if (home && !plan.readOnly) {
-        mayFallback = false;
-        if (home.follow(message,thinking)) return;
-        // Local entries, duplicate checks, edits and undo have a single owner.
-        if (captures.length && home.propose(captures,thinking,message)) return;
+      if (decision.route==='local_llm') {
+        request.onCall('local_llm');
+        const kind=await router.classifyLocal(decision,localModel,message,request.controller.signal);
+        if (!isCurrent(request) || !usable()) return;
+        const follow=router.classifiedRead(decision,kind);
+        if (follow) {
+          router.record(decision,{calls,result:'ok'});
+          calls.length=0;
+          request.decision=follow;
+          request.onCall('local_rule');
+        }
+        if (kind==='schedule_today') plan.schedule=true;
+        else if (kind==='expense_today') plan.totalOffset=0;
+        else { thinking.textContent=t('Please clarify. No changes made.','请补充具体要求，未执行修改。'); return; }
       }
-      // Explicit title-first completion never needs a cloud guess or a substring match.
-      const completion = message.match(/^(?:请帮我把|帮我把|请把|把)?([^，,。！？!?；;\n]+?)\s*标记(?:为)?完成[。！!]?$/);
-      if (completion && !plan.readOnly && !plan.onlyAction) {
-        mayFallback = false;
+      if (plan.schedule || plan.totalOffset!=null) {
+        clearChat.hidden=false;
+        if (plan.schedule) {
+          const rows=api.todaySchedule(today);
+          thinking.textContent=(rows.map(r=>[r.startTime,r.text].filter(Boolean).join(' ')).join('\n') ||
+            t('No reminders today.','今天暂无日程。'))+t(' · No changes made.',' · 未执行修改。');
+        } else if (home) {
+          thinking.textContent=home.spendingTotal(shiftIso(today,plan.totalOffset));
+        } else {
+          thinking.textContent=t('Spending is unavailable. Nothing changed.','暂时无法读取支出，未执行修改。');
+          request.result='unavailable';
+          return;
+        }
+        request.result='answered';
+        return;
+      }
+      if (['receipt','revise'].includes(decision.intent.kind)) {
+        if (!home.follow(message,thinking,decision)) thinking.textContent=t('Which record? Nothing changed.','请明确哪一条记录。未执行修改。');
+        else request.result=decision.intent.kind==='revise'?'edited':'ok';
+        return;
+      }
+      if (captures?.length) {
+        home.propose(captures,thinking,decision.requiresConfirmation?undefined:message,decision);
+        request.result=home.routingState().draft?'draft':home.routingState().receipt?'applied':'failed';
+        return;
+      }
+      if (completion) {
         const title = completion[1].trim();
         const matches = api.exactTodos(title);
         const task = matches[0];
@@ -485,15 +606,17 @@
         }
         return;
       }
-      const simpleTask = message.match(/^(?:(?:请|帮我)?(?:添加|创建|新增)(?:一条|一个)?(?:待办|任务)\s*[:：]?\s*|(?:(?:add|create) (?:a )?)?todo[: ]\s*)(.{1,200})$/i);
-      const directTask = !plan.readOnly && !plan.expense && !plan.onlyAction && simpleTask && simpleTask[1].trim() && !complexTask.test(message);
-      if (directTask || configured !== true || !navigator.onLine) {
-        if (plan.readOnly || plan.expense || plan.onlyAction) {
+      if (decision.route==='local_rule' || decision.route==='clarify') {
+        if (plan.readOnly || plan.expense || plan.onlyAction || router.isRead(message,plan)) {
           thinking.textContent = t('AI unavailable. Nothing changed.', 'AI 暂不可用，未执行修改。');
           restoreInput(message);
           return;
         }
-        const task = directTask && simpleTask[1].trim();
+        if (decision.route==='clarify') {
+          thinking.textContent=t('Not saved. Please clarify the action and target.', '本地未识别，请明确操作和目标。未执行修改。');
+          restoreInput(message);
+          return;
+        }
         const parsed = localTodoActions(task ? 'todo '+task : message, api.todayIso());
         if (task && parsed.actions.length) {
           const scheduled = window.DailySpaceQuickTask?.parse(task);
@@ -503,10 +626,15 @@
             if (detail) parsed.reply = t('Added locally · ', '已在本机添加 · ') + detail;
           }
         }
-        mayFallback = false;
+        if (parsed.actions[0]?.type==='todo_add' && api.exactTodos(parsed.actions[0].text).some(row=>
+          !row.completed && (row.dueDate||null)===(parsed.actions[0].dueDate||null) &&
+          (row.dueTime||null)===(parsed.actions[0].dueTime||null))) {
+          thinking.textContent=t('An identical task already exists. Nothing changed.','已有同名同时间待办，未重复添加。');
+          return;
+        }
         const applied = parsed.actions.length ? applyConfirmed(parsed.actions, request) : [];
         if (!isCurrent(request)) return;
-        if (applied === null) { thinking.textContent = t('Cancelled. No changes were applied.', '已取消，未执行任何修改。'); restoreInput(message); }
+        if (applied === null) { thinking.textContent = notApplied(request); restoreInput(message); }
         else {
           const changed = applied.some(action => action?.ok === true);
           thinking.textContent = parsed.actions.length && !changed ? t('No matching task was changed. Check the task name and retry.', '未修改任何匹配的任务，请核对任务名称后重试。') : parsed.reply;
@@ -514,39 +642,54 @@
         }
         return;
       }
-      mayFallback = !plan.readOnly && !plan.expense && !plan.onlyAction;
+      if (decision.route!=='cloud_llm' || !usable() || !isCurrent(request) ||
+          configured!==true || (deviceAI && !deviceAI.enabled)) return;
       timer = setTimeout(() => request.controller.abort(), AGENT_REQUEST_TIMEOUT_MS);
-      const today = api.todayIso();
-      const scope = window.DailySpaceAgentSources.scope(message, conversation, currentPage());
-      const context = deviceAI ? {} : api.requestContext(scope, today);
+      const context = deviceAI ? {} : api.requestContext(scope,today,decision.allowedSources);
+      request.onCall('cloud_llm');
       const response = deviceAI ? await deviceAI.request(message, api.todayIso(), request.controller.signal)
         : await fetch('/api/agent', {
         method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message, context, conversation: scope.turns, today, currentPage: currentPage(), homeCapture: Boolean(home && currentPage() === "todo") }),
+        body: JSON.stringify({ requestId:request.requestId, allowedSources:decision.allowedSources, message, context, conversation: scope.turns, today, currentPage: currentPage(), homeCapture: Boolean(home && currentPage() === "todo") }),
         signal: request.controller.signal,
       });
-      if (response.status === 413) throw new Error('AGENT_TOO_LARGE');
-      const data = await response.json();
+      const data = await response.json().catch(()=>({}));
+      if (data.evidence?.requestId===request.requestId) {
+        request.attempts=data.evidence.attempts;
+        if (request.attempts?.length && request.attempts.every(a=>Number.isSafeInteger(a.tokens)))
+          request.tokens=request.attempts.reduce((n,a)=>n+a.tokens,0);
+      }
+      if (response.status===413) throw Error('AGENT_TOO_LARGE');
       if (!isCurrent(request)) return;
       if (!usable() || (deviceAI && !deviceAI.enabled)) return;
       if (request.controller.signal.aborted) throw new Error('Agent request timed out.');
       if ([401,403,409].includes(response.status) || (deviceAI && response.ok && data.provider !== 'groq')) {
-        mayFallback = false;
         throw new Error('AGENT_CHANGED');
       }
       if (!response.ok) throw new Error(data.code || 'Agent request failed.');
       if (!Array.isArray(data.actions) || typeof data.reply !== 'string') throw new Error('Invalid agent response.');
-      mayFallback = false; connection = 'verified';
+      connection = 'verified';
       const badClock = data.actions.some(row => ['dueTime','startTime','endTime'].some(key =>
         row?.[key] != null && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(row[key])));
-      if (badClock || (plan.readOnly && data.actions.length) ||
+      if (badClock || decision.intent.access==='read' && data.actions.length || (plan.readOnly && data.actions.length) ||
           (plan.onlyAction && (data.actions.length !== 1 || data.actions[0]?.type !== plan.onlyAction)) ||
           (plan.expense && !window.DailySpaceAgentSources.matchesExpense(plan.expense,data.actions,today))) {
         thinking.textContent = t('The suggestion did not match your request. Nothing changed.', '建议与原话不符，未执行修改。请核对后重试。');
         restoreInput(message);
         return;
       }
-      if ((groq || deviceAI || currentPage() === "todo") && home?.propose(data.actions,thinking)) return;
+      if (data.actions.length) {
+        if (!router.permits(decision,data.actions,context,message) ||
+            (!deviceAI && JSON.stringify(context)!==JSON.stringify(api.requestContext(scope,today,decision.allowedSources)))) {
+          thinking.textContent=t('No changes made. Check the requested action and target.','未执行任何修改。请确认操作和目标。');
+          request.result='denied';
+          return;
+        }
+        if (home?.propose(data.actions,thinking,undefined,decision)) {
+          request.result=home.routingState().draft?'draft':'denied';
+          return;
+        }
+      }
       if (deviceAI && data.actions.length && !data.actions.every(a => a.type === 'todo_add')) {
         thinking.textContent = t('Cannot change existing records in this mode.', '本机 AI 不支持改动已有记录。');
         return;
@@ -559,11 +702,13 @@
           restoreInput(message);
           return;
         }
+        request.result='answered';
         thinking.textContent = reply + '\n\n' + t('Reply only. No changes made.', '仅回复，未执行任何修改。');
       } else {
-        const applied = applyConfirmed(data.actions, request);
+        const applied = applyConfirmed(data.actions, request, () => deviceAI ||
+          JSON.stringify(context)===JSON.stringify(api.requestContext(scope,today,decision.allowedSources)));
         if (!isCurrent(request)) return;
-        if (applied === null) { thinking.textContent = t('Cancelled. No changes were applied.', '已取消，未执行任何修改。'); restoreInput(message); return; }
+        if (applied === null) { thinking.textContent = notApplied(request); restoreInput(message); return; }
         const count = applied.filter(action => action?.ok === true).length;
         if (!count) {
           thinking.textContent = t('No changes made. Check the target and try again.', '未执行任何修改，请核对操作对象后重试。');
@@ -581,32 +726,30 @@
     } catch (error) {
       if (!isCurrent(request)) return;
       if (request.mac) {
+        request.result='error';
         appendMessage('assistant', t('Check Bridge on your Mac.','请在 Mac 上核对 Bridge。'));
         return;
+      }
+      request.result=request.controller.signal.aborted || error.message==='AGENT_TIMEOUT'?'timeout':'error';
+      if (request.decision?.route==='mcp_tool') {
+        thinking.textContent=t('Tool unavailable. No changes made.', '工具暂不可用，未执行修改。');
+        restoreInput(message); return;
+      }
+      if (request.decision?.route==='local_llm') {
+        thinking.textContent=t('Local model unavailable. No changes made.','本地模型不可用，未执行修改。');
+        request.result='unavailable'; restoreInput(message); return;
       }
       if (error.message !== 'AGENT_TOO_LARGE') connection = 'error';
       if (!usable() || (deviceAI && !deviceAI.enabled)) return;
       if (error.message === 'AGENT_TOO_LARGE') {
+        request.result='too_large';
         thinking.textContent = t('Too much context. Narrow your request and retry. Nothing changed.', '内容超出上限，请缩小范围后重试。未执行修改。');
         restoreInput(message);
         return;
-      }
-      const parsed = mayFallback && !/记账|记一笔|花了|支出|记笔记|提醒我|日历/.test(message) ? localTodoActions(message, api.todayIso()) : { actions: [] };
-      if (parsed.actions.length) {
-        const applied = applyConfirmed(parsed.actions, request);
-        if (!isCurrent(request)) return;
-        if (applied === null) { thinking.textContent = t('Cancelled. No changes were applied.', '已取消，未执行任何修改。'); restoreInput(message); }
-        else {
-          const changed = applied.some(action => action?.ok === true);
-          thinking.textContent = changed
-            ? t('Agent unreachable — processed as an explicit local task command.', 'AI 暂时不可用，已按明确的本地任务指令处理。')
-            : t('No matching task was changed. Check the task name and retry.', '未修改任何匹配的任务，请核对任务名称后重试。');
-          if (changed) storeTurn(message,thinking.textContent); else restoreInput(message);
-        }
       } else {
         const text = error.message === 'AGENT_DEVICE_LIMIT' ? t('Only new personal entries are supported here. Nothing changed.', '本机 AI 仅支持新增个人记录，未修改数据。')
           : error.message === 'AGENT_UNCONFIGURED' ? t('Groq unavailable. Try a local command.', 'Groq 尚未配置，可使用本地指令。')
-          : request.controller.signal.aborted
+          : request.result==='timeout'
           ? t('Agent request timed out. No local changes were applied; your message is ready to retry.', '助手请求超时，未执行本地修改，已保留消息供重试。')
           : t('Agent request failed. No automatic local changes were applied; your message is ready to retry.', '助手请求失败，未自动执行本地修改，已保留消息供重试。');
         if (thinking) thinking.textContent = text;
@@ -614,6 +757,9 @@
       }
     } finally {
       clearTimeout(timer);
+      if (isCurrent(request) && request.decision?.route!=='mcp_tool') {
+        router.record(request.decision,{calls,result:request.result,tokens:request.tokens,attempts:request.attempts});
+      }
       if (isCurrent(request)) {
         activeRequest = null; busy = false; applyConfiguredUi();
         if (!overlay.hidden && !window.matchMedia("(max-width: 819px)").matches) input.focus({preventScroll:true});
@@ -623,6 +769,12 @@
 
   function resetForIdentityChange(force = false) {
     if (!force && identity === owner()) return;
+    const tools=window.GhostlyReadTools;
+    if (tools instanceof Map) {
+      for (const grant of tools.values()) {
+        if (grant && grant.owner===identity) retiredTools.add(grant);
+      }
+    }
     clearConversation();
     groq = false; identity = owner(); generation++; statusVersion++;
     activeRequest?.controller.abort(); statusController?.abort();
@@ -651,7 +803,7 @@
     });
   }
   window.addEventListener('daily-space-auth-updated', () => resetForIdentityChange());
-  if (home) window.addEventListener('daily-space-user-sync-updated', () => {
+  window.addEventListener('daily-space-user-sync-updated', () => {
     if (!usable()) resetForIdentityChange(true);
   });
   window.addEventListener('storage', event => {

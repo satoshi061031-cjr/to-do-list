@@ -152,17 +152,11 @@
   }
 
   function matchText(items, id, query, getText) {
-    if (id) {
-      const exactId = items.find((item) => item && item.id === id);
-      if (exactId) return exactId;
-    }
+    if (id) return items.find(item=>item?.id===id) || null;
     const needle = clean(query, 300).toLowerCase();
     if (!needle) return null;
-    return (
-      items.find((item) => getText(item).trim().toLowerCase() === needle) ||
-      items.find((item) => getText(item).toLowerCase().includes(needle)) ||
-      null
-    );
+    const exact = items.filter(item=>getText(item).trim().toLowerCase()===needle);
+    return exact.length===1 ? exact[0] : null;
   }
 
   function ensureTodoState() {
@@ -366,12 +360,10 @@
 
   function plannerWorkspace(state, action) {
     const workspaceName = clean(action.workspaceName, 48).toLowerCase();
-    return (
-      state.planners.find((item) => action.workspaceId && item.id === action.workspaceId) ||
-      state.planners.find((item) => workspaceName && clean(item.name, 48).toLowerCase() === workspaceName) ||
-      state.planners.find((item) => item.id === state.selectedPlannerId) ||
-      state.planners[0]
-    );
+    const current=state.planners.find(item=>item.id===state.selectedPlannerId);
+    if (!current || (action.workspaceId && action.workspaceId!==current.id) ||
+        (workspaceName && clean(current.name,48).toLowerCase()!==workspaceName)) return null;
+    return current;
   }
 
   function plannerColumn(board, action) {
@@ -430,11 +422,11 @@
   }
 
   function applyActions(actions) {
-    const todo = ensureTodoState();
-    const planner = ensurePlannerState();
-    const calendar = ensureCalendarState();
-    const tally = ensureTallyState();
-    const teamwork = ensureTeamworkState();
+    const requested = new Set((Array.isArray(actions) ? actions : []).map(a=>a?.type?.split?.('_')[0]));
+    const todo = requested.has('todo') && ensureTodoState();
+    const planner = requested.has('planner') && ensurePlannerState();
+    const calendar = requested.has('calendar') && ensureCalendarState();
+    const tally = requested.has('tally') && ensureTallyState();
     const changed = new Set();
     const applied = [];
 
@@ -705,19 +697,8 @@
             success(action, `Budget ${tallyAmount(tally, budget)}`);
             return;
           }
-          const record =
-            tally.records.find((item) => action.recordId && item.id === action.recordId) ||
-            tally.records.find((item) => {
-              const textNeedle = clean(action.matchText, 120).toLowerCase();
-              const textMatches =
-                !textNeedle ||
-                clean(item.category, 40).toLowerCase().includes(textNeedle) ||
-                clean(item.note, 120).toLowerCase().includes(textNeedle);
-              const dateMatches = !validDate(action.date) || item.date === action.date;
-              const amountMatches =
-                !Number.isFinite(Number(action.amount)) || Number(item.amount) === Number(action.amount);
-              return textMatches && dateMatches && amountMatches;
-            });
+          const record = matchText(tally.records, action.recordId, action.matchText,
+            value=>value.category || '');
           if (!record) return failure(action, "Expense record not found.");
           if (action.type === "tally_delete_expense") {
             tally.records = tally.records.filter((item) => item.id !== record.id);
@@ -761,6 +742,46 @@
     return (Array.isArray(actions) ? actions : []).some((action) => DESTRUCTIVE.has(action?.type));
   }
 
+  // Resolve before prompting, against all local tasks (not a model projection).
+  // Re-resolve after consent so a renamed, replaced or newly ambiguous task
+  // never inherits consent for the original. Keep snapshots in this call only.
+  function bindTodoDeletes(actions, requestedTitles) {
+    if (!actions.some(a => a.type === "todo_delete")) return { actions, unchanged: () => true };
+    const key = value => typeof value === "string" ? value.trim().toLowerCase() : "";
+    function resolve() {
+      const rows = read(KEYS.todo, {}).todos;
+      if (!Array.isArray(rows)) return null;
+      const targets = new Map();
+      for (const action of actions) {
+        if (action.type !== "todo_delete") continue;
+        const byId = action.todoId && rows.find(row => row?.id === action.todoId);
+        const titles = actions.length === 1 && requestedTitles.length ? requestedTitles :
+          [action.matchText || byId?.text];
+        const names = new Set(titles.map(key).filter(Boolean));
+        const matches = rows.filter(row => names.has(key(row?.text)));
+        const target = matches[0];
+        if (matches.length !== 1 || !target.id || targets.has(target.id) ||
+            rows.filter(row => row?.id === target.id).length !== 1 ||
+            (action.todoId && byId !== target) ||
+            (action.matchText && key(action.matchText) !== key(target.text))) return null;
+        targets.set(target.id, target);
+      }
+      return [...targets.values()];
+    }
+    const targets = resolve();
+    if (!targets) return null;
+    const snapshot = JSON.stringify(targets);
+    let index = 0;
+    return {
+      actions: actions.map(action => {
+        if (action.type !== "todo_delete") return action;
+        const target = targets[index++];
+        return { type: "todo_delete", todoId: target.id, matchText: target.text };
+      }),
+      unchanged: () => JSON.stringify(resolve()) === snapshot,
+    };
+  }
+
   /** Dialog text never passes through the DOM translator, so pick it here. */
   function t(en, zh) {
     const i18n = typeof window !== "undefined" ? window.DailySpaceI18n : null;
@@ -785,7 +806,10 @@
       `确认 ${risky.length} 项敏感改动？`
     );
     return `${heading}\n\n${risky
-      .map((action) => `• ${labels[action.type] || action.type.replaceAll("_", " ")}`)
+      .map((action) => {
+        const title = action.type === "todo_delete" && action.matchText;
+        return `• ${labels[action.type] || action.type.replaceAll("_", " ")}${title ? " · " + JSON.stringify(title) : ""}`;
+      })
       .join("\n")}`;
   }
 
@@ -793,10 +817,30 @@
     getSnapshot,
     // Read only the requested stores. Unlike getSnapshot, this does not create
     // default boards, normalize unrelated records or write back to storage.
-    requestContext(scope, today) {
-      return window.DailySpaceAgentSources.select(scope, today, key => key === 'notes'
-        ? window.DailySpaceNotes?.selectedContext?.() || []
-        : read(KEYS[key], null), { client:true });
+    requestContext(scope, today, allowedSources) {
+      return window.DailySpaceAgentSources.select(scope, today, key => {
+        if (!allowedSources.includes(key)) return null;
+        if (key !== 'notes') return read(KEYS[key], null);
+        const raw=read('dayfly-notes-v1',null);
+        if (raw?.localOnly || raw?.visibility==='local-only') return [];
+        const denied=new Set((Array.isArray(raw?.notes)?raw.notes:[]).filter(n=>n?.localOnly || n?.visibility==='local-only').map(n=>n.id));
+        return (window.DailySpaceNotes?.selectedContext?.() || []).filter(n=>!denied.has(n.id));
+      }, {client:true});
+    },
+    todaySchedule(day) {
+      const rows = read(KEYS.calendar, {})?.reminders;
+      if (!Array.isArray(rows)) return [];
+      return rows.filter(r=>r?.date===day && typeof r.text==='string')
+        .map(r=>({text:r.text,startTime:normalizeTime(r.startTime) || ''}))
+        .sort((a,b)=>a.startTime.localeCompare(b.startTime));
+    },
+    citationContext(keys) {
+      const types=new Set(keys.map(key=>key.split(':')[0]));
+      const context={};
+      for (const [type,key] of Object.entries({todo:'todo',card:'planner',reminder:'calendar',expense:'tally'}))
+        if (types.has(type)) context[key]=read(KEYS[key],null);
+      if (types.has('note')) context.notes=window.DailySpaceNotes?.selectedContext?.() || [];
+      return context;
     },
     // Match against the complete local list, not the truncated AI context.
     exactTodos(title) {
@@ -807,6 +851,7 @@
     },
     applyActions,
     needsConfirmation,
+    bindTodoDeletes,
     confirmationText,
     todayIso,
     normalizeRepeat,

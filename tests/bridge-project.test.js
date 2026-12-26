@@ -155,3 +155,71 @@ test('Two accounts only edit their paired roots, releases never reach the model,
   assert.equal((await B.post('state')).status,'unpaired');
   assert.equal((await A.post('state')).jobs.length,1);
 });
+
+test('Codex continuation needs a previous project turn and a matching Mac-approved root before access',async()=>{
+  const prompt='继续 Dayfly 的 Codex 任务';
+  const intent=route(prompt);
+  assert.equal(intent.resume,true);
+  assert.equal(intent.projectName,'Dayfly');
+  assert.equal(intent.project,true);
+  assert.equal(intent.edit,false);
+  assert.equal(intent.tests,false);
+  assert.equal(route('不要继续 Dayfly 的 Codex 任务').blocked,true);
+  for (const prompt of ['Codex 别修改 app.js','Codex 先别 push','Codex 不要修复 app.js','也许修改 app.js']){
+    assert.equal(route(prompt).blocked,true,prompt);
+  }
+  assert.equal(route('继续 Dayfly 的 Codex 任务，修改 app.js').blocked,true);
+  let accesses=0;
+  const job={prompt,chat:randomUUID(),history:[{prompt:'approved',reply:'synthetic'}]};
+  const check=(name,task=job)=>runProject({
+    project:{root:'/synthetic/'+name,list(){accesses++;return [];}},
+    job:task,signal:new AbortController().signal,authorize:async()=>{},
+    ask:async step=>{
+      accesses++;
+      assert.deepEqual(step.input.previousTurns,job.history);
+      assert.deepEqual(step.input.allowed,{edit:false,test:false});
+      return JSON.stringify({action:'answer',answer:'Continued'});
+    }
+  });
+  await assert.rejects(check('Other'),/CHAT_REQUIRED/);
+  await assert.rejects(check('Dayfly',{...job,history:[]}),/CHAT_REQUIRED/);
+  assert.equal(accesses,0);
+  assert.match(await check('Dayfly'),/Continued/);
+  assert.equal(accesses,2);
+});
+
+test('Bridge denies negative edits before the project is touched and never upgrades preview to write or test',async()=>{
+  const router=require('../agent-router');
+  let writes=0,tests=0,accesses=0;
+  const project={list(){accesses++;return ['add.js'];},read(){return {text:'a-b',digest:'test'};},
+    write(){writes++;},test(){tests++;return 'PASS · 1';}};
+  const run=(prompt,ask)=>runProject({project,job:{prompt},signal:new AbortController().signal,ask,authorize:async()=>{}});
+  for (const message of ['Codex 先不修改 demo.js，只看看','先别把 app.js 修改了','先别新增 config.js',
+    '@codex 暂缓修改 app.js','@codex 不打算修改 app.js','@codex 暂缓运行 app.test.js 测试',
+    'Codex 修改 add.js（别保存）','@codex do not edit add.js','Codex 修改 add.js，先别 push，也别执行测试',
+    'Codex 修改 add.js（不实际执行）','@codex edit add.js (no writes)',
+    '@codex 不重构 demo.js','@codex 不能修改 demo.js','Codex 不更新 demo.js','Codex cannot edit demo.js']){
+    const mac=route(message);
+    assert.equal(mac.blocked,true,message);
+    assert.equal(mac.edit||mac.tests,false,message);
+    assert.equal(router.decide({requestId:randomUUID(),message,mac,cloud:true}).decision.route,'clarify',message);
+    await assert.rejects(run(message,steps(read,replace)),/NO_PROJECT_REQUEST/);
+  }
+  assert.equal(accesses,0);
+  for(const message of ['Codex 只读检查 add.js 的修改','修改 add.js 并运行测试（仅预览）',
+    '@codex 修改 add.js，只看看','Codex preview changes and run tests on add.js',
+    'Codex 修改 add.js（仅供参考）','Codex 修改 add.js 的方案可以吗']){
+    const mac=route(message);
+    assert.equal(mac.project,true,message);
+    assert.equal(mac.edit||mac.tests,false,message);
+    assert.match(await run(message,steps(read,replace)),/Incomplete/);
+    assert.match(await run(message,steps({action:'test',path:'add.test.js'})),/Incomplete/);
+  }
+  assert.deepEqual({writes,tests},{writes:0,tests:0});
+  for(const message of ['修改 add.js，先别 push','Codex 修改 add.js，不要推送和部署','Codex edit add.js without pushing']){
+    const mac=route(message);
+    assert.equal(mac.release,false);
+    assert.equal(mac.edit,true);
+    assert.equal(router.decide({requestId:randomUUID(),message,mac,cloud:true}).decision.intent.access,'write',message);
+  }
+});

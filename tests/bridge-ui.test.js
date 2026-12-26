@@ -125,6 +125,7 @@ test('Home routes personal commands and Mac tasks separately on desktop and phon
     assert.doesNotMatch(text,new RegExp((id==='a'?'b':'a')+'-private-reply'));
     assert.equal(await page.locator('[data-mac-turn] strong').evaluate(el=>el.getBoundingClientRect().bottom<=el.nextElementSibling.getBoundingClientRect().top),true);
     await say('明天 15:00 提醒我跑测试');
+    await page.click('.home-commit');
     await page.locator('.home-undo').waitFor();
     await page.click('.home-undo');
     await say('午饭花了 38');
@@ -148,4 +149,95 @@ test('Home routes personal commands and Mac tasks separately on desktop and phon
   }
   await Promise.all([exercise(true,'a'),exercise(false,'b')]);
   assert.deepEqual(errors,[]);
+});
+
+test('Home separates project and text chat, refuses ambiguous continuation and keeps project replies read-only in Toolbox',async t=>{
+  const f=await setup();t.after(f.close);
+  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',
+    args:process.env.CHROMIUM_NO_SANDBOX==='1'?['--no-sandbox']:[]});
+  t.after(()=>browser.close());
+  const post=async(op,data={})=>{
+    const res=await fetch(f.base+'/api/bridge/phone/'+op,{method:'POST',body:JSON.stringify(data),
+      headers:{cookie:f.cookie,origin:f.base,'content-type':'application/json','X-Dayfly-Workspace-Owner':f.owner}});
+    assert.equal(res.status,200);
+    return res.json();
+  };
+  const {code,link}=await post('pair');
+  let digits;
+  const seen=[];
+  const worker=await connect({url:f.base,code,log:s=>{digits=s.match(/(\d{6})$/)?.[1]||digits;},
+    project:{root:'/synthetic/Dayfly',fingerprint:'b'.repeat(64),parents:[],list:()=>['app.js']},
+    approveProject:async owner=>owner===f.owner,
+    codex:{identity:'a'.repeat(64),async account(){},async run(job,signal,step){
+      seen.push(job);
+      return step?JSON.stringify({action:'answer',answer:'project result '+seen.length}):'text result '+seen.length;
+    },close(){}}});
+  t.after(()=>worker.close());
+  await post('confirm',{link,digits});
+  await worker.tick();
+  const ctx=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
+  await ctx.addCookies([{name:'daily_space_session',value:f.cookie.split('=')[1],url:f.base}]);
+  await ctx.addInitScript(user=>{
+    localStorage.setItem('daily-space-language-v1','zh');
+    localStorage.setItem('daily-space-auth-v1',JSON.stringify(user));
+    localStorage.setItem('daily-space-workspace-owner-v1',JSON.stringify({owner:user.email}));
+  },f.user);
+  const page=await ctx.newPage();
+  page.setDefaultTimeout(9000);
+  const sends=[];
+  page.on('request',req=>{if(req.url().endsWith('/api/bridge/phone/send')) sends.push(req.postDataJSON());});
+  await page.route('https://**/*',r=>r.abort());
+  await page.route('**/api/agent/status',r=>r.fulfill({json:{configured:false}}));
+  await page.goto(f.base+'/todo-m.html');
+  await page.tap('.home-chat-open');
+  async function submit(message){
+    await page.fill('.todo-agent-input',message);
+    await page.tap('.todo-agent-send');
+  }
+  async function complete(message,answer){
+    await submit(message);
+    await page.getByText('已排队',{exact:true}).waitFor();
+    assert.equal(await worker.tick(),'done');
+    await page.locator('#todo-agent-messages').getByText(answer).waitFor();
+  }
+  await complete('起草技术选型方案','text result 1');
+  await complete('读取 app.js','project result 2');
+  await submit('@codex 继续');
+  await page.getByText('未发送。请先核对当前会话与项目。',{exact:true}).waitFor();
+  assert.equal(sends.length,2);
+  await complete('继续 Dayfly 的 Codex 任务','project result 3');
+  await complete('Codex 整理会议记录','text result 4');
+  assert.deepEqual(sends.map(row=>row.chat),[null,null,seen[1].chat,null]);
+  assert.equal(new Set(seen.map(row=>row.chat)).size,3);
+  assert.deepEqual(seen.map(row=>row.history.map(h=>h.prompt)),[[],[],['读取 app.js'],[]]);
+  // A second tab on the same pairing has its own active text chat. A newer
+  // job in that tab must never replace this tab's explicit continuation.
+  const second=await ctx.newPage();
+  second.setDefaultTimeout(9000);
+  await second.route('**/*',r=>new URL(r.request().url()).origin===f.base?r.continue():r.abort());
+  await second.route('**/api/agent/status',r=>r.fulfill({json:{configured:false}}));
+  await second.goto(f.base+'/todo-m.html');
+  await second.tap('.home-chat-open');
+  await second.fill('.todo-agent-input','Codex 整理另一份方案');
+  await second.tap('.todo-agent-send');
+  await second.getByText('已排队',{exact:true}).waitFor();
+  assert.equal(await worker.tick(),'done');
+  await second.locator('#todo-agent-messages').getByText('text result 5').waitFor();
+  assert.notEqual(seen[4].chat,seen[3].chat);
+  assert.deepEqual(seen[4].history,[]);
+  await complete('@codex 继续','text result 6');
+  assert.equal(seen[5].chat,seen[3].chat);
+  assert.deepEqual(seen[5].history.map(h=>h.prompt),['Codex 整理会议记录']);
+  assert.doesNotMatch(await page.innerText('#todo-agent-messages'),/text result 5/);
+  assert.doesNotMatch(await second.innerText('#todo-agent-messages'),/text result [46]/);
+  await second.close();
+  await page.goto(f.base+'/tools.html#ghostly-bridge');
+  const card=page.locator('#ghostly-bridge');
+  await card.locator('select').selectOption(seen[1].chat);
+  assert.match(await card.locator('.bridge-log').innerText(),/project result 3/);
+  assert.ok(await card.locator('textarea').isDisabled());
+  assert.ok(await card.locator('.bridge-chat form button').isDisabled());
+  await card.locator('select').selectOption(seen[0].chat);
+  assert.ok(await card.locator('textarea').isEnabled());
+  assert.ok(await card.locator('.bridge-chat form button').isEnabled());
 });

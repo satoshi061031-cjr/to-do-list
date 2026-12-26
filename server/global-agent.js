@@ -1,53 +1,56 @@
-const { route, matchesExpense, appointment, answerOnly } = require('../agent-sources');
-const { chatPrompt, tooLarge, OUTPUT_LIMIT, oversized } = require('./agent-budget');
+const { inspect, isRead, permits } = require('../agent-router');
+const { scope, matchesExpense, appointment, answerOnly } = require('../agent-sources');
+const { chatPrompt, tooLarge, oversized } = require('./agent-budget');
 const DEFAULT_BASE_URL = "https://api.groq.com/openai/v1";
 const REPEAT_UNITS = ["daily", "weekdays", "weekly", "monthly", "yearly"];
 function normalizeRepeatUnit(value) {
   const unit = String(value || "").trim().toLowerCase();
   return REPEAT_UNITS.includes(unit) ? unit : null;
 }
-const DEFAULT_MODEL = "openai/gpt-oss-120b";
+const { getAgentConfig } = require("./agent");
 const MAX_MESSAGE_CHARS = 2000;
 const MAX_ACTIONS = 16;
 const DEFAULT_MODEL_TIMEOUT_MS = 20_000;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_24H = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-const ACTION_TYPES = new Set([
-  "todo_add",
-  "todo_complete",
-  "todo_uncomplete",
-  "todo_update",
-  "todo_delete",
-  "todo_add_category",
-  "planner_add_workspace",
-  "planner_add_column",
-  "planner_update_column",
-  "planner_delete_column",
-  "planner_add_card",
-  "planner_update_card",
-  "planner_complete_card",
-  "planner_uncomplete_card",
-  "planner_move_card",
-  "planner_delete_card",
-  "note_add",
-  "calendar_add_reminder",
-  "calendar_update_reminder",
-  "calendar_delete_reminder",
-  "tally_add_expense",
-  "tally_update_expense",
-  "tally_delete_expense",
-  "tally_set_budget",
-]);
-
-function getAgentConfig() {
-  const apiKey = String(process.env.GROQ_API_KEY || process.env.OPENAI_API_KEY || "").trim();
-  const baseUrl = String(process.env.OPENAI_BASE_URL || DEFAULT_BASE_URL)
-    .trim()
-    .replace(/\/+$/, "");
-  const model = String(process.env.OPENAI_MODEL || DEFAULT_MODEL).trim() || DEFAULT_MODEL;
-  return { apiKey, baseUrl, model };
-}
+const workspace = ['workspaceId','workspaceName'];
+const column = [...workspace,'columnId','columnTitle'];
+const card = [...workspace,'cardId','matchText'];
+const task = ['todoId','matchText'];
+const reminder = ['reminderId','matchText'];
+const expense = ['recordId','matchText','date','amount'];
+const CANDIDATES = {
+  todo_add: ['text','dueDate','dueTime','repeat','categoryName'],
+  calendar_add_reminder: ['text','date','startTime','endTime','priority'],
+  tally_add_expense: ['amount','currency','category','date','note'],
+  note_add: ['body'],
+};
+const ACTION_FIELDS = {
+  ...CANDIDATES,
+  todo_complete: task,
+  todo_uncomplete: task,
+  todo_update: [...task,...CANDIDATES.todo_add],
+  todo_delete: task,
+  todo_add_category: ['name'],
+  planner_add_workspace: ['name'],
+  planner_add_column: [...workspace,'title','emoji'],
+  planner_update_column: [...column,'title','emoji'],
+  planner_delete_column: column,
+  planner_add_card: [...column,'title','note','tags'],
+  planner_update_card: [...card,'title','note','tags'],
+  planner_complete_card: card,
+  planner_uncomplete_card: card,
+  planner_move_card: [...card,'columnId','columnTitle'],
+  planner_delete_card: card,
+  calendar_update_reminder: [...reminder,...CANDIDATES.calendar_add_reminder],
+  calendar_delete_reminder: [...reminder,'date'],
+  tally_add_expense: [...CANDIDATES.tally_add_expense,'scope','fxRate','paidByName','splitAmongNames'],
+  tally_update_expense: [...expense,'category','note'],
+  tally_delete_expense: expense,
+  tally_set_budget: ['budget'],
+};
+const ACTION_TYPES = new Set(Object.keys(ACTION_FIELDS));
 
 function builtInGroq() {
   const { apiKey, baseUrl } = getAgentConfig();
@@ -143,6 +146,7 @@ function normalizeTime(value) {
 }
 
 function optionalNumber(value) {
+  if (value == null) return null;
   const number = Number(value);
   return Number.isFinite(number) ? number : null;
 }
@@ -327,38 +331,13 @@ function normalizeGlobalResult(payload, message = '') {
   return result;
 }
 
-function extractJsonObject(value) {
-  const raw = String(value || "").trim();
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw);
-  } catch (_) {
-    const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
-    if (fenced) {
-      try {
-        return JSON.parse(fenced[1].trim());
-      } catch (_) {
-        return null;
-      }
-    }
-    const start = raw.indexOf("{");
-    const end = raw.lastIndexOf("}");
-    if (start < 0 || end <= start) return null;
-    try {
-      return JSON.parse(raw.slice(start, end + 1));
-    } catch (_) {
-      return null;
-    }
-  }
-}
-
 async function callModel({
   apiKey,
   baseUrl,
   model,
   system,
   user,
-  compact,
+  compact, usage, evidence,
   timeoutMs = DEFAULT_MODEL_TIMEOUT_MS,
 }) {
   const signal = AbortSignal.timeout(timeoutMs);
@@ -372,9 +351,14 @@ async function callModel({
         { role: "user", content: user },
       ],
     };
-    if (compact) body.max_completion_tokens = OUTPUT_LIMIT;
+    if (usage) body.max_completion_tokens = usage.outputLimit;
     if (jsonMode) body.response_format = { type: "json_object" };
-    return fetch(`${baseUrl}/chat/completions`, {
+    const attempt = { ...usage, tokens:'unknown', status:'network_error' };
+    if (evidence) {
+      evidence.attempts.push(attempt);
+      evidence.calls++;
+    }
+    const response = await fetch(`${baseUrl}/chat/completions`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,
@@ -382,21 +366,26 @@ async function callModel({
       },
       body: JSON.stringify(body),
       signal,
+      redirect: 'error',
     });
+    attempt.status = response.status;
+    const data = await response.json().catch(() => ({}));
+    signal.throwIfAborted();
+    const tokens = data?.usage?.total_tokens;
+    if (Number.isSafeInteger(tokens) && tokens >= 0) attempt.tokens = tokens;
+    return {response, data};
   }
 
   try {
-    let response = await request(true);
-    let data = await response.json().catch(() => ({}));
+    let { response, data } = await request(true);
     if (compact && oversized(response.status,data?.error)) {
-      user = compact();
-      if (!user) throw tooLarge();
-      response = await request(true);
-      data = await response.json().catch(() => ({}));
+      const smaller = compact();
+      if (!smaller) throw tooLarge();
+      ({user, usage} = smaller);
+      ({response, data} = await request(true));
     } else if (response.status === 400 && (!compact || data?.error?.param === 'response_format' ||
         /response_format|json_object/i.test(data?.error?.message || ''))) {
-      response = await request(false);
-      data = await response.json().catch(() => ({}));
+      ({response, data} = await request(false));
     }
     if (!response.ok) {
       if (compact && oversized(response.status,data?.error)) throw tooLarge();
@@ -413,18 +402,105 @@ async function callModel({
     return content;
   } catch (error) {
     if (signal.aborted || error?.name === "TimeoutError") {
-      const timeoutError = new Error("Agent model request timed out.");
-      timeoutError.statusCode = 504;
-      throw timeoutError;
+      if (evidence?.attempts.length) evidence.attempts.at(-1).status = 'timeout';
+      throw Object.assign(new Error('Agent model request timed out.'), {code:'AGENT_TIMEOUT',statusCode:504});
+    }
+    if (error?.statusCode) throw error;
+    throw Object.assign(new Error('Model request failed.'),{code:'AGENT_UPSTREAM',statusCode:502});
+  }
+}
+
+// An unscoped message can only produce bounded, editable proposals. Share
+// the schema between prompt construction and validation, never accepting
+// model-selected destinations, permissions, or credentials.
+function classifierPrompt(homeCapture) {
+  return [
+    'Interpret only the submitted message. Reply in its language, JSON only: {"reply":string,"actions":[],"sources":[]}.',
+    'Propose only clearly requested personal additions. If ambiguous ask a question, actions=[]. No other tools, IDs, links or claims of success.',
+    'Preserve dates (YYYY-MM-DD), clocks (HH:MM) and currencies (RM=MYR, 元=CNY). Allowed proposal type and fields:',
+    ...Object.entries(CANDIDATES).filter(([name])=>homeCapture || name!=='note_add')
+      .map(([name,keys])=>name+' {'+keys.join(',')+'}'),
+  ].join('\n');
+}
+
+// Validate the *entire* envelope before compatibility normalization. Never
+// trim an oversized proposal, coerce arbitrary values, or apply only a valid
+// subset of actions when another step is unsupported or unauthorized.
+function validProposals(payload, {classify, homeCapture, prompt}) {
+  if (typeof payload.reply !== 'string' || !Array.isArray(payload.actions) ||
+      payload.actions.length > MAX_ACTIONS || Object.keys(payload).some(k=>!['reply','actions','sources'].includes(k)) ||
+      (Object.hasOwn(payload,'sources') && !(Array.isArray(payload.sources) &&
+        (!classify || !payload.sources.length) && payload.sources.every(s=>typeof s==='string')))) return false;
+  const candidates = classify ? CANDIDATES : ACTION_FIELDS;
+  return payload.actions.every(row=>{
+    if (typeof row?.type !== 'string' || !Object.hasOwn(candidates,row.type) ||
+        (row.type==='note_add' && !homeCapture)) return false;
+    if (row.type.startsWith('planner_') && row.type!=='planner_add_workspace') {
+      const planner = prompt.supplied().planner;
+      const selected = planner?.selectedPlannerId;
+      if (!selected || (row.workspaceId!=null && row.workspaceId!==selected)) return false;
+      if (row.workspaceName!=null && !planner.planners?.some(p=>p?.id===selected && p.name===row.workspaceName)) return false;
+      const board = planner.boards?.[selected];
+      if (!board || (row.columnId!=null && !board.columns.some(c=>c.id===row.columnId)) ||
+          (row.cardId!=null && !board.entries.some(c=>c.id===row.cardId))) return false;
+    }
+    const normalized = normalizeAction(row);
+    if (!normalized || normalized===INVALID_CLOCK) return false;
+    for (const [key, value] of Object.entries(row)) {
+      if (key==='type') continue;
+      if (!candidates[row.type].includes(key)) return false;
+      if (value===null) continue;
+      if (['amount','fxRate','budget'].includes(key)) {
+        if (!Number.isFinite(value) || value<=0) return false;
+        continue;
+      }
+      if (['tags','splitAmongNames'].includes(key)) {
+        if (!Array.isArray(value) || !Array.isArray(normalized[key]) ||
+            normalized[key].length!==value.length || !value.every((s,i)=>typeof s==='string' && s.trim()===normalized[key][i])) return false;
+        continue;
+      }
+      if (typeof value!=='string') return false;
+      if (key==='date' || key==='dueDate') {
+        const day = new Date(value);
+        if (!optionalDate(value) || !Number.isFinite(+day) || day.toISOString().slice(0,10)!==value) return false;
+      }
+      if (key==='startTime' || key==='endTime' || key==='dueTime') {
+        if (!optionalTime(value)) return false;
+      } else if (value.trim()!==normalized[key]) return false;
+    }
+    return true;
+  });
+}
+
+async function runGlobalAgent(input) {
+  const {requestId, localOnly, context} = input;
+  const evidence = typeof requestId==='string' && /^[A-Za-z0-9_-]{1,80}$/.test(requestId)
+    ? {requestId, route:'cloud_llm', calls:0, attempts:[]} : null;
+  try {
+    if (localOnly || context?.localOnly || context?.visibility==='local-only') {
+      throw Object.assign(new Error('Local-only requests cannot use a model service.'),{code:'AGENT_POLICY',statusCode:403});
+    }
+    const result = await infer(input,evidence);
+    if (evidence) {
+      if (!evidence.calls) evidence.route = 'clarify';
+      evidence.result = result.actions.length ? 'proposed' : evidence.calls && result.reply ? 'answered' : 'clarify';
+      result.evidence = evidence;
+    }
+    return result;
+  } catch (error) {
+    if (evidence) {
+      evidence.result = error.code || 'AGENT_UPSTREAM';
+      error.evidence = evidence;
     }
     throw error;
   }
 }
 
-async function runGlobalAgent({ message, context, today, currentPage, conversation, homeCapture = false }) {
+async function infer({ message, context, today, currentPage, conversation, homeCapture = false, allowedSources, device }, evidence) {
   const { apiKey, baseUrl, model } = getAgentConfig();
   if (!apiKey) {
     const error = new Error("dayfly Agent is not configured.");
+    error.code = 'AGENT_UNCONFIGURED';
     error.statusCode = 503;
     throw error;
   }
@@ -432,15 +508,28 @@ async function runGlobalAgent({ message, context, today, currentPage, conversati
   const trimmed = text(message, MAX_MESSAGE_CHARS);
   if (!trimmed) {
     const error = new Error("Message is required.");
+    error.code = 'AGENT_INPUT';
     error.statusCode = 400;
     throw error;
   }
-  const plan = route(trimmed);
+  const plan = inspect(trimmed);
+  if (plan.tool || plan.preview || plan.stop==='ambiguous') return {reply:'Please clarify the requested action.',actions:[]};
   if (plan.stop) return {reply:['negative','cancel'].includes(plan.stop) ? 'No changes made.' : 'Please specify a valid date and time.',actions:[]};
   const todayIso = optionalDate(today) || new Date().toISOString().slice(0, 10);
   const providerConfig = { apiKey,baseUrl,model };
   const extractExpense = plan.expense && baseUrl === DEFAULT_BASE_URL;
-  const system = extractExpense ? [
+  const page = ['calendar','planner','tally','notes','todo','travel','mail','tools'].includes(currentPage) ? currentPage : 'unknown';
+  // Legacy clients may supply records, but unmarked history cannot be
+  // treated as consent. Restrict each follow-up to its granted domains.
+  const granted = key => !device && (allowedSources===undefined ||
+    (Array.isArray(allowedSources) && allowedSources.includes(key)));
+  const history = allowedSources!==undefined && granted('conversation') ? conversation : [];
+  let scoped = scope(trimmed, history, page);
+  if (scoped.turns.length && [...scoped.modules].some(key=>!granted(key))) scoped=scope(trimmed,[],page);
+  if (device) scoped={modules:new Set(),turns:[],message:trimmed};
+  const meeting = appointment(trimmed.replace(/[。!！]$/,''), todayIso);
+  const classify = device || (!scoped.modules.size && !scoped.turns.length && !plan.expense && !meeting);
+  const system = classify ? classifierPrompt(homeCapture) : extractExpense ? [
     'Extract one personal expense proposal. Reply only with JSON {"reply":"","actions":[{"type":"tally_add_expense","amount":number,"currency":"ISO code","date":"YYYY-MM-DD","category":"短中文分类","note":"简短描述"}]}.',
     'Use the corrected exact amount. 元 or 块 means CNY. RM means MYR. Meals are 餐饮. Resolve dates relative to today, default today.',
     'Never apply changes or invent exchange rates. If unclear or multiple, return {"reply":"","actions":[]}.',
@@ -448,28 +537,31 @@ async function runGlobalAgent({ message, context, today, currentPage, conversati
       ? "\nMobile home: also allow note_add {body:string} for explicit private notes (记一下/记笔记). Return a separate action per request, including mixed expenses, calendar reminders and notes. RM means MYR. Never invent a rate. These are proposals only."
       : "");
   const prompt = chatPrompt({
-    system, message:trimmed, today:todayIso, currentPage:text(currentPage, 30) || "unknown", context, conversation,
+    model, system, message:trimmed, today:todayIso, currentPage:classify ? undefined : page,
+    context:classify ? undefined : context, plan:scoped, allowedSources,
   });
-  const content = await callModel({ ...providerConfig, system, user:prompt.user, compact:prompt.compact });
-  const parsed = extractJsonObject(content);
+  const content = await callModel({ ...providerConfig, system, user:prompt.user, compact:prompt.compact, usage:prompt.usage, evidence });
+  let parsed;
+  try { parsed = JSON.parse(content); } catch (_) { /* invalid JSON */ }
   if (!parsed) {
     const error = new Error("The model returned invalid JSON.");
     error.statusCode = 502;
     throw error;
   }
+  if (!validProposals(parsed,{classify,homeCapture,prompt})) {
+    if (device) throw Object.assign(new Error('Unsupported device proposal.'), {code:'AGENT_DEVICE_LIMIT',statusCode:422});
+    return {reply:'',actions:[]};
+  }
   const result = normalizeGlobalResult(parsed, trimmed);
-  if (plan.readOnly && result.actions.length) return {reply:'', actions:[]};
+  if (isRead(trimmed,plan) && result.actions.length) return {reply:'', actions:[]};
   if (plan.onlyAction && (!Array.isArray(parsed.actions) || parsed.actions.length !== 1 ||
       result.actions[0]?.type !== plan.onlyAction)) return {reply:'',actions:[]};
   // Preserve the user's local day, time and place even when Groq chooses
   // todo_add. Never turn an empty, mixed or destructive result into an add.
   const single = Array.isArray(parsed.actions) && parsed.actions.length === 1 && result.actions.length === 1;
-  if (!plan.readOnly && !plan.onlyAction && !plan.expense) {
-    const meeting = appointment(trimmed.replace(/[。!！]$/,''), todayIso);
-    if (meeting) {
-      if (!single || !['todo_add','calendar_add_reminder'].includes(result.actions[0].type)) return {reply:'',actions:[]};
-      return {reply:'',actions:[{type:meeting.type,text:meeting.text,date:meeting.date,startTime:meeting.startTime}]};
-    }
+  if (!plan.readOnly && !plan.onlyAction && !plan.expense && meeting) {
+    if (!single || !['todo_add','calendar_add_reminder'].includes(result.actions[0].type)) return {reply:'',actions:[]};
+    return {reply:'',actions:[{type:meeting.type,text:meeting.text,date:meeting.date,startTime:meeting.startTime}]};
   }
   if (plan.expense) {
     const row = result.actions[0];
@@ -479,10 +571,14 @@ async function runGlobalAgent({ message, context, today, currentPage, conversati
     if (!single || !matchesExpense(plan.expense,result.actions,todayIso)) return {reply:'',actions:[]};
     result.actions[0].fxRate = null;
   }
+  // Bind every model step to the final context, including after a smaller
+  // retry. A source grant can only narrow the scope derived from the message.
+  const decision = {
+    route:'cloud_llm', intent:{access:isRead(trimmed,plan)?'read':'draft'},
+    allowedSources:[...scoped.modules].filter(granted),
+  };
+  if (!permits(decision,result.actions,prompt.supplied(),trimmed)) return {reply:'',actions:[]};
   if (result.sources) result.sources = result.sources.filter(prompt.cited);
-  if (!homeCapture && result.actions.some(a => a.type === "note_add")) {
-    return {reply:"Open the mobile home assistant to save a note.",actions:[]};
-  }
   return result;
 }
 

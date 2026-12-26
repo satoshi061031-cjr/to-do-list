@@ -214,7 +214,7 @@ test('Home Agent draft boundaries', async t=>{
   await t.test('a stale model response cannot claim more than its verified action',async t=>{
     const page=await fixture(t,'帮忙处理阅读计划',model('已为您添加待办并设置提醒。',[
       {type:'todo_add',text:'阅读'},
-    ]),false);
+    ]),false,p=>p.once('dialog',d=>d.accept()));
     assert.equal(await page.innerText('.todo-agent-msg-assistant'),'已执行 1 项改动。');
     const [events,tasks]=await records(page);
     assert.deepEqual(events,[]);
@@ -240,15 +240,15 @@ test('Home Agent draft boundaries', async t=>{
     assert.match(await page.innerText('.todo-agent-msg-assistant'),/今天已完成 0 项任务。/);
     assert.deepEqual(await records(page),[[],[]]);
   });
-  await t.test('partial execution reports actual counts instead of claiming all succeeded',async t=>{
+  await t.test('an unresolved second step cannot authorize even a partial write',async t=>{
     const page=await fixture(t,'添加阅读并完成另一项任务',model('全部完成。',[
       {type:'todo_add',text:'阅读',dueDate:null},
       {type:'todo_complete',matchText:'missing'},
     ]),false);
     const reply=await page.innerText('.todo-agent-msg-assistant');
     assert.doesNotMatch(reply,/全部完成/);
-    assert.match(reply,/已执行 1 项改动。 未执行项数：1/);
-    assert.deepEqual((await records(page))[1].map(task=>task.text),['阅读']);
+    assert.match(reply,/未执行/);
+    assert.deepEqual(await records(page),[[],[]]);
   });
   await t.test('a failed apply never presents a model success as a receipt',async t=>{
     const page=await fixture(t,'把不存在的任务标为完成',model('已完成任务。',[{type:'todo_complete',matchText:'missing'}]),false);
@@ -279,12 +279,14 @@ test('Home Agent draft boundaries', async t=>{
     assert.deepEqual(await times(),[]);
   });
   await t.test('missing stores can create and undo one linked reminder',async t=>{
-    const page=await fixture(t,'明天下午三点提醒我交作业',null,false,p=>p.evaluate(()=>{
+    const page=await fixture(t,'明天下午三点提醒我交作业',null,true,p=>p.evaluate(()=>{
       localStorage.removeItem('todo-app-v2');
       localStorage.removeItem('calendar-app-v1');
     }));
     const read=()=>page.evaluate(()=>[JSON.parse(localStorage.getItem('todo-app-v2'))?.todos,
       JSON.parse(localStorage.getItem('calendar-app-v1'))?.reminders]);
+    assert.deepEqual(await read(),[undefined,undefined]);
+    await page.click('.home-commit');
     const [tasks,events]=await read();
     assert.equal(events?.length,1);
     assert.equal(tasks?.length,1);
@@ -306,10 +308,11 @@ test('Home Agent draft boundaries', async t=>{
   await t.test('malformed stored tasks still block reminder creation without losing data',async t=>{
     const read=p=>p.evaluate(()=>['todo-app-v2','calendar-app-v1'].map(k=>localStorage.getItem(k)));
     let before;
-    const page=await fixture(t,'明天下午三点提醒我交作业',null,false,async p=>{
+    const page=await fixture(t,'明天下午三点提醒我交作业',null,true,async p=>{
       await p.evaluate(()=>localStorage.setItem('todo-app-v2',JSON.stringify({todos:{legacy:true}})));
       before=await read(p);
     });
+    await page.click('.home-commit');
     assert.match(await page.innerText('#todo-agent-messages'),/变更/);
     assert.deepEqual(await read(page),before);
   });
@@ -473,6 +476,7 @@ test('mobile Agent handles explicit completion and fits the visible keyboard vie
     assert.ok(home.y+home.height<=456,JSON.stringify(home));
     await page.fill('.todo-agent-input','明天下午四点提醒我复习');
     await page.press('.todo-agent-input','Enter');
+    await page.click('.home-commit');
     await page.waitForSelector('.home-undo');
     for(const [height,top] of [[456,0],[356,95],[844,0]]){
       await keyboard(height,top);

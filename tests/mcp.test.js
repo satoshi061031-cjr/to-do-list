@@ -565,7 +565,101 @@ test("Codex proposes time blocks without changing tasks and retries return the s
   assert.equal(first.structuredContent.items[0].start, "10:30");
   assert.equal(stored("todo-app-v2").todos[1].plannedDate, undefined);
   const rev = revision();
-  assert.deepEqual((await call("propose_day_plan", input)).structuredContent, first.structuredContent);
+  const retry = await call("propose_day_plan", input);
+  assert.deepEqual(retry.structuredContent, first.structuredContent);
   assert.equal(revision(), rev);
+  const events = require("../agent-router").evidence();
+  const trace = result => events.find(event => event.requestId === result._meta["ghostly/requestId"]);
+  assert.equal(trace(first).intent.access, "draft");
+  assert.deepEqual(trace(first).calls, ["mcp_tool", "write"]);
+  assert.deepEqual(trace(retry).calls, ["mcp_tool"]);
   assert.equal((await call("propose_day_plan", { ...input, duration_minutes: 30 })).isError, true);
+});
+
+test("MCP Router V1 rejects undeclared tools and arguments before reading data, emits only scoped metadata", async () => {
+  const Router = require("../agent-router");
+  const { store, issued, call, rpc, logs, revision } = fixture();
+  let reads = 0;
+  const load = store.getSnapshot;
+  store.getSnapshot = async user => { reads++; return load(user); };
+  const evidence = result => Router.evidence().find(event => event.requestId === result._meta["ghostly/requestId"]);
+  for (const name of ["constructor", "write_private_raw_MARKER", "delete_task"]) {
+    assert.equal((await rpc("tools/call", { name, arguments: {} })).error.code, -32602);
+  }
+  const forged = await call("list_tasks", { view: "today", allowedSources: ["tally"], owner: "b@example.test" });
+  assert.equal(forged.isError, true);
+  assert.equal(evidence(forged).result, "denied");
+  assert.deepEqual(evidence(forged).calls, []);
+  assert.equal(reads, 0);
+  const listed = await call("list_tasks", { view: "today" });
+  assert.equal(listed.structuredContent.total, 2);
+  assert.equal(reads, 1);
+  const event = evidence(listed);
+  assert.equal(event.route, "mcp_tool");
+  assert.deepEqual(event.allowedSources, ["todo"]);
+  assert.deepEqual(event.calls, ["mcp_tool"]);
+  assert.equal(event.result, "ok");
+  store.upsertSnapshot = async () => { throw new Error("private_raw_MARKER " + issued.token); };
+  const failed = await call("add_expense", { amount: 3, note: "private_raw_MARKER" });
+  assert.equal(failed.isError, true);
+  assert.deepEqual(evidence(failed).allowedSources, ["tally"]);
+  assert.equal(evidence(failed).result, "error");
+  assert.deepEqual(evidence(failed).calls, ["mcp_tool"]);
+  assert.notEqual(event.requestId, evidence(failed).requestId);
+  assert.equal(revision(), 3);
+  assert.doesNotMatch(JSON.stringify([Router.evidence(), logs]), /private_raw_MARKER|dfm_|example\.test|Send the invoice/);
+});
+
+test("MCP Router V1 blocks duplicate batch ids before execution and rechecks the active key per operation", async () => {
+  const { store, send, revision } = fixture();
+  const op = (id, name, args) => ({ jsonrpc: "2.0", method: "tools/call", id, params: { name, arguments: args } });
+  const add = op(1, "add_task", { text: "single" });
+  assert.equal((await send([add, add])).json.error.code, -32600);
+  assert.equal(revision(), 3);
+  // Revoke between two reads that would share the same cached snapshot.
+  let authorizations = 0;
+  const validKey = store.keys.get(USER);
+  store.getMcpKey = () => (++authorizations <= 2) ? validKey : null;
+  const batch = await send([op(1, "list_tasks", {}), op(2, "list_expenses", {})]);
+  assert.equal(batch.json[0].result.structuredContent.total, 2);
+  assert.equal(batch.json[1].result.isError, true);
+  assert.equal(batch.json[1].result.structuredContent, undefined);
+  assert.match(batch.json[1].result.content[0].text, /not active/);
+  const fx = fixture({ fetchRate: async () => { fx.store.keys.delete(USER); return 7; } });
+  const result = await fx.call("add_expense", { amount: 1, currency: "USD" });
+  assert.equal(result.isError, true);
+  assert.match(result.content[0].text, /not active/);
+  assert.equal(fx.revision(), 3);
+  assert.equal(fx.stored("tally-book-v1").records.length, 4);
+});
+
+test("MCP opt-in write IDs stop concurrent and later replays only within the authorized account and key", async () => {
+  const { store, mcp, send, revision } = fixture();
+  const uid = crypto.randomUUID();
+  const request = (id, requestId = uid) => ({
+    jsonrpc: "2.0", method: "tools/call", id,
+    params: { name: "add_task", arguments: { text: "Private fixture" }, _meta: { "ghostly/requestId": requestId } },
+  });
+  assert.equal((await send(request(1, "bad-id"))).json.error.code, -32602);
+  assert.equal(revision(), 3);
+  const pair = await Promise.all([send(request(1)), send(request(2, uid.toUpperCase()))]);
+  const results = pair.map(response => response.json.result);
+  assert.equal(results.filter(result => result.structuredContent?.task).length, 1);
+  assert.equal(results.filter(result => result.isError).length, 1);
+  assert.ok(results.every(result => result._meta["ghostly/requestId"] === uid));
+  const repeated = (await send(request(3))).json.result;
+  assert.equal(repeated.isError, true);
+  assert.match(repeated.content[0].text, /Duplicate write/);
+  assert.equal(revision(), 4);
+
+  const other = mcp.issueKey("b@example.test", "UTC");
+  store.keys.set("b@example.test", other.keyId);
+  assert.ok((await send(request(1), { pathKey: other.token })).json.result.structuredContent.task);
+  assert.equal(store.rows.get("b@example.test").revision, 1);
+  assert.equal(revision(), 4);
+  const rotated = mcp.issueKey(USER, "UTC");
+  store.keys.set(USER, rotated.keyId);
+  assert.equal((await send(request(1))).status, 401);
+  assert.ok((await send(request(1), { pathKey: rotated.token })).json.result.structuredContent.task);
+  assert.equal(revision(), 5);
 });

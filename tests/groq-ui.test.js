@@ -221,7 +221,7 @@ test('Home scopes requests before POST, preserves retries and never executes a f
     assert.deepEqual(await read(),baseline);
     assert.equal(posts.length,0);
   }
-  for (const message of ['中午12点在square吃饭吗？','下周有什么事？','今天的待办呢？','今天日历有什么？']) {
+  for (const message of ['中午12点在square吃饭吗？','下周有什么事？','今天的待办呢？','请分析今天日历的冲突']) {
     await send(message);
     assert.equal(posts.at(-1).message,message);
     assert.equal(await page.inputValue('.todo-agent-input'),message);
@@ -288,6 +288,8 @@ test('desktop command bar blocks unsafe fallthrough and checks Groq candidates b
   assert.match(await send('昨天花了多少钱？'),/个人支出.*32\.00/);
   assert.equal(posts.length,0);
   assert.match(await send('今天有哪些日程？'),/未执行修改/);
+  assert.equal(posts.length,0);
+  assert.match(await send('帮我分析今天的日程'),/未执行修改/);
   assert.match(await send('无效模型返回时间'),/未执行修改/);
   assert.match(await send('删掉昨天116元的记账'),/未执行修改/);
   assert.ok(posts.at(-1).context.tally);

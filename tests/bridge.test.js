@@ -102,3 +102,61 @@ test('Phone requests require a matching session and origin, logout retires a pen
   await f.api('/api/auth/logout',{});
   assert.equal((await (await post('state')).json()).status,'unpaired');
 });
+
+test('Home resumes an existing scoped Bridge chat only; polling and replay omit other prompts and replies',t=>{
+  const db=new DatabaseSync(':memory:');
+  t.after(()=>db.close());
+  const {run}=createBridge(db);
+  const phone=(op,fields={})=>run('phone','synthetic',op,{home:true,...fields});
+  const {link,code}=phone('pair');
+  const identity='a'.repeat(64);
+  const {key,digits}=run('mac','','redeem',{code,identity,name:'Mac',project:'b'.repeat(64),parents:[]});
+  const mac=(op,fields={})=>run('mac','Bearer '+key,op,{identity,...fields});
+  phone('confirm',{link,digits});
+  mac('claim');
+  const create=(prompt,projectTask)=>{
+    const sent=phone('send',{link,nonce:randomUUID(),prompt,projectTask});
+    const {job}=mac('claim');
+    mac('finish',{id:job.id,reply:'reply '+prompt});
+    return sent.active;
+  };
+  const other=create('other text',false);
+  const chat=create('读取 add.js',true);
+  const body={link,projectTask:true,prompt:'继续 Dayfly 的 Codex 任务',nonce:randomUUID()};
+  for(const target of [undefined,randomUUID(),other]){
+    assert.throws(()=>phone('send',{...body,chat:target}),{code:'CHAT_REQUIRED'});
+  }
+  assert.throws(()=>phone('send',{...body,projectTask:false,chat:other}),{code:'CHAT_REQUIRED'});
+  assert.throws(()=>phone('send',{...body,prompt:'不要继续 Dayfly 的 Codex 任务',chat}),{code:'CLARIFY'});
+  assert.equal(mac('claim').job,null);
+  for (const prompt of ['Codex 先不修改 demo.js，只看看','先别把 app.js 修改了',
+    '先别新增 config.js','@codex 暂缓修改 app.js','@codex 不打算修改 app.js','@codex 暂缓运行 app.test.js 测试']){
+    assert.throws(()=>phone('send',{...body,prompt,chat}),{code:'CLARIFY'});
+  }
+  const rejectMode=(chat,prompt,projectTask)=>assert.throws(
+    ()=>phone('send',{link,chat,prompt,projectTask,nonce:randomUUID()}),{code:'CHAT_REQUIRED'});
+  rejectMode(other,'读取 add.js',true);
+  rejectMode(chat,'起草技术选型方案',false);
+  rejectMode(chat,'@codex 继续',false);
+  const legacy=create('legacy text',false);
+  const legacyProject=create('读取 legacy.js',true);
+  db.prepare('UPDATE bridge_jobs SET chat=? WHERE chat=?').run(legacy,legacyProject);
+  rejectMode(legacy,'@codex 继续',false);
+  rejectMode(legacy,body.prompt,true);
+  assert.equal(mac('claim').job,null);
+  const pending=phone('send',{...body,chat});
+  assert.equal(pending.active,chat);
+  const {job}=mac('claim');
+  assert.equal(job.requestId,body.nonce);
+  assert.equal(job.chat,chat);
+  assert.deepEqual(job.history.map(item=>({...item})),[{prompt:'读取 add.js',reply:'reply 读取 add.js'}]);
+  mac('finish',{id:job.id,reply:'continued'});
+  assert.deepEqual(phone('state').jobs,[]);
+  assert.deepEqual(phone('state',{link,chat:other,id:job.id}).jobs,[]);
+  const result=phone('state',{link,chat,id:job.id});
+  assert.deepEqual(JSON.parse(JSON.stringify(result.jobs)),[{id:job.id,chat,state:'done',reply:'continued'}]);
+  assert.deepEqual(phone('send',{...body,chat}).jobs,result.jobs);
+  assert.equal(mac('claim').job,null);
+  phone('forget',{link,chat});
+  assert.throws(()=>phone('send',{...body,chat}),{code:'CHAT_REQUIRED'});
+});

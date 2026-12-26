@@ -1,6 +1,7 @@
 // The HTTP server never runs Codex. Phone sessions and Mac credentials use
 // separate endpoints. A conversation belongs to a binding, not just a user ID.
 const { createHash, randomBytes, randomInt, randomUUID } = require('node:crypto');
+const route = require('../bridge-intent');
 const { createAgentLimiter } = require('./agent-limiter');
 const hash = value => createHash('sha256').update(value).digest('hex');
 const secret = () => randomBytes(32).toString('base64url');
@@ -43,18 +44,26 @@ function createBridge(db, { now = Date.now } = {}) {
     db.prepare(`UPDATE bridge_jobs SET state='expired' WHERE
       (state='queued' AND created<=?) OR (state='running' AND started<=?)`).run(now()-minute,now()-3*minute);
   }
-  function view(owner) {
+  function view(owner, scope) {
     const link = get(owner);
     if (!link) return {owner, status:'unpaired'};
     const common = {owner, link:link.id, name:link.name, project:Boolean(link.project), expires:link.expires};
     if (link.pairing) return {...common,status:'pairing'};
     if (link.verification) return {...common,status:'verify'};
-    const jobs = db.prepare('SELECT id,chat,prompt,state,reply,created FROM bridge_jobs WHERE link=? ORDER BY rowid').all(link.id);
+    // Home only needs pairing status and the current result. Keep the full
+    // history view exclusively for the explicit Bridge conversation picker.
+    if (scope?.home === true) {
+      const jobs = scope.id && scope.link===link.id && uuid(scope.chat) && uuid(scope.id)
+        ? db.prepare('SELECT id,chat,state,reply FROM bridge_jobs WHERE link=? AND chat=? AND id=?')
+          .all(link.id,scope.chat,scope.id) : [];
+      return {...common,status:online(link)?'online':'offline',jobs};
+    }
+    const jobs = db.prepare('SELECT id,chat,prompt,state,reply,created,projectTask FROM bridge_jobs WHERE link=? ORDER BY rowid').all(link.id);
     return {...common,status:online(link)?'online':'offline',jobs};
   }
   function phone(owner, op, body) {
     const link = get(owner);
-    if (op === 'state') return view(owner);
+    if (op === 'state') return view(owner,body);
     if (op === 'pair') {
       if (link) invalid('CHANGED',409);
       const code = randomBytes(16).toString('hex');
@@ -77,20 +86,31 @@ function createBridge(db, { now = Date.now } = {}) {
       const projectTask=body.projectTask===true ? 1 : 0;
       if (projectTask && !link.project) invalid('PROJECT_REQUIRED',403);
       if (!uuid(body.nonce) || typeof body.prompt !== 'string' || !body.prompt.trim() || body.prompt.length>2000) invalid();
+      const intent=route(body.prompt);
+      if (intent?.blocked) invalid('CLARIFY',400);
+      if (intent?.resume && (!uuid(body.chat) || intent.project!==Boolean(projectTask) ||
+          !db.prepare("SELECT 1 FROM bridge_jobs WHERE link=? AND chat=? AND projectTask=? AND state='done'")
+            .get(link.id,body.chat,projectTask))) invalid('CHAT_REQUIRED',403);
       const existing = db.prepare('SELECT * FROM bridge_jobs WHERE link=? AND nonce=?').get(link.id,body.nonce);
       if (existing) {
         if (existing.projectTask!==projectTask || body.prompt.trim()!==existing.prompt || (body.chat && body.chat!==existing.chat)) invalid('CHANGED',409);
-        return {...view(owner),active:existing.chat};
+        return {...view(owner,{home:body.home,link:link.id,chat:existing.chat,id:existing.id}),active:existing.chat};
       }
       if (!online(link)) invalid('OFFLINE',409);
-      if (body.chat != null && (!uuid(body.chat) ||
-          !db.prepare('SELECT 1 FROM bridge_jobs WHERE link=? AND chat=?').get(link.id,body.chat))) invalid('NOT_FOUND',404);
+      if (body.chat != null) {
+        if (!uuid(body.chat)) invalid('NOT_FOUND',404);
+        const modes=db.prepare('SELECT DISTINCT projectTask FROM bridge_jobs WHERE link=? AND chat=?').all(link.id,body.chat);
+        if (!modes.length) invalid('NOT_FOUND',404);
+        // A legacy mixed conversation remains readable, but must not seed
+        // new work in either mode. Never choose a mode from older turns.
+        if (modes.length!==1 || modes[0].projectTask!==projectTask) invalid('CHAT_REQUIRED',403);
+      }
       if (db.prepare("SELECT 1 FROM bridge_jobs WHERE link=? AND state IN ('queued','running')").get(link.id)) invalid('BUSY',409);
       if (db.prepare('SELECT count(*) AS n FROM bridge_jobs WHERE link=?').get(link.id).n>=50) invalid('LIMIT',429);
-      const chat = body.chat ?? randomUUID();
+      const chat = body.chat ?? randomUUID(), id = randomUUID();
       db.prepare("INSERT INTO bridge_jobs(id,link,chat,nonce,prompt,created,projectTask,state) VALUES (?,?,?,?,?,?,?,'queued')")
-        .run(randomUUID(),link.id,chat,body.nonce,body.prompt.trim(),now(),projectTask);
-      return {...view(owner),active:chat};
+        .run(id,link.id,chat,body.nonce,body.prompt.trim(),now(),projectTask);
+      return {...view(owner,{home:body.home,link:link.id,chat,id}),active:chat};
     }
     if (op === 'cancel') {
       if (!uuid(body.id) || !db.prepare("UPDATE bridge_jobs SET state='cancelled' WHERE link=? AND id=? AND state IN ('queued','running')")
@@ -99,7 +119,7 @@ function createBridge(db, { now = Date.now } = {}) {
       if (!uuid(body.chat) || !db.prepare('DELETE FROM bridge_jobs WHERE link=? AND chat=?').run(link.id,body.chat).changes)
         invalid('NOT_FOUND',404);
     } else invalid();
-    return view(owner);
+    return view(owner,body);
   }
   function mac(op, token, body) {
     if (op === 'redeem') {
@@ -129,7 +149,7 @@ function createBridge(db, { now = Date.now } = {}) {
     db.prepare('UPDATE bridge_links SET seen=? WHERE id=?').run(now(),link.id);
     if (op === 'claim') {
       const job = db.prepare(`UPDATE bridge_jobs SET state='running',started=? WHERE link=? AND state='queued'
-        RETURNING id,chat,prompt,projectTask`).get(now(),link.id);
+        RETURNING id,chat,prompt,projectTask,nonce AS requestId`).get(now(),link.id);
       if (!job) return {job:null};
       const history = db.prepare(`SELECT prompt,reply FROM bridge_jobs WHERE link=? AND chat=? AND projectTask=? AND state='done'
         ORDER BY rowid DESC LIMIT 5`).all(link.id,job.chat,job.projectTask).reverse();

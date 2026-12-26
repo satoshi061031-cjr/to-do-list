@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dayfly-v383-paper-drafts';
+const CACHE_NAME = 'dayfly-v385-router-guards';
 const SCOPE_PATH = new URL(self.registration.scope).pathname.replace(/\/$/, '');
 const withScope = (path) => `${SCOPE_PATH}${path}`;
 const urlsToCache = [
@@ -86,6 +86,7 @@ const urlsToCache = [
   '/record-history.js',
   '/record-history.css',
   '/agent-sources.js',
+  '/agent-router.js',
   '/workspace-tools.js',
   '/trip-expenses.js',
   '/task-details.js',

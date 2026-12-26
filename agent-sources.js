@@ -93,8 +93,10 @@
     const negative = /不(?:要|必|用|想|需要|打算|再|去|在|吃|开会|记|添加|安排|提醒|执行|保存|创建|做|加|改|删|标记)|无需|禁止|暂不|先不|先别|并非|请勿|(?:别|勿)(?:再|帮|给|把|替|去|在|记|加|删|改|安排|提醒|标记|创建|添加)|没(?:有)?(?:花|消费|支付|让|说要|打算)|未支付/;
     const compact = text.replace(/\s/g,'');
     if (negative.test(compact) || /\b(?:don['’]?t|do\s+not|never|not|didn['’]?t)\b/i.test(text)) return {stop:'negative'};
-    if (/待定|还没(?:有)?(?:确|决|想好|定)|(?:时间|日期|几点|哪天).{0,5}(?:没定|不定|未定|未确定|不确定|不清楚|再说)|\b(?:tbd|time undecided|time unknown)\b/i.test(text)) return {stop:'missing'};
+    if (/待定|过几天|某一天|哪天再说|\bsomeday\b|还没(?:有)?(?:确|决|想好|定)|(?:时间|日期|几点|哪天).{0,5}(?:没定|不定|未定|未确定|不确定|不清楚|再说)|\b(?:tbd|time undecided|time unknown)\b/i.test(text)) return {stop:'missing'};
     if (invalidClock(text)) return {stop:'invalid'};
+    // Never silently turn a date we cannot resolve into an unbounded search.
+    if (modulesFor(text).size && unsupportedRange(text)) return {stop:'missing'};
     const total = text.match(/^(?:请问|帮我查一下)?(昨天|今天|前天)(?:我|的)?(?:一共|总共)?(?:花了?|消费了?|支出了?)(?:多少(?:钱|元)?)[?。]?$/);
     if (total) return {readOnly:true, totalOffset:({今天:0,昨天:-1,前天:-2})[total[1]]};
     if (/\?|(?:吗|呢|么)[。!]?$|是否|多少钱|花了多少|^(?:请问|怎么|如何|为什么|查询|统计)|^(?:how|what|when|where|who|why|did)\b/i.test(text)) return {readOnly:true};
@@ -128,37 +130,67 @@
     if (/日历|日程|提醒|安排|会议|预约|有空|空档|\b(calendar|reminders?|remind|schedule|meetings?|plan)\b/i.test(message)) modules.add('calendar');
     if (/记账|账本|账单|分账|消费|支出|开销|预算|花[费了多]|分摊|流水|\b(tally|budget|expenses?|spend|spent|spending|split)\b/i.test(message)) modules.add('tally');
     if (/项目|看板|卡片|\b(projects?|boards?|cards?|planner)\b/i.test(message)) modules.add('planner');
-    if (/笔记|速记|\bnotes?\b/i.test(message)) modules.add('notes');
+    if (/笔记|速记|资料|来源|\b(?:notes?|sources?)\b/i.test(message)) modules.add('notes');
     return modules;
+  }
+
+  const followUp = /^(?:继续|刚才|那|还有|上面|前面|它|这[个些条笔]|改[成为到]|再[看说给]|接着|换成)|(?:前天|昨天|明天|今天|后天)呢|\b(continue|what about|how about|that one|those|tell me more|instead)\b/i;
+  function ledgerFor(message) {
+    if (!/分账|分摊|共享账本|\b(shared|split)\b/i.test(message)) return 'personal';
+    const personal = /(?<![几两一二三四五六七八九十\d])个人|私人|\bpersonal\b/i;
+    const combine = /对比|比较|合并|合计|和|与|及|、|以及|\b(and|both|compare|combined|vs)\b/i;
+    return personal.test(message) && combine.test(message) ? 'both' : 'shared';
+  }
+
+  // Never skip over a local or legacy turn to recover an older cloud topic.
+  // Only a follow-up itself may depend on one more contiguous antecedent.
+  function previous(history) {
+    const turns = [];
+    if (Array.isArray(history)) for (const turn of history.slice(-2).reverse()) {
+      if (!shareable(turn) || turn.localOnly !== false ||
+          typeof turn.question !== 'string' || typeof turn.answer !== 'string') break;
+      const {question,answer} = turn;
+      const topics = modulesFor(question);
+      // Selections can change between turns. Never replay their former contents.
+      if (topics.has('planner') || topics.has('notes')) return [];
+      turns.unshift({question,answer,localOnly:false});
+      if (topics.size || !followUp.test(question)) break;
+    }
+    return turns;
   }
 
   function scope(message, history, page) {
     const plan = route(message);
     if (plan.stop || plan.expense) return {modules:new Set(), turns:[], message:''};
-    const follow = /^(?:继续|刚才|那|还有|上面|前面|它|这[个些条笔]|改[成为到]|再[看说给]|接着|换成)|(?:昨天|明天|今天)呢|\b(continue|what about|how about|that one|those|tell me more|instead)\b/i.test(message);
-    let turns = !follow || !Array.isArray(history) ? [] : history.slice(-2).map(turn => ({
-      question: typeof turn?.question === 'string' ? turn.question.slice(0, 500) : '',
-      answer: typeof turn?.answer === 'string' ? turn.answer.slice(0, 700) : '',
-    }));
-    // Keep one previous exchange, plus its immediate antecedent only if needed.
-    if (turns.length > 1 && modulesFor(turns.at(-1).question).size) turns = turns.slice(-1);
-    let modules = modulesFor(message);
+    const modules = modulesFor(message);
     if (plan.onlyAction) modules.add('tally');
-    if (!modules.size) {
-      for (const turn of turns.slice().reverse()) {
-        modules = modulesFor(turn.question);
-        if (modules.size) break;
-      }
-    }
     if (!modules.size && /这些|这里|这页|这一页|上面|\b(this page|these items)\b/i.test(message) &&
         ['todo','tally','calendar','planner','notes'].includes(page)) modules.add(page);
-    // Self-contained additions do not need existing records.
+    // Self-contained additions do not need existing records or previous turns.
     if (!plan.onlyAction && /^(?:请)?(?:帮我)?(?:新增|添加|创建|记一笔|记账|提醒我|记一下)|^(?:add|create|log|remind me)\b/i.test(message)
-        && !/修改|删除|已有|冲突|空档|根据|分账|看板|项目|上次|刚才|[?？]|\b(from|existing|split|board|project)\b/i.test(message)) modules.clear();
-    return { modules, turns, message };
+        && !/修改|删除|已有|冲突|空档|根据|分账|看板|项目|上次|刚才|[?？]|\b(from|existing|split|board|project)\b/i.test(message))
+      return {modules:new Set(),turns:[],message};
+    // A board's task cards are the project source. Never join the global list.
+    if (modules.has('planner')) modules.delete('todo');
+    const turns = followUp.test(message) ? previous(history) : [];
+    let ledger = ledgerFor(message);
+    if (turns.length) {
+      const prior = turns[0].question;
+      const topics = modulesFor(prior);
+      const implicit = modules.size === 0;
+      if (implicit) {
+        for (const key of topics) modules.add(key);
+        if (topics.has('tally') && !/个人|私人|\bpersonal\b/i.test(message)) ledger = ledgerFor(prior);
+      }
+      // A multi-domain answer cannot be safely split to serve a narrower query.
+      if (topics.size !== modules.size || [...topics].some(key=>!modules.has(key)) ||
+          (topics.has('tally') && ledger !== ledgerFor(prior))) turns.length = 0;
+    }
+    return {modules,turns,message,ledger};
   }
 
-  const list = rows => Array.isArray(rows) ? rows.filter(row => row && typeof row === 'object') : [];
+  const shareable = row => row && typeof row === 'object' && !row.localOnly && row.visibility !== 'local-only';
+  const list = rows => Array.isArray(rows) ? rows.filter(shareable) : [];
   function fields(row, names) {
     const result = {};
     for (const key of names.split(' ')) {
@@ -169,19 +201,87 @@
     return result;
   }
 
-  function requestedDay(message, today) {
-    const days = message.match(/\d{4}-\d\d-\d\d|昨天|今天|明天|\b(today|tomorrow|yesterday)\b/gi);
-    if (days?.length !== 1 || /以来|之前|之后|最近|本[周月]|这[周月]|\b(since|until|before|after|week|month)\b/i.test(message)) return '';
-    if (/^\d/.test(days[0])) return days[0];
+  const dayExpression = /\d{4}-\d\d-\d\d|(?:(?:\d{4}|去|今|明)年)?[\d一二三四五六七八九十]{1,2}月[\d一二三四五六七八九十]{1,3}[日号]|大后天|后天|前天|[昨今明][天日早晚]|(?:下下?|上|这|本)?(?:周|星期|礼拜)(?:[一二三四五六天]|日(?!程|历))|[\d一二两三四五六七八九十]{1,3}天[前后]|\b(?:in \d{1,3} days?|\d{1,3} days? ago|day after tomorrow|day before yesterday|today|tonight|tomorrow|yesterday|(?:this |next |last )?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))\b/gi;
+  const periodExpression = /(?:本|这|上|下)(?:个)?(?:周末|周|月|星期)|周末|\b(?:(?:this|last|next) )?(?:weekend)\b|\b(?:this|last|next) (?:week|month)|最近|recent(?:ly)?/i;
+  function unsupportedRange(text) {
+    const rest=text.replace(dayExpression,'');
+    return /(?:去年|明年|今年|\d{4}年|[\d一二三四五六七八九十]+(?:月|号)|\d{1,4}[-/]\d{1,2}[-/]\d{1,4}|(?:过去|最近|未来)[\d一二两三四五六七八九十]+天|\b(?:last|next|past) \d+ (?:days?|weeks?)\b)/i.test(rest);
+  }
+  function requestedDay(day, today) {
+    if (/^\d{4}-/.test(day)) return day;
     const date = new Date(today + 'T00:00:00Z');
     if (!Number.isFinite(+date)) return '';
-    date.setUTCDate(date.getUTCDate() + (/昨天|yesterday/i.test(days[0]) ? -1 : /明天|tomorrow/i.test(days[0]) ? 1 : 0));
+    const parts=day.match(/^(?:(\d{4}|去|今|明)年)?(.+)月(.+)[日号]$/);
+    if (parts) {
+      const quick=global ? global.DailySpaceQuickTask : require('./quick-task');
+      const year=Number(parts[1]) || date.getUTCFullYear()+(parts[1]==='去'?-1:parts[1]==='明'?1:0);
+      const month=quick.number(parts[2]), d=quick.number(parts[3]);
+      date.setUTCFullYear(year,month-1,d);
+      return date.getUTCMonth()===month-1 && date.getUTCDate()===d ? date.toISOString().slice(0,10) : '';
+    }
+    const amount = day.match(/^(?:in )?([\d一二两三四五六七八九十]{1,3})(?:天| days?)/i);
+    if (amount) {
+      const quick = global ? global.DailySpaceQuickTask : require('./quick-task');
+      const count = quick.number(amount[1]);
+      if (!Number.isFinite(count)) return '';
+      date.setUTCDate(date.getUTCDate()+(/前|ago/i.test(day)?-count:count));
+      return date.toISOString().slice(0,10);
+    }
+    if (/周|星期|礼拜|(?:mon|tues|wednes|thurs|fri|satur|sun)day/i.test(day)) {
+      const weekday=day.match(/^(上|本|这|下下?|this |last |next )(?:周|星期|礼拜)?(.+)$/i);
+      if (weekday) {
+        const shift=/上|last/i.test(weekday[1])?-1:/下下/.test(weekday[1])?2:/下|next/i.test(weekday[1])?1:0;
+        const target=/[日天]/.test(weekday[2]) ? 6 : '一二三四五六'.indexOf(weekday[2]);
+        const index=target>=0 ? target : ['mon','tue','wed','thu','fri','sat','sun'].indexOf(weekday[2].slice(0,3).toLowerCase());
+        if (index<0) return '';
+        date.setUTCDate(date.getUTCDate()-(date.getUTCDay()+6)%7+7*shift+index);
+        return date.toISOString().slice(0,10);
+      }
+      const quick = global ? global.DailySpaceQuickTask : require('./quick-task');
+      return quick.parse(day+' event',new Date(today+'T12:00:00'))?.dueDate || '';
+    }
+    const offset = /前天|before yesterday/i.test(day) ? -2 : /昨|yesterday/i.test(day) ? -1 :
+      /大后天/.test(day) ? 3 : /后天|after tomorrow/i.test(day) ? 2 : /明|tomorrow/i.test(day) ? 1 : 0;
+    date.setUTCDate(date.getUTCDate()+offset);
     return date.toISOString().slice(0,10);
   }
 
-  function select({ modules, message }, today, read, { client = false, limit = 36, partial = false } = {}) {
+  // ISO days are workspace-local strings. Use UTC only for calendar arithmetic.
+  // Reuse a prior constraint on "continue", never widen it to the full store.
+  function dateFilter(message,today,turns) {
+    const dateQuery = [message,...turns.map(turn=>turn.question).reverse()]
+      .find(text=>text.match(dayExpression) || periodExpression.test(text) || unsupportedRange(text));
+    if (!dateQuery) return null;
+    if (unsupportedRange(dateQuery)) return ()=>false;
+    const days = dateQuery.match(dayExpression);
+    if (days) {
+      const dates=days.map(d=>requestedDay(d,today)).sort();
+      if (dates.includes('')) return ()=>false;
+      if (dates.length===2 && /(?:至|到|through|\bto\b)/i.test(dateQuery)) return date=>date>=dates[0] && date<=dates[1];
+      return date=>dates.includes(date);
+    }
+    const when = dateQuery.match(periodExpression);
+    if (!when) return null;
+    const base = new Date(today+'T00:00:00Z');
+    if (!Number.isFinite(+base)) return ()=>false;
+    const shift = /上|last/i.test(when[0])?-1:/下|next/i.test(when[0])?1:0;
+    const month = /月|month/i.test(when[0]);
+    const weekend = /周末|weekend/i.test(when[0]);
+    if (month) base.setUTCMonth(base.getUTCMonth()+shift,1);
+    else base.setUTCDate(base.getUTCDate()+(/最近|recent/i.test(when[0])?-6:7*shift-(base.getUTCDay()+6)%7));
+    if (weekend) base.setUTCDate(base.getUTCDate()+5);
+    const start = base.toISOString().slice(0,10);
+    if (month) base.setUTCMonth(base.getUTCMonth()+1);
+    else base.setUTCDate(base.getUTCDate()+(weekend?2:7));
+    const end = base.toISOString().slice(0,10);
+    return date=>typeof date==='string' && date>=start && date<end;
+  }
+
+  function select({ modules, message, turns = [], ledger = ledgerFor(message) }, today, read, { client = false, limit = 36, partial = false } = {}) {
     const context = {};
-    const day = requestedDay(message, today);
+    const within = dateFilter(message,today,turns);
+    const prioritize = /优先级|优先顺序|轻重缓急|prioriti[sz]|priority/i.test(message);
+    const store = key => { const value=read(key); return shareable(value) ? value : null; };
     const clip = (row, key, max) => {
       if (typeof row[key] !== 'string') return {};
       if (row[key].length > max) partial = true;
@@ -193,26 +293,25 @@
     }
     // Notes are explicitly opted in by the user. Include linked tasks by ID
     // only, never other tasks just because the user is on the home page.
-    const useNotes = modules.has('notes') || /资料|来源|\bsources?\b/i.test(message);
-    const notes = useNotes || modules.has('todo') ? list(read('notes')) : [];
+    const notes = modules.has('notes') ? list(store('notes')) : [];
     const links = new Set();
     if (notes.length) {
       context.notes = take(notes, Math.min(limit, 5), row => {
-        const items = list(row.links).slice(0,20).map(link => fields(link, 'type id'));
-        for (const item of items) if (item.type === 'todo' && item.id) links.add(item.id);
-        return { ...fields(row,'id title'), ...clip(row,'body',Math.min(3000,limit*120)), links:items,
-          ...(client ? clip(row,'sourceUrl',2000) : {}) };
+        const items = list(row.links).filter(link=>link.type==='todo').slice(0,20).map(link => fields(link, 'type id'));
+        for (const item of items) if (item.id) links.add(item.id);
+        return { ...fields(row,'id title'), ...clip(row,'body',Math.min(3000,limit*120)), links:items };
       });
     }
-    const todo = (modules.has('todo') || links.size) && read('todo');
+    const todo = (modules.has('todo') || links.size) && store('todo');
     if (todo) {
       const rank = row => links.has(row.id) ? 0 : row.completed ? 3 :
-        [row.dueDate,row.plannedDate,row.todayPinDate].includes(day || today) ? 1 : 2;
+        [row.dueDate,row.plannedDate,row.todayPinDate].some(within || (date=>date===today)) ? 1 : 2;
       const completedDays = new Map();
       const todos = list(todo.todos).filter(row => {
+        if (row.sourcePlannerId || row.projectId || row.boardId) return false;
         if (links.has(row.id)) return true;
-        if (!modules.has('todo')) return false;
-        if (!day || [row.dueDate,row.plannedDate,row.todayPinDate].includes(day)) return true;
+        if (!modules.has('todo') || (prioritize && row.completed)) return false;
+        if (!within || [row.dueDate,row.plannedDate,row.todayPinDate].some(within)) return true;
         if (!row.completed) return false;
         // Compute the local completion day in the browser, not in the server zone.
         let completedDay = row.completedDay;
@@ -222,61 +321,63 @@
             .map(n=>String(n).padStart(2,'0')).join('-');
         }
         if (!completedDay) partial = true;
-        if (completedDay === day) completedDays.set(row,day);
-        return completedDay === day;
+        if (within(completedDay)) completedDays.set(row,completedDay);
+        return within(completedDay);
       });
       todos.sort((a,b)=>rank(a)-rank(b));
       context.todo = { todos: take(todos,limit,row => ({
-        ...fields(row,'id completed completedAt completedDay dueDate dueTime plannedDate plannedTime todayPinDate priority inbox repeat estimateMinutes categoryId'),
+        ...fields(row,prioritize ? 'id priority dueDate dueTime plannedDate estimateMinutes' : 'id completed completedAt completedDay dueDate dueTime plannedDate plannedTime todayPinDate priority inbox repeat estimateMinutes categoryId'),
         ...clip(row,'text',300),
-        ...(completedDays.has(row) ? {completedDay:day} : {}),
+        ...(completedDays.has(row) ? {completedDay:completedDays.get(row)} : {}),
       })) };
       const used = new Set(context.todo.todos.map(row=>row.categoryId));
       const categories = list(todo.categories).filter(row=>used.has(row.id) || /分类|categor/i.test(message));
       if (categories.length) context.todo.categories = take(categories,limit,row=>fields(row,'id name'));
     }
-    const calendar = modules.has('calendar') && read('calendar');
+    // Do not expose identifiers of excluded, deleted or project-linked tasks.
+    if (links.size) {
+      const visible = new Set(context.todo?.todos.map(row=>row.id));
+      for (const note of context.notes) note.links = note.links.filter(link=>visible.has(link.id));
+    }
+    const calendar = modules.has('calendar') && store('calendar');
     if (calendar) {
-      const reminders = list(calendar.reminders).filter(row=>!day || !row.date || row.date===day);
-      context.calendar = { ...fields(calendar,'selectedDate'),
+      const reminders = list(calendar.reminders).filter(row=>!within || within(row.date));
+      context.calendar = { ...(!within ? fields(calendar,'selectedDate') : {}),
         reminders:take(reminders,limit,row=>fields(row,'id text date startTime endTime priority')) };
     }
-    const tally = modules.has('tally') && read('tally');
+    const tally = modules.has('tally') && store('tally');
     if (tally) {
-      const shared = /分账|分摊|\b(shared|split)\b/i.test(message);
-      const records = list(tally.records).filter(row=>!day || !row.date || row.date===day);
+      const records = list(tally.records).filter(row=>(!within || within(row.date)) &&
+        (ledger==='both' || (row.scope || 'personal')===ledger));
       context.tally = { ...fields(tally,'currency baseCurrency'),
         records:take(records,limit,row=>({
           ...fields(row,'id date amount currency fxRate category scope'),
           ...(/备注|商家|哪笔|那笔|哪一笔|商户|merchant|memo|note/i.test(message) ? clip(row,'note',120) : {}),
-          ...(shared ? { ...fields(row,'paidById'), splitAmongIds:Array.isArray(row.splitAmongIds) ?
+          ...(row.scope==='shared' ? { ...fields(row,'paidById'), splitAmongIds:Array.isArray(row.splitAmongIds) ?
             row.splitAmongIds.filter(id=>typeof id==='string' && id.length<=160).slice(0,24) : [] } : {}),
         })) };
-      if (/预算|budget/i.test(message)) Object.assign(context.tally,fields(tally,'budget budgetConfigured'));
-      if (shared) {
-        Object.assign(context.tally,fields(tally,'selfPersonId'));
-        context.tally.people = take(list(tally.people),24,row=>fields(row,'id name isSelf'));
+      if (ledger!=='shared' && /预算|budget/i.test(message)) Object.assign(context.tally,fields(tally,'budget budgetConfigured'));
+      if (ledger!=='personal') {
+        const ids=new Set(context.tally.records.flatMap(row=>[row.paidById,...(row.splitAmongIds || [])]).filter(Boolean));
+        if (ids.has(tally.selfPersonId)) Object.assign(context.tally,fields(tally,'selfPersonId'));
+        context.tally.people = take(list(tally.people).filter(row=>ids.has(row.id)),24,row=>fields(row,'id name isSelf'));
       }
     }
-    const planner = modules.has('planner') && read('planner');
+    const planner = modules.has('planner') && store('planner');
     if (planner) {
-      const selected = fields(planner,'selectedPlannerId');
-      const planners = take(list(planner.planners),Math.min(12,limit),row=>fields(row,'id name'));
-      const boards = Object.create(null);
-      const ids = new Set([selected.selectedPlannerId,...planners.map(row=>row.id)]);
-      let left = limit;
-      for (const id of ids) {
-        if (typeof id !== 'string' || !id || !Object.hasOwn(planner.boards || {},id)) continue;
-        const board = planner.boards[id];
-        if (!board) continue;
-        if (!left) { partial = true; break; }
+      const id = planner.selectedPlannerId;
+      const meta = list(planner.planners).find(p=>p.id===id);
+      const board = typeof id==='string' && id && id.length<=200 && Object.hasOwn(planner.boards || {},id)
+        ? planner.boards[id] : null;
+      if (meta && shareable(board)) {
+        const boards = Object.create(null);
         boards[id] = {
           columns: take(list(board.columns),Math.min(30,limit),row=>fields(row,'id title status systemKey')),
-          entries: take(list(board.entries),left,row=>fields(row,'id columnId title completed')),
+          entries: take(list(board.entries).filter(row=>(!within || within(row.dueDate)) &&
+            (!prioritize || !row.completed)),limit,row=>fields(row,'id columnId title completed dueDate priority')),
         };
-        left -= boards[id].entries.length;
+        context.planner = {selectedPlannerId:id,planners:[fields(meta,'id name')],boards};
       }
-      context.planner = { ...selected, planners, boards };
     }
     if (!Object.keys(context).length) return {};
     if (partial) context.partial = true;

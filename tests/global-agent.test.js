@@ -471,10 +471,47 @@ test('existing expenses cannot be reinterpreted as new, even with the same amoun
     assert.deepEqual(await runGlobalAgent({message:text,today}),{reply:'',actions:[]});
     assert.doesNotMatch(calls.at(-1).body.messages[0].content,/Extract one personal expense/);
   }
-  assert.equal((await runGlobalAgent({message,today})).actions[0].type,remove.type);
+  const context={tally:{records:[{id:'one',amount:116,currency:'CNY',date:'2026-12-11'}]}};
+  assert.equal((await runGlobalAgent({message,today,context})).actions[0].type,remove.type);
   for (const join of ['同时','顺便','然后','并且']) {
     assert.equal(route('帮我记账 午饭花了35元，'+join+'买牛奶').expense,undefined);
   }
+});
+
+test('older clients cannot propose changes without a target or skip final model policy',async t=>{
+  const edit={type:'todo_update',todoId:'a',text:'A2'};
+  const remove={type:'todo_delete',todoId:'a'};
+  const answers=[[edit,edit],[remove],[{...edit,todoId:'other'}],[edit],[remove],[remove]];
+  const calls=fixture(t,n=>completion(JSON.stringify({reply:'',actions:answers[n-1] || []})));
+  process.env.GROQ_API_KEY='fixture-only';
+  const context={todo:{todos:[{id:'a',text:'A'}]}};
+  for(let i=0;i<answers.length;i++){
+    const message=i>=4?'请删除待办 A':'修改待办 A';
+    const result=await runGlobalAgent({message,today,context:i===4?undefined:context});
+    assert.deepEqual(result.actions.map(a=>a.type),i===3?['todo_update']:i===5?['todo_delete']:[]);
+  }
+  const conversation=[{localOnly:false,question:'今天的账本支出',answer:'PRIVATE_ANSWER'}];
+  for(const allowedSources of [undefined,[],['conversation']]){
+    await runGlobalAgent({message:'那明天呢',today,conversation,allowedSources});
+    assert.doesNotMatch(JSON.stringify(calls.at(-1).body),/PRIVATE_ANSWER/);
+  }
+  const before=calls.length;
+  for (const message of ['添加待办 买牛奶（仅预览）','记一下这周旅行（别保存）']) {
+    assert.deepEqual((await runGlobalAgent({message,today})).actions,[]);
+  }
+  assert.equal(calls.length,before);
+});
+
+test('device interpretation stays input-only despite module keywords or repeated additions',async t=>{
+  const entry={type:'todo_add',text:'Milk'};
+  const calls=fixture(t,()=>completion(JSON.stringify({reply:'',actions:[entry,entry]})));
+  process.env.GROQ_API_KEY='fixture-only';
+  const result=await runGlobalAgent({message:'帮我添加项目待办 Milk',device:true,homeCapture:true,today,
+    allowedSources:['todo','planner','conversation'],conversation:[{question:'任务',answer:'PRIVATE',localOnly:false}],
+    context:stressContext()});
+  assert.deepEqual(result.actions,[]);
+  assert.deepEqual(JSON.parse(calls[0].body.messages[1].content),{message:'帮我添加项目待办 Milk',today,context:{},previousTurns:[]});
+  assert.doesNotMatch(JSON.stringify(calls[0].body),/PRIVATE|row-0|todo_delete|planner_add_card/);
 });
 
 test('Groq gets only the expense request and date, mismatches and extra actions cannot reach a draft',async t=>{
@@ -567,4 +604,149 @@ test('model prose is never a receipt for proposed, rejected or missing actions',
   for (const reply of ['今天已完成 0 项任务。','已完成的任务有两项。','You completed 2 tasks today.','Completed tasks today: 2','Which date?']) {
     assert.equal(normalizeGlobalResult({reply,actions:[]}).reply,reply);
   }
+});
+
+test('unmatched requests send only candidate descriptions, local date and input, and reject invented capabilities', async t=>{
+  const expense = {type:'tally_add_expense', amount:35, category:'餐饮', date:today, currency:'CNY'};
+  const variants = [
+    {actions:[expense]},
+    {actions:[expense,{type:'execute_tool',name:'shell'}]},
+    {actions:[{...expense,workspaceId:'foreign'}]},
+    {actions:[{...expense,amount:{value:35}}]},
+    {actions:[{...expense,date:'2026-02-31'}]},
+    {actions:[expense],permission:'all'},
+    {actions:[expense],sources:['todo:private']},
+    {actions:[{type:'todo_delete',todoId:'hidden'}]},
+  ];
+  const calls=fixture(t,n=>completion(JSON.stringify({reply:'Done!',...variants[n-1]})));
+  process.env.GROQ_API_KEY='fixture-only';
+  const message='午饭那一顿，三十五，帮我登记一下';
+  for (const [i] of variants.entries()) {
+    const result=await runGlobalAgent({message,today,currentPage:'todo',homeCapture:true,requestId:'route-'+i,
+      context:stressContext(),conversation:[{question:'private',answer:'private'}]});
+    const call=calls[i];
+    const sent=JSON.parse(call.body.messages[1].content);
+    assert.deepEqual(sent,{message,today,context:{},previousTurns:[]});
+    assert.doesNotMatch(JSON.stringify(call.body),/private|todo_delete|planner_|row-0/);
+    assert.ok(tokens(call)<300);
+    assert.equal(result.actions.length, i===0?1:0);
+    assert.equal(result.reply,'');
+    assert.equal(result.evidence.requestId,'route-'+i);
+    assert.equal(result.evidence.result,i===0?'proposed':'clarify');
+    assert.equal(result.evidence.calls,1);
+    assert.deepEqual(result.evidence.attempts[0].sources,[]);
+    assert.equal(result.evidence.attempts[0].tokens,'unknown');
+    assert.equal(result.evidence.attempts[0].inputTokens,tokens(call));
+    assert.doesNotMatch(JSON.stringify(result.evidence),/private|fixture-only|午饭|餐饮/);
+  }
+});
+
+test('deployment budget includes output, templates, complete system and user instructions, even when retrying', async t=>{
+  const calls=fixture(t,n=>n===1?Response.json({},{status:413}):Response.json({
+    choices:[{message:{content:reply}}],usage:{total_tokens:987},
+  }));
+  process.env.GROQ_API_KEY='fixture-only';
+  process.env.AGENT_CONTEXT_TOKENS='5200';
+  process.env.AGENT_OUTPUT_TOKENS='512';
+  const message='今天有哪些待办？请保留所有关键约束。';
+  const result=await runGlobalAgent({message,today,context:stressContext(),requestId:'retry-1',allowedSources:['todo']});
+  assert.equal(calls.length,2);
+  for(const [i,call] of calls.entries()) {
+    const usage=result.evidence.attempts[i];
+    assert.equal(usage.inputLimit,5200-512-464);
+    assert.equal(usage.countMode,'o200k_harmony');
+    assert.equal(usage.inputTokens,tokens(call));
+    assert.equal(call.body.max_completion_tokens,512);
+    assert.ok(usage.inputTokens<=usage.inputLimit);
+    assert.deepEqual(usage.sources,['todo']);
+    assert.equal(usage.status,i?200:413);
+    assert.equal(usage.tokens,i?987:'unknown');
+    assert.equal(JSON.parse(call.body.messages[1].content).message,message);
+    assert.equal(call.body.messages[0].content,calls[0].body.messages[0].content);
+  }
+  assert.ok(tokens(calls[1])<tokens(calls[0]));
+  process.env.AGENT_CONTEXT_TOKENS='990';
+  await assert.rejects(runGlobalAgent({message,today,requestId:'too-small'}),error=>
+    error.code==='AGENT_TOO_LARGE' && error.evidence.calls===0);
+  assert.equal(calls.length,2);
+});
+
+test('unknown model tokenization is labelled as an estimate; local-only and timed out calls never escalate', async t=>{
+  const calls=fixture(t,n=>{
+    if (n===1) return completion();
+    throw new DOMException('private upstream detail','TimeoutError');
+  });
+  process.env.GROQ_API_KEY='fixture-only';
+  process.env.OPENAI_MODEL='unknown-fixture';
+  const input={requestId:'budget-1',message:'讲个笑话',today};
+  for (const extra of [{localOnly:true},{context:{localOnly:true}}]) {
+    await assert.rejects(runGlobalAgent({...input,...extra}),{code:'AGENT_POLICY',statusCode:403});
+  }
+  assert.equal(calls.length,0);
+  const {evidence}=await runGlobalAgent(input);
+  assert.equal(evidence.attempts[0].countMode,'estimated_utf8_bytes');
+  assert.equal(evidence.attempts[0].inputTokens,calls[0].body.messages.reduce((n,m)=>n+Buffer.byteLength(m.content),0));
+  await assert.rejects(runGlobalAgent({...input,requestId:'timeout-1'}),error=>
+    error.code==='AGENT_TIMEOUT' && error.statusCode===504 && error.evidence.calls===1 &&
+    error.evidence.attempts[0].status==='timeout' && !JSON.stringify(error.evidence).includes('private'));
+  assert.equal(calls.length,2);
+});
+
+test('legacy task route also scopes the transmitted body, preserves action shape and rejects oversized instructions', async t=>{
+  const {runTodoAgent}=require('../server/agent');
+  const calls=fixture(t,()=>completion(JSON.stringify({reply:'Done',actions:[{type:'todo_add',text:'Review'}]})));
+  process.env.GROQ_API_KEY='fixture-only';
+  const payload={message:'添加一条任务 Review',today,todos:stressContext().todo.todos,requestId:'legacy'};
+  const result=await runTodoAgent(payload);
+  assert.deepEqual(result.actions,[{type:'add',text:'Review',dueDate:null,categoryName:null}]);
+  assert.doesNotMatch(JSON.stringify(calls[0].body),/row-0|private/);
+  await runTodoAgent({...payload,message:'今天有哪些任务？',allowedSources:[]});
+  assert.deepEqual(JSON.parse(calls[1].body.messages[1].content).context,{});
+  await assert.rejects(runTodoAgent({...payload,localOnly:true}),{code:'AGENT_POLICY'});
+  await assert.rejects(runTodoAgent({...payload,message:'x'.repeat(2001)}),{code:'AGENT_TOO_LARGE'});
+  assert.equal(calls.length,2);
+});
+
+test('scoped model batches reject unknown tools, malformed values, extra fields and foreign projects atomically', async t=>{
+  const card = {type:'planner_add_card', title:'Same name',workspaceId:'alpha'};
+  const variants = [
+    {actions:[card]},
+    {actions:[card,{type:'codex_thread',id:'foreign'}]},
+    {actions:[card,{...card,workspaceId:'beta'}]},
+    {actions:[card,{...card,workspaceName:'Other'}]},
+    {actions:[card,{...card,columnId:'missing'}]},
+    {actions:[card,{...card,authorization:'write'}]},
+    {actions:[card,{...card,title:{nested:'invalid'}}]},
+    {actions:[card,{...card,tags:['valid',2]}]},
+    {actions:[card,{type:'todo_update',todoId:'unknown',text:'random'}]},
+    {actions:[card,{type:'calendar_add_reminder',text:'Review',date:'2026-02-31'}]},
+    {actions:[card],tool_calls:[{name:'run_shell'}]},
+    {actions:Array(17).fill(card)},
+    {actions:[card]},
+  ];
+  const calls=fixture(t,n=>completion(JSON.stringify({reply:'Done',...variants[n-1]})));
+  process.env.GROQ_API_KEY='fixture-only';
+  const context={planner:{selectedPlannerId:'alpha',planners:[{id:'alpha',name:'Current'},{id:'beta',name:'Other'}],
+    boards:{alpha:{entries:[{id:'A_RECORD',title:'Same name'}]},beta:{entries:[{id:'B_PRIVATE',title:'Same name'}]}}}};
+  for (const [i] of variants.entries()) {
+    const message=i===variants.length-1?'分析目前项目的优先级':'当前项目加一个卡片 Same name';
+    const result=await runGlobalAgent({message,today,context,requestId:'board-'+i,allowedSources:['planner']});
+    assert.equal(result.actions.length,i===0?1:0);
+    const sent=JSON.stringify(calls[i].body);
+    assert.match(sent,/A_RECORD/);
+    assert.doesNotMatch(sent,/B_PRIVATE|beta/);
+    assert.deepEqual(result.evidence.attempts[0].sources,['planner']);
+  }
+});
+
+test('retry only accepts mutations targeting records actually included in its final prompt', async t=>{
+  const calls=fixture(t,n=>n===1 ? Response.json({},{status:413}) :
+    completion(JSON.stringify({reply:'',actions:[{type:'todo_complete',todoId:'row-7'}]})));
+  process.env.GROQ_API_KEY='fixture-only';
+  const response=await runGlobalAgent({message:'请把今天的待办 row-7 标为完成',today,context:stressContext(),allowedSources:['todo'],requestId:'retry-write'});
+  assert.match(calls[0].body.messages[1].content,/row-7/);
+  assert.doesNotMatch(calls[1].body.messages[1].content,/todo:row-7/);
+  assert.deepEqual(response.actions,[]);
+  assert.equal(response.evidence.result,'clarify');
+  assert.equal(response.evidence.calls,2);
 });

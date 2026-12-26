@@ -8,6 +8,7 @@
  * the quick-add compare-and-swap retry when another device syncs in between.
  */
 const DayPlan = require("./day-plan");
+const Router = require("../agent-router");
 const crypto = require("node:crypto");
 const TaskFields = require("../task-fields.js");
 const TallyCore = require("../tally-core.js");
@@ -21,10 +22,20 @@ const TASKS_KEY = "todo-app-v2";
 const TALLY_KEY = "tally-book-v1";
 const CALENDAR_KEY = "calendar-app-v1";
 const PLANNER_KEY = "planner-app-v1";
+// This is the inbound MCP server. A model or caller cannot supply its own
+// permissions. Only linked reminders/boards may follow a task's new date.
+const STORES = { todo: TASKS_KEY, tally: TALLY_KEY, calendar: CALENDAR_KEY, planner: PLANNER_KEY, day_plan: DayPlan.KEY };
+const TOOL_SOURCES = {
+  list_tasks: ["todo"], add_task: ["todo"], complete_task: ["todo"], update_task: ["todo", "calendar", "planner"],
+  list_expenses: ["tally"], add_expense: ["tally"],
+  list_events: ["calendar", "todo"], add_reminder: ["calendar", "todo"],
+  propose_day_plan: ["todo", "calendar", "day_plan"],
+};
 const PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const MAX_BODY_BYTES = 256 * 1024;
 const MAX_BATCH = 20;
 const MAX_WRITE_ATTEMPTS = 4;
+const REQUEST_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_EVENT_DAYS = 100;
 const MAX_EVENTS = 200;
 const MAX_TEXT_CHARS = 24_000;
@@ -365,10 +376,26 @@ const TOOL_DEFINITIONS = [
   },
 ];
 
+const tools = new Map(TOOL_DEFINITIONS.map(tool => [tool.name, tool]));
+
 function createMcp({ getSecret, getSnapshotStore, fetchRate = Expenses.defaultFetchRate, now = Date.now, log = console.error } = {}) {
   // Assistants make several calls per answer, so the per-user budget is wider than quick add's.
   const limitUser = Expenses.createLimiter({ now, limit: 120, code: "MCP_RATE_LIMITED" });
   const limitFailures = Expenses.createLimiter({ now, limit: 30, code: "MCP_RATE_LIMITED" });
+
+  // An opt-in retry fence for ordinary writes in this process. RPC ids may be
+  // reused by independent clients. Day plans have their own durable receipts.
+  const recentWrites = new Map();
+  function reserveWrite(key, requestId) {
+    const timestamp = now();
+    for (const [id, expires] of recentWrites) if (expires <= timestamp) recentWrites.delete(id);
+    const fingerprint = crypto.createHash("sha256").update(JSON.stringify([key.userId, key.keyId, requestId])).digest("hex");
+    if (recentWrites.has(fingerprint)) throw new ToolError("Duplicate write request. Check the original result before retrying.");
+    if (recentWrites.size >= 4096) throw new ToolError("Too many active write requests. Try again in a minute.");
+    recentWrites.set(fingerprint, Infinity);
+    // Keep even uncertain failures fenced. Never cache arguments or results.
+    return () => recentWrites.set(fingerprint, now() + 60_000);
+  }
 
   function sign(payloadJson) {
     const secret = getSecret();
@@ -416,26 +443,30 @@ function createMcp({ getSecret, getSnapshotStore, fetchRate = Expenses.defaultFe
     const store = getSnapshotStore();
     let current;
     const ctx = {
+      reserve: requestId => reserveWrite(key, requestId),
       timeZone: key.timeZone || "UTC",
       today: Expenses.dateInZone(now(), key.timeZone),
       async read() {
         if (!current) {
           const fresh = await store.getSnapshot(key.userId);
-          // The key can be turned off while a request runs.
-          if (!await isActive(key)) throw new ToolError(INACTIVE);
           current = fresh || {};
         }
+        // Check even a cached read between steps of a batch.
+        if (!await isActive(key)) throw new ToolError(INACTIVE);
         return { payload: current.payload || {}, revision: current.revision || 0 };
       },
       /** change(payload) returns { result } to leave data as it is, or { payload, result } to save. */
-      async write(change) {
+      async write(change, calls) {
         for (let attempt = 0; attempt < MAX_WRITE_ATTEMPTS; attempt += 1) {
           const { payload, revision } = await ctx.read();
           const outcome = await change(payload, revision);
           if (!outcome.payload) return outcome.result;
+          // A slow exchange-rate lookup may outlive the caller's key.
+          if (!await isActive(key)) throw new ToolError(INACTIVE);
           current = null;
           try {
             await store.upsertSnapshot(key.userId, outcome.payload, revision);
+            calls.push("write");
             return outcome.result;
           } catch (error) {
             // Another device synced in between: re-read and apply the change on top of it.
@@ -448,6 +479,32 @@ function createMcp({ getSecret, getSnapshotStore, fetchRate = Expenses.defaultFe
       },
     };
     return ctx;
+  }
+
+  // Snapshot storage is atomic. Pass only the declared stores to each runner,
+  // and merge just its permitted fields back into the original revision.
+  function toolContext(ctx, decision, calls) {
+    const { access } = decision.intent;
+    const keys = decision.allowedSources.map(source => STORES[source]);
+    const project = payload => Object.fromEntries(keys.filter(key => Object.hasOwn(payload, key)).map(key => [key, payload[key]]));
+    const scoped = {
+      today: ctx.today, timeZone: ctx.timeZone,
+      async read() {
+        const { payload } = await ctx.read();
+        return { payload: project(payload) };
+      },
+    };
+    if (access !== "read") scoped.write = change => ctx.write(async (payload, revision) => {
+      const outcome = await change(project(payload), revision);
+      if (!outcome.payload) return outcome;
+      const updates = project(outcome.payload);
+      if (access === "draft") {
+        if (!Object.hasOwn(updates, DayPlan.KEY)) throw new ToolError("Missing draft.");
+        return { ...outcome, payload: { ...payload, [DayPlan.KEY]: updates[DayPlan.KEY] } };
+      }
+      return { ...outcome, payload: { ...payload, ...updates } };
+    }, calls);
+    return scoped;
   }
 
   function findTask(todos, id) {
@@ -603,7 +660,8 @@ function createMcp({ getSecret, getSnapshotStore, fetchRate = Expenses.defaultFe
         const lines = [`Updated ${quote(task.text)}: ${changes.join(", ")}.`, taskLine(out)];
         if (nextOut) lines.push(`It repeats ${nextOut.repeat}; the next one is due ${nextOut.due_date}:`, taskLine(nextOut));
         if (linked && !out.due_date) lines.push("This task follows a calendar reminder or project card, which still has its date; ghostly restores that date when it syncs.");
-        return { payload: rescheduleLinked(writeStore(payload, TASKS_KEY, store), task), result: {
+        const nextPayload = writeStore(payload, TASKS_KEY, store);
+        return { payload: linked ? rescheduleLinked(nextPayload, task) : nextPayload, result: {
           text: lines.join("\n"), data: { task: out, changed: changes, next: nextOut || null },
         } };
       });
@@ -750,16 +808,45 @@ function createMcp({ getSecret, getSnapshotStore, fetchRate = Expenses.defaultFe
 
   async function callTool(id, params, ctx) {
     if (typeof params.name !== "string" || !params.name) return failure(id, -32602, "Invalid params: tools/call needs a tool name.");
-    if (!Object.hasOwn(runners, params.name)) return failure(id, -32602, `Unknown tool: ${clip(params.name, 80)}. Call tools/list to see the tools.`);
-    const args = params.arguments ?? {};
-    if (typeof args !== "object" || Array.isArray(args)) return failure(id, -32602, "Invalid params: arguments must be an object.");
+    const name = params.name;
+    const tool = tools.get(name);
+    const access = tool?.annotations.readOnlyHint ? "read" : name === "propose_day_plan" ? "draft" : "write";
+    const args = params.arguments === undefined ? {} : params.arguments;
+    const authorized = Boolean(tool && Object.hasOwn(runners, name) && Object.hasOwn(TOOL_SOURCES, name));
+    const taskOnly = name === "update_task" && args && !Object.hasOwn(args, "due_date") && !Object.hasOwn(args, "due_time");
+    const supplied = access === "write" ? params._meta?.["ghostly/requestId"] : undefined;
+    if (supplied !== undefined && (typeof supplied !== "string" || !REQUEST_UUID.test(supplied)))
+      return failure(id, -32602, "ghostly/requestId must be a UUID.");
+    const decision = Router.decideTool({
+      requestId: supplied?.toLowerCase() ?? crypto.randomUUID(), name: authorized ? name : "", access, whitelist: [...tools.keys()],
+      authorized, allowedSources: !authorized ? [] : taskOnly ? ["todo"] : TOOL_SOURCES[name],
+    });
+    const calls = [];
+    const _meta = { "ghostly/requestId": decision.requestId };
+    if (!tool || decision.route !== "mcp_tool") {
+      Router.record(decision, { calls, result: "denied" });
+      return failure(id, -32602, `Unknown tool: ${clip(name, 80)}. Call tools/list to see the tools.`);
+    }
+    if (!args || typeof args !== "object" || Array.isArray(args)) {
+      Router.record(decision, { calls, result: "denied" });
+      return failure(id, -32602, "Invalid params: arguments must be an object.");
+    }
+    let finish;
     try {
-      const { text, data } = await runners[params.name](args, ctx);
-      return success(id, { content: [{ type: "text", text: clip(text, MAX_TEXT_CHARS) }], structuredContent: data });
+      readArgs(args, Object.keys(tool.inputSchema.properties));
+      if (supplied !== undefined) finish = ctx.reserve(decision.requestId);
+      calls.push("mcp_tool");
+      const { text, data } = await runners[name](args, toolContext(ctx, decision, calls));
+      Router.record(decision, { calls, result: "ok" });
+      return success(id, { _meta, content: [{ type: "text", text: clip(text, MAX_TEXT_CHARS) }], structuredContent: data });
     } catch (error) {
-      if (!(error instanceof ToolError)) log(`MCP tool ${params.name} failed:`, error);
+      const denied = !calls.length || error?.message === INACTIVE;
+      Router.record(decision, { calls, result: denied ? "denied" : "error" });
+      if (!(error instanceof ToolError)) log("MCP tool failed", { name, requestId: decision.requestId });
       const message = error instanceof ToolError ? error.message : "ghostly could not finish this right now. Try again in a moment.";
-      return success(id, { content: [{ type: "text", text: message }], isError: true });
+      return success(id, { _meta, content: [{ type: "text", text: message }], isError: true });
+    } finally {
+      finish?.();
     }
   }
 
@@ -817,6 +904,12 @@ function createMcp({ getSecret, getSnapshotStore, fetchRate = Expenses.defaultFe
       if (version !== undefined && !PROTOCOL_VERSIONS.includes(version) && !messages.some(message => message?.method === "initialize")) {
         return answer(400, failure(null, -32600, `Unsupported MCP-Protocol-Version ${clip(version, 40)}; this server supports ${PROTOCOL_VERSIONS.join(", ")}.`));
       }
+      // RPC ids are scoped to an exchange, not durable idempotency keys.
+      // Reject ambiguous batches before performing their first write.
+      if (batch) {
+        const ids = messages.filter(message => message?.method === "tools/call" && Object.hasOwn(message, "id")).map(message => message.id);
+        if (new Set(ids).size !== ids.length) return answer(400, failure(null, -32600, "Duplicate tool call id in this batch."));
+      }
       const ctx = context(auth), replies = [];
       for (const message of messages) {
         const reply = await dispatch(message, ctx);
@@ -827,7 +920,7 @@ function createMcp({ getSecret, getSnapshotStore, fetchRate = Expenses.defaultFe
       return answer(replies[0].error?.code === -32600 ? 400 : 200, replies[0]);
     } catch (error) {
       const status = error?.statusCode >= 400 && error.statusCode < 600 ? error.statusCode : 500;
-      if (!error?.expose && status >= 500) log("MCP request failed:", error);
+      if (!error?.expose && status >= 500) log("MCP request failed", { status });
       const headers = { ...(error?.headers || {}), ...(error?.retryAfter ? { "Retry-After": String(error.retryAfter) } : {}) };
       const message = error?.expose || status < 500 ? error.message : "ghostly could not handle this request right now.";
       return answer(status, failure(null, status === 401 ? -32001 : -32000, message), headers);

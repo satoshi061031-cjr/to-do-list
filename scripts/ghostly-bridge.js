@@ -54,6 +54,8 @@ async function connect({url,code,codex,project,approveProject,name='Mac',log=()=
       try {
         log('Codex · 处理中 / Running');
         const intent=route(job.prompt);
+        if(intent?.blocked || (intent?.resume && (!job.chat || !job.history?.length ||
+          intent.project!==Boolean(job.projectTask)))) throw Error('CHAT_REQUIRED');
         if(intent?.release){
           reply='未推送或部署。请在 Mac 核对差异并手动确认发布。 / Release requires manual confirmation on Mac.';
         } else if(job.projectTask){

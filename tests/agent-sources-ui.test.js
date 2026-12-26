@@ -91,7 +91,8 @@ test('selected note context and safe Agent citations through the real browser UI
     const payload = requests[0];
     assert.deepEqual(payload.context.notes.map(note => note.id), ['chosen-note']);
     assert.equal(payload.context.notes[0].body, 'SELECTED SAVED BODY: Garden opens at nine.');
-    assert.equal(payload.context.notes[0].sourceUrl, 'https://example.com/garden');
+    assert.doesNotMatch(JSON.stringify(payload), /sourceUrl|example\.com\/garden/);
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('dayfly-notes-v1')).notes.find(n=>n.id==='chosen-note').sourceUrl), 'https://example.com/garden');
     assert.ok(payload.context.references.includes('note:chosen-note')); assert.ok(payload.context.references.includes('todo:original-task'));
     assert.equal(payload.context.references.includes('note:unselected-note'), false);
     assert.equal(JSON.stringify(payload.context.notes).includes('UNSELECTED'), false); assert.equal(JSON.stringify(payload.context.notes).includes('UNSAVED'), false);

@@ -85,7 +85,11 @@ Use relative paths only. Root listing is provided. list a subdirectory, read a f
 
 async function runProject({project,job,ask,authorize,signal}) {
   const intent=route(job.prompt);
-  if (!intent || intent.release || !intent.project) throw Error('NO_PROJECT_REQUEST');
+  if (!intent || intent.release || intent.blocked || !intent.project) throw Error('NO_PROJECT_REQUEST');
+  // Only the Mac knows the approved root. Never search for another directory
+  // or another Codex thread to satisfy a named continuation.
+  if (intent.resume && (!job.chat || !job.history?.length ||
+      (intent.projectName && path.basename(project.root)!==intent.projectName))) throw Error('CHAT_REQUIRED');
   const reads=new Map(), evidence=[], observations=[];
   const guard=async()=>{signal.throwIfAborted();await authorize();signal.throwIfAborted();};
   await guard();

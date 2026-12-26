@@ -91,7 +91,9 @@ window.GhostlyBridge = (() => {
     }
     prompt.placeholder=t('Ask Codex on your Mac…','让 Mac 上的 Codex 帮你…');
     prompt.setAttribute('aria-label',prompt.placeholder);
-    $('.bridge-chat form button').disabled=status!=='online'||Boolean(busy);
+    // Toolbox can inspect and forget project chats but can only send text.
+    prompt.disabled=jobs.some(job=>job.chat===chat && job.projectTask);
+    $('.bridge-chat form button').disabled=prompt.disabled||status!=='online'||Boolean(busy);
     $('.bridge-chat form button').textContent=t('Send','发送');
     $('[data-cancel]').hidden=!busy || busy.chat!==chat;
     $('[data-cancel]').textContent=t('Stop','停止');
@@ -149,7 +151,7 @@ window.GhostlyBridge = (() => {
   prompt.oninput=()=>{nonce=null;};
   $('.bridge-chat form').onsubmit=e=>{
     e.preventDefault();
-    if(prompt.value.trim()) request('send',{prompt:prompt.value,chat,nonce:nonce??=crypto.randomUUID()});
+    if(!prompt.disabled && prompt.value.trim()) request('send',{prompt:prompt.value,chat,nonce:nonce??=crypto.randomUUID()});
   };
   $('[data-cancel]').onclick=()=>request('cancel',{id:data.jobs?.find(j=>['queued','running'].includes(j.state))?.id});
   $('[data-forget]').onclick=()=>{if(confirm(t('Delete this conversation?','删除这段会话？'))) request('forget',{chat});};
