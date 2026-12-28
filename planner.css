@@ -1621,3 +1621,106 @@ body.planner-page .planner-card.planner-paper {
                 linear-gradient(currentColor, currentColor) center/1.5px 18px no-repeat;
   }
 }
+
+/* Card execution is scoped to the personal board. Keep the action separate from the drag grip. */
+body.planner-page .planner-card .planner-ask {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  min-height: var(--touch-target);
+  max-width: 100%;
+  margin-top: var(--space-xs);
+  border: 0;
+  border-radius: var(--radius-sm);
+  padding: 0 var(--space-xs);
+  background: transparent;
+  color: var(--ink-secondary);
+  font: var(--type-meta-weight) var(--type-meta-size)/var(--type-meta-lh) var(--font-ui);
+  cursor: pointer;
+}
+body.planner-page .planner-card .planner-ask:hover { color: var(--text); background: var(--hover); }
+.planner-ask svg { width: var(--space-md); height: var(--space-md); }
+.planner-ask span { color: var(--primary); }
+.planner-ask:focus-visible, #planner-agent :focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+#planner-agent {
+  width: min(32rem, calc(100vw - var(--space-lg)));
+  max-width: none;
+  max-height: calc(100dvh - var(--safe-top, 0px) - var(--safe-bottom, 0px) - var(--space-lg));
+  box-sizing: border-box;
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: auto;
+  padding: var(--space-lg);
+  border: none;
+  border-radius: var(--radius-lg);
+  color: var(--text);
+  background: var(--panel-fill);
+  font: var(--type-body-weight) var(--type-body-size)/var(--type-body-lh) var(--font-ui);
+  overflow-wrap: anywhere;
+}
+#planner-agent::backdrop { background: var(--modal-scrim); }
+#planner-agent :is(h2,h3,p,pre) { margin: 0; color: inherit; }
+#planner-agent h2 { display: flex; align-items: center; gap: var(--space-sm); font: var(--type-title-weight) var(--type-title-size)/var(--type-title-lh) var(--font-ui); }
+#planner-agent h2 svg { width: var(--space-lg); height: var(--space-lg); }
+#planner-agent .plan-body, #planner-agent form { display: grid; gap: var(--space-md); margin-top: var(--space-sm); }
+#planner-agent .plan-body > *, #planner-agent form > * { min-width: 0; }
+#planner-agent .plan-bar { display: flex; flex-wrap: wrap; gap: var(--space-sm); align-items: center; justify-content: space-between; }
+#planner-agent :is(button,a,summary) {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-height: var(--touch-target);
+  min-width: var(--touch-target);
+  border-radius: var(--radius-pill);
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  padding: 0 var(--space-sm);
+  color: var(--ink-secondary);
+  cursor: pointer;
+  font: var(--type-action-weight) var(--type-action-size)/var(--type-action-lh) var(--font-ui);
+}
+#planner-agent .plan-close { background: var(--surface-soft); font-size: var(--type-title-size); }
+#planner-agent .plan-submit { background: var(--text); color: var(--bg); padding-inline: var(--space-md); }
+#planner-agent button:disabled { opacity: .55; cursor: wait; }
+#planner-agent :is(.plan-small, label, summary) {
+  color: var(--ink-secondary);
+  font: var(--type-meta-weight) var(--type-meta-size)/var(--type-meta-lh) var(--font-ui);
+}
+#planner-agent summary { display: list-item; line-height: var(--touch-target); }
+#planner-agent .plan-bar label:not(.plan-default) { flex: 1 1 8rem; }
+#planner-agent label { display: grid; gap: var(--space-xs); min-width: 0; }
+#planner-agent :is(select,textarea) {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: var(--touch-target);
+  min-width: 0;
+  padding: var(--space-sm);
+  color: var(--text);
+  background: var(--surface-soft);
+  border-radius: var(--radius-sm);
+  border: none;
+  font: var(--type-body-weight) var(--type-body-size)/var(--type-body-lh) var(--font-ui);
+}
+#planner-agent textarea { resize: vertical; }
+#planner-agent .plan-default { display: flex; align-items: center; gap: var(--space-sm); min-height: var(--touch-target); }
+#planner-agent .plan-default input { width: var(--space-md); height: var(--space-md); accent-color: var(--primary); }
+#planner-agent .plan-summary {
+  padding: var(--space-md);
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+  display: grid;
+  gap: var(--space-sm);
+}
+#planner-agent .plan-summary p, #planner-agent .plan-small { white-space: pre-wrap; }
+#planner-agent [role="alert"]:empty { display: none; }
+#planner-agent [role="alert"] { margin-top: var(--space-md); color: var(--danger); }
+@media (max-width: 819px) {
+  #planner-agent { padding: var(--space-md); }
+}

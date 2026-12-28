@@ -26,7 +26,7 @@ Sample data. Desktop at 1440×900; phone at iPhone 13 size (390×844).
 |---|---|
 | **Workbench** | Your daily home on the existing Todo route — personal tasks, reminders and linked trips, with quick task capture on phone and desktop |
 | **Calendar** | Desktop week grid; phone day agenda and task/reminder sheet with drafts and Back-to-close |
-| **Projects / Planner** | Personal and team boards; phone status columns; direct links to cards |
+| **Projects / Planner** | Personal and team boards, phone status columns, card links and [Ask Agent on personal cards](docs/planner-bridge-v1.md) |
 | **Teamwork** | Private notes on-device + light invite so you can assign from Planner |
 | **Tally** | Today’s spend and recent records; optional quick entry/insights, More tools, expense editor drafts |
 | **Mail** | Open inbox rows → message reader → add to Today; collapsed digest, explicit batch selection, booking/PDF import |

@@ -39,7 +39,9 @@ function createBridge(db, { now = Date.now } = {}) {
   const clear = owner => db.prepare('DELETE FROM bridge_links WHERE owner=?').run(owner);
   const get = owner => db.prepare('SELECT * FROM bridge_links WHERE owner=?').get(owner);
   const online = link => link.seen != null && now()-link.seen < 18000;
+  const planner = require('./planner-bridge').createPlannerBridge(db,{now,invalid,uuid,online});
   function expire() {
+    planner.expire();
     db.prepare('DELETE FROM bridge_links WHERE expires<=?').run(now());
     db.prepare(`UPDATE bridge_jobs SET state='expired' WHERE
       (state='queued' AND created<=?) OR (state='running' AND started<=?)`).run(now()-minute,now()-3*minute);
@@ -63,6 +65,7 @@ function createBridge(db, { now = Date.now } = {}) {
   }
   function phone(owner, op, body) {
     const link = get(owner);
+    if (op.startsWith('plan')) return planner.phone(owner,link,op,body);
     if (op === 'state') return view(owner,body);
     if (op === 'pair') {
       if (link) invalid('CHANGED',409);
@@ -96,6 +99,7 @@ function createBridge(db, { now = Date.now } = {}) {
         if (existing.projectTask!==projectTask || body.prompt.trim()!==existing.prompt || (body.chat && body.chat!==existing.chat)) invalid('CHANGED',409);
         return {...view(owner,{home:body.home,link:link.id,chat:existing.chat,id:existing.id}),active:existing.chat};
       }
+      if (planner.busy(owner)) invalid('BUSY',409);
       if (!online(link)) invalid('OFFLINE',409);
       if (body.chat != null) {
         if (!uuid(body.chat)) invalid('NOT_FOUND',404);
@@ -139,6 +143,7 @@ function createBridge(db, { now = Date.now } = {}) {
       const key = secret(), digits = String(randomInt(100000,1000000));
       db.prepare('UPDATE bridge_links SET pairing=NULL, credential=?, verification=?, name=?, identity=?, project=?, parents=? WHERE id=?')
         .run(hash(key),hash(digits),body.name,body.identity,body.project??null,JSON.stringify(body.project?body.parents:[]),link.id);
+      planner.offer(link,body);
       return {key,digits,owner:link.owner};
     }
     if (!/^Bearer [A-Za-z0-9_-]{43}$/.test(token)) invalid('REVOKED',401);
@@ -147,6 +152,7 @@ function createBridge(db, { now = Date.now } = {}) {
     if (op === 'disconnect') { clear(link.owner); return {}; }
     if (link.verification) return {pending:true};
     db.prepare('UPDATE bridge_links SET seen=? WHERE id=?').run(now(),link.id);
+    if (op.startsWith('plan')) return planner.mac(link,op,body);
     if (op === 'claim') {
       const job = db.prepare(`UPDATE bridge_jobs SET state='running',started=? WHERE link=? AND state='queued'
         RETURNING id,chat,prompt,projectTask,nonce AS requestId`).get(now(),link.id);
@@ -181,7 +187,7 @@ function createBridge(db, { now = Date.now } = {}) {
       throw error;
     }
   }
-  async function handle(req,res,path,session,{readJson,sendJson,origins}) {
+  async function handle(req,res,path,session,{readJson,sendJson,origins,getUserSnapshotStore}) {
     const h=req.headers;
     let release;
     try {
@@ -195,14 +201,21 @@ function createBridge(db, { now = Date.now } = {}) {
         if (!h.origin || h.origin!==origins(req).hostOrigin || h['sec-fetch-site']==='cross-site' || h.authorization) invalid('ORIGIN',403);
         if (h['x-dayfly-workspace-owner']!==session.userId) invalid('CHANGED',409);
       } else if (h.cookie || h.origin || h['sec-fetch-site']) invalid('DEVICE_ONLY',403);
-      if (['pair','confirm','redeem','send'].includes(op)) release=attempts.acquire(req.socket.remoteAddress,session?.userId);
+      if (['pair','confirm','redeem','send','planstart'].includes(op)) release=attempts.acquire(req.socket.remoteAddress,session?.userId);
       const body=await readJson(req,40000);
+      if(kind==='phone' && op==='planstart'){
+        // Verify a real, synced personal card. Only its title crosses the Bridge.
+        const snapshot=await getUserSnapshotStore().getSnapshot(session.userId,false);
+        const source=require('./snapshot-values').readStore(snapshot?.payload||{},'planner-app-v1');
+        const title=require('../agent-sources').plannerCardTitle(source,body?.board,body?.card);
+        if(!title||title!==body.title) invalid('CHANGED',409);
+      }
       const data=run(kind,kind==='phone'?session.userId:h.authorization||'',op,body);
       return sendJson(res,{ok:true,...data});
     } catch (e) {
       return sendJson(res,{ok:false,code:e.statusCode ? e.code || 'INVALID':'UNAVAILABLE'},e.statusCode||503);
     } finally { release?.(); }
   }
-  return {handle,clear,run};
+  return {handle,clear,run,purge:owner=>{clear(owner);planner.clear(owner);}};
 }
 module.exports={createBridge};

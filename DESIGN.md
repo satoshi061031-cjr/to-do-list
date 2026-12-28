@@ -375,6 +375,8 @@ From 960px, desktop Tally uses a centered canvas up to 1380px wide. In list view
 
 Align desktop project controls at 36px. On phones use a two-level header, inline modes, a board picker with progress, text lanes and a floating add button. Keep drag, keyboard and menu moves. Notes uses soft capture and paper cards with a single horizontal filter strip and reachable classification and conversion actions.
 
+On a signed-in personal cloud board, place Ask Agent below the card content, separate from the drag handle. Keep its status beside the label. Preview the title and instruction with the authorized Mac project, existing Codex thread and requested access. Require confirmation before sending. Keep execution IDs and times in expandable details. Mark completed runs For review with the result, recorded file changes and test evidence. Leave the card in its current lane. An uncertain result calls for checking the Mac and blocks automatic resubmission. Clear the dialog on board or account changes. Keep receipts out of synced card text and shared boards.
+
 ### Home capture and Mac pairing
 
 Phone Home has one Agent launcher. The outline ghost sits inside a 50px capsule beside an independent round task button. The empty arrow stays muted. Open chat fills the visible viewport without a grab handle. Examples fill the composer without submitting. Keep focus synchronous with the tap. Desktop uses one 14px-radius command bar. The plain task switch reveals scheduling, templates and voice. Personal capture and questions use the existing Agent, including its review and undo rules.

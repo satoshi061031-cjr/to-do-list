@@ -12,6 +12,18 @@
   let selectedPlannerId = "";
   /** @type {Record<string, { columns: PlannerColumn[]; entries: PlannerEntry[] }>} */
   let boards = {};
+  let plannerPrivacy = {};
+  // Preserve explicit local-only restrictions when normalizing and re-saving old snapshots.
+  function privacyOf(row) {
+    return {
+      ...(row?.localOnly ? { localOnly:true } : {}),
+      ...(row?.visibility === "local-only" ? { visibility:"local-only" } : {}),
+    };
+  }
+  function localOnly(row) { return row?.localOnly || row?.visibility === "local-only"; }
+  function preserveColumnPrivacy(entry) {
+    if (!isTeamMode() && plannerColumns.some(c => c.id === entry.columnId && localOnly(c))) entry.localOnly = true;
+  }
 
   /** @typedef {{ id: string; title: string; emoji: string; status?: "planned"|"progress"|"done"|"hold"; systemKey?: string }} PlannerColumn */
   /** @typedef {{ id: string; columnId: string; title: string; note: string; completed: boolean; tags: string[]; expanded: boolean; assigneeUserId?: string|null; dueDate?: string|null }} PlannerEntry */
@@ -49,6 +61,7 @@
       selectTeamBoard(teamBoards.find(board => board.id === preferred)?.id || teamBoards[0].id);
     }
     renderModeControls();
+    cardAgent.sync();
     if (team) window.dispatchEvent(new Event('dayfly-team-open'));
   }
   function teamBoardKey() { return 'dayfly-team-board:' + plannerOwner() + ':' + selectedWorkspaceId; }
@@ -326,7 +339,10 @@
     let changed = next.length !== plannerColumns.length || pool.length > 0;
     pool.forEach((col) => {
       plannerEntries.forEach((entry) => {
-        if (entry.columnId === col.id) entry.columnId = plannedId;
+        if (entry.columnId === col.id) {
+          preserveColumnPrivacy(entry);
+          entry.columnId = plannedId;
+        }
       });
     });
     next.forEach((col, index) => {
@@ -517,6 +533,7 @@
       if (!x || typeof x !== "object" || typeof /** @type {any} */ (x).id !== "string") continue;
       const p = /** @type {any} */ (x);
       out.push({
+        ...privacyOf(p),
         id: p.id,
         name: typeof p.name === "string" ? p.name.trim().slice(0, 48) || "Untitled" : "Untitled",
       });
@@ -539,6 +556,7 @@
           ? status
           : "";
       out.push({
+        ...privacyOf(x),
         id: x.id,
         status,
         systemKey,
@@ -571,6 +589,7 @@
         : [];
       const expanded = typeof x.expanded === "boolean" ? x.expanded : false;
       out.push({
+        ...privacyOf(x),
         id: x.id,
         columnId: x.columnId,
         title: typeof x.title === "string" ? x.title.slice(0, 200) : "",
@@ -589,12 +608,13 @@
   /** @param {Record<string, unknown>} boardsRaw @param {string[]} plannerIds */
   function normalizeBoards(boardsRaw, plannerIds) {
     /** @type {Record<string, { columns: PlannerColumn[]; entries: PlannerEntry[] }>} */
-    const out = {};
+    const out = Object.assign(Object.create(null), privacyOf(boardsRaw));
     if (boardsRaw && typeof boardsRaw === "object") {
       for (const pid of plannerIds) {
         const b = /** @type {any} */ (boardsRaw)[pid];
         const cols = normalizePlannerColumns(b && b.columns);
         out[pid] = {
+          ...privacyOf(b),
           columns: cols,
           entries: normalizePlannerEntries(b && b.entries, cols.map((c) => c.id)),
         };
@@ -612,6 +632,7 @@
     const cols = normalizePlannerColumns(p.plannerColumns);
     const entries = normalizePlannerEntries(p.plannerEntries, cols.map((c) => c.id));
     return {
+      ...privacyOf(p),
       version: 2,
       planners: [{ id: pid, name: "My planner" }],
       selectedPlannerId: pid,
@@ -637,6 +658,7 @@
       localStorage.setItem(
         STORAGE_PLANNER,
         JSON.stringify({
+          ...privacyOf(p),
           version: 2,
           planners: [{ id: plannerId, name: "My planner" }],
           selectedPlannerId: plannerId,
@@ -663,6 +685,7 @@
   }
 
   function hydrateV2(p) {
+    plannerPrivacy = privacyOf(p);
     planners = normalizePlanners(p.planners);
     if (planners.length === 0) {
       ensureDefaultV2();
@@ -678,6 +701,7 @@
   }
 
   function loadPlannerState() {
+    plannerPrivacy = {};
     migratePlannerFromTodoAppV2();
     try {
       const raw = localStorage.getItem(STORAGE_PLANNER);
@@ -943,11 +967,12 @@
   function savePlannerState() {
     if (!personalReady) return;
     if (!isTeamMode() && selectedPlannerId && boards[selectedPlannerId]) {
-      boards[selectedPlannerId] = { columns: plannerColumns, entries: plannerEntries };
+      boards[selectedPlannerId] = { ...privacyOf(boards[selectedPlannerId]), columns: plannerColumns, entries: plannerEntries };
     }
     localStorage.setItem(
       STORAGE_PLANNER,
       JSON.stringify({
+        ...plannerPrivacy,
         version: 2,
         planners,
         selectedPlannerId,
@@ -1040,6 +1065,7 @@
     if (!plannerColumns.some((c) => c.id === columnId)) return;
     const e = plannerEntries.find((x) => x.id === entryId);
     if (!e || e.columnId === columnId) return;
+    preserveColumnPrivacy(e);
     e.columnId = columnId;
     if (isMobileSidebar()) selectedColumnId = columnId;
     /** @type {{ columnId: string; completed?: boolean }} */
@@ -1156,6 +1182,7 @@
     if (e.completed) target = doneCol;
     else if (doneCol && e.columnId === doneCol.id) target = findPlannedColumn();
     if (target && e.columnId !== target.id) {
+      preserveColumnPrivacy(e);
       e.columnId = target.id;
       patch.columnId = target.id;
     }
@@ -1222,7 +1249,7 @@
     if (!trimmed) return;
     invalidateTeamView();
     if (isTeamMode()) restorePersonalBoard();
-    boards[selectedPlannerId] = { columns: plannerColumns, entries: plannerEntries };
+    boards[selectedPlannerId] = { ...privacyOf(boards[selectedPlannerId]), columns: plannerColumns, entries: plannerEntries };
     const pid = id();
     planners.push({ id: pid, name: trimmed.slice(0, 48) });
     boards[pid] = { columns: defaultKanbanColumns(), entries: [] };
@@ -1243,7 +1270,7 @@
     const target = planners.find((p) => p.id === plannerId);
     const name = target ? target.name : t("planner", "计划板");
     if (!window.confirm(t(`Delete planner “${name}”?`, `删除计划板“${name}”？`))) return;
-    if (!isTeamMode()) boards[selectedPlannerId] = { columns: plannerColumns, entries: plannerEntries };
+    if (!isTeamMode()) boards[selectedPlannerId] = { ...privacyOf(boards[selectedPlannerId]), columns: plannerColumns, entries: plannerEntries };
     planners = planners.filter((p) => p.id !== plannerId);
     delete boards[plannerId];
     if (selectedPlannerId === plannerId) {
@@ -1291,7 +1318,7 @@
   }
 
   function beginCardDrag(start, card, entry, context) {
-    if (cancelCardDrag || !start.isPrimary || start.button !== 0 || !card.classList.contains('is-collapsed') ||
+    if (start.target.closest('.planner-ask') || cancelCardDrag || !start.isPrimary || start.button !== 0 || !card.classList.contains('is-collapsed') ||
         (start.pointerType !== 'mouse' && !start.target.closest('.planner-card-grip')) ||
         !currentTeamContext(context) || !card.isConnected) return;
     const id = start.pointerId, origin = card.parentElement, next = card.nextElementSibling;
@@ -1430,6 +1457,9 @@
       (expanded ? "" : " is-collapsed") +
       (entryMatchesSearch(entry) ? "" : " is-filtered-out");
     card.dataset.entryId = entry.id;
+    if (!isTeamMode() && (localOnly(entry) || plannerColumns.some(col => col.id === entry.columnId && localOnly(col)))) {
+      card.dataset.localOnly = 'true';
+    }
     card.dataset.motionKey = entry.id;
     guardPlannerNode(card, context);
     card.addEventListener('pointerdown', event => beginCardDrag(event, card, entry, context));
@@ -2042,6 +2072,30 @@
     });
   }
 
+  const cardAgent = window.mountPlannerAgent({
+    boardEl: plannerBoardEl, t,
+    scope: () => {
+      const owner = plannerOwner();
+      if (!personalReady || isTeamMode() || teamRequested() || !selectedPlannerId ||
+          localOnly(plannerPrivacy) || localOnly(boards) || localOnly(boards[selectedPlannerId]) ||
+          planners.some(p => p.id === selectedPlannerId && localOnly(p)) ||
+          !owner || owner === 'guest' || owner !== plannerIdentity ||
+          window.DayflyWorkspace?.local || window.DayflyWorkspace?.departing ||
+          !window.DailySpaceWorkbenchPreferences?.ready()) return null;
+      return { owner, board: selectedPlannerId, generation: identityGeneration };
+    },
+    // Confirm against the persisted card, including edits made in another tab.
+    title: id => {
+      const entry = plannerEntries.find(item => item.id === id);
+      try {
+        const data = JSON.parse(localStorage.getItem(STORAGE_PLANNER));
+        const saved = window.DailySpaceAgentSources.plannerCardTitle(data, selectedPlannerId, id);
+        if (entry && saved === entry.title) return saved;
+      } catch (_) { /* Do not send an unverified title. */ }
+      return null;
+    },
+  });
+
   function renderPlanner() {
     cancelCardDrag?.();
     renderModeControls();
@@ -2104,7 +2158,7 @@
     plannerBoardEl.innerHTML = "";
     ensureSelectedColumn();
     renderStatusStrip();
-    if (isEmpty) return;
+    if (isEmpty) { cardAgent.sync(); return; }
     plannerColumns.forEach((col) => {
       const colEl = buildPlannerColumnEl(col);
       if (isMobileSidebar() && col.id === selectedColumnId) {
@@ -2112,6 +2166,7 @@
       }
       plannerBoardEl.appendChild(colEl);
     });
+    cardAgent.sync();
   }
 
   sidebarTrigger.addEventListener("click", () => toggleSidebar());
@@ -2220,7 +2275,7 @@
 
   function clearPersonalPlannerMemory() {
     personalReady = false;
-    planners = []; boards = {}; selectedPlannerId = "";
+    planners = []; boards = {}; plannerPrivacy = {}; selectedPlannerId = "";
     if (!isTeamMode()) { plannerColumns = []; plannerEntries = []; selectedColumnId = ""; }
     closeNewPlannerPanel();
     plannerSearchQuery = ""; plannerSearchInput.value = "";
@@ -2245,6 +2300,7 @@
     const detail = event.detail || {};
     if (detail.workspaceReady === true && detail.workspaceOwner === plannerOwner()) {
       if (!personalReady) reloadPersonalPlanner();
+      else cardAgent.sync();
     } else if (detail.workspaceReady === false && personalReady) {
       clearPersonalPlannerMemory(); renderPlannerSidebar(); renderPlanner();
     }

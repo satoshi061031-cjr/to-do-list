@@ -14,6 +14,8 @@ TEXT = {".js", ".cjs", ".mjs", ".ts", ".jsx", ".tsx", ".css", ".html", ".md",
         ".txt", ".json", ".py", ".swift", ".vue", ".rs", ".go", ".java", ".sql"}
 BLOCK = {"node_modules", "vendor", "dist", "build", "coverage", "www", "data", "secrets",
          "target", "package-lock.json", "bridge-files.py", "bridge-codex.js", "bridge-project.js",
+         "bridge-threads.js", "bridge-new-thread.js", "planner-adapter.js", "planner-bridge.js",
+         "agent-router.js", "agent-sources.js", "quick-task.js",
          "ghostly-bridge.js", "home-bridge.js", "bridge-intent.js", "auth.json", "cookies.json",
          "keychain", "id_rsa", "id_ed25519", "accounts.json"}
 

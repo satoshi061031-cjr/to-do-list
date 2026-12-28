@@ -4,7 +4,7 @@
   const sources = root ? root.DailySpaceAgentSources : require('./agent-sources');
   const events = [];
   const stores = new Set(['todo','calendar','notes','tally','planner','conversation','day_plan','bridge']);
-  const outcomes = new Set(['ok','done','denied','cancelled','failed','unknown','error','answered','applied',
+  const outcomes = new Set(['ok','queued','done','denied','cancelled','failed','unknown','error','answered','applied',
     'clarify','draft','edited','undone','conflict','partial','timeout','too_large','unavailable','invalid']);
   function decision(requestId, route, kind, access, reason, allowed = [], confirm = false) {
     return Object.freeze({requestId, route, intent:Object.freeze({kind,access}), reason,
@@ -57,7 +57,7 @@
   const domains = {calendar_add_reminder:['calendar','todo'],tally_add_expense:['tally'],note_add:['notes']};
   const captureSources = items => items.flatMap(a=>domains[a.type] || []);
   function isRead(message,plan) { return plan.readOnly || /^(?:请|帮我)?(?:分析|总结|讲个|解释一下|聊聊|查看|列出|检查|比较|对比|介绍|解释|查找|显示|推荐|建议|看看)|\b(?:tell me|analyze|analyse|summarize|explain|list|show|suggest|prioritize)\b/i.test(message); }
-  function decide({requestId, message, mac, capture, scope, localOnly, deviceWorkspace, deviceConsent,
+  function decide({requestId, message, mac, plannerCard=false, capture, scope, localOnly, deviceWorkspace, deviceConsent,
     localModel, cloud, state, tools, owner, statusKnown=true}) {
     const choose = (...args)=>decision(requestId,...args);
     const bridge = mac && (root ? root.ghostlyBridgeIntent : require('./bridge-intent'));
@@ -67,7 +67,8 @@
     if (message.length > 2000) return {plan:{stop:'too_large'}, decision:stop('too_large')};
     if (mac && !plan.tool) return {plan,decision:mac.blocked || localOnly || deviceWorkspace || plan.stop ||
         ((plan.preview || plan.readOnly) && (mac.edit || mac.tests)) ? stop('not_authorized') :
-      choose('codex_thread','bridge',mac.edit || mac.tests?'write':'read','paired_only',['bridge'],!!mac.release)};
+      choose('codex_thread','bridge',mac.edit || mac.tests?'write':'read','paired_only',
+        plannerCard?['bridge','planner']:['bridge'],plannerCard||!!mac.release)};
     if (plan.stop) return {plan,decision:stop(plan.stop)};
     if (plan.tool) {
       // There is no installed outbound MCP client. Hosts can explicitly grant

@@ -12,7 +12,7 @@ function originFor(url) {
   return u.origin;
 }
 
-async function connect({url,code,codex,project,approveProject,name='Mac',log=()=>{}}) {
+async function connect({url,code,codex,project,planner,approveProject,name='Mac',log=()=>{}}) {
   const origin=originFor(url);
   const {identity}=codex;
   let key;
@@ -24,15 +24,25 @@ async function connect({url,code,codex,project,approveProject,name='Mac',log=()=
     if(!res.ok) throw Error(res.status===401?'REVOKED':'BRIDGE_UNAVAILABLE');
     return res.json();
   }
-  const pair=await post('redeem',{code,name,project:project?.fingerprint,parents:project?.parents});
+  const pair=await post('redeem',{code,name,planner,project:project?.fingerprint,parents:project?.parents});
   key=pair.key;
   if(project && (!approveProject || !await approveProject(pair.owner))){
     await post('disconnect').catch(()=>{});
     throw Error('PAIR_REFUSED');
   }
+  let adapter;
+  if(planner){
+    try{
+      adapter=require('./planner-adapter').createAdapter({codex,project,planner,owner:pair.owner,post});
+      for(const threadId of planner.threadIds){
+        if(!await codex.authorizeThread({owner:pair.owner,root:project.root,threadId})) throw Error('NO_GRANT');
+      }
+    }catch(error){await post('disconnect').catch(()=>{});throw error;}
+  }
   log('Ghostly · '+pair.owner+' · 在手机确认配对 / Enter on phone: '+pair.digits);
   let running;
   return {
+    adapter,
     async close() {
       running?.abort();
       codex.close();
@@ -42,6 +52,15 @@ async function connect({url,code,codex,project,approveProject,name='Mac',log=()=
     async tick(){
       if(running) throw Error('BUSY');
       await codex.account();
+      if(adapter){
+        const plan=await post('planclaim');
+        if(plan.pending) return 'pending';
+        if(plan.job){
+          running=new AbortController();
+          try{return await adapter.start(plan.job,running);}
+          finally{running=null;}
+        }
+      }
       const {job,pending}=await post('claim');
       if(pending || !job) return pending?'pending':'ready';
       const ctl=running=new AbortController();
@@ -85,15 +104,19 @@ async function connect({url,code,codex,project,approveProject,name='Mac',log=()=
 
 async function main() {
   const url=originFor(process.argv[2]||'http://localhost:3000');
-  if(process.argv.length>4 && (process.argv[4]!=='--project'||process.argv.length!==6)) throw Error('BAD_ARGUMENTS');
+  const threads=process.argv.slice(6);
+  if(process.argv.length>4 && (process.argv[4]!=='--project'||!process.argv[5]||
+      (threads.length && (threads[0]!=='--threads'||threads.length<2)))) throw Error('BAD_ARGUMENTS');
   const project=process.argv[5] ? openProject(process.argv[5]) : null;
   const codex=await openCodex(url);
   let connection,stop=false;
   const cli=createInterface({input:process.stdin,output:process.stdout});
   try {
-    console.log('Ghostly Bridge · '+url+' · '+(project?'项目模式 / Project':'仅文本 / Text only')+' · Ctrl+C 断开并清除会话');
+    console.log('Ghostly Bridge · '+url+' · '+(project?'项目模式 / Project':'仅文本 / Text only')+' · Ctrl+C 断开，保留 Planner 绑定和回执 / Disconnect retains Planner receipts');
     const code=(await cli.question('配对码 / Pairing code: ')).trim();
-    connection=await connect({url,code,codex,project,log:console.log,approveProject:async owner=>{
+    const planner=threads.length?{name:require('node:path').basename(project.root),threadIds:threads.slice(1)}:undefined;
+    if(planner) console.log('Planner · Codex',planner.threadIds.join(', '));
+    connection=await connect({url,code,codex,project,planner,log:console.log,approveProject:async owner=>{
       console.log('授权账户 / Account', JSON.stringify(owner),'\n目录 / Project',JSON.stringify(project.root));
       console.log('允许读取、写入、运行离线 Node 测试。相关源码会发给 OpenAI。不可推送或部署。');
       console.log('Allow reads, writes and offline Node tests. Relevant source goes to OpenAI. No push or deploy.');

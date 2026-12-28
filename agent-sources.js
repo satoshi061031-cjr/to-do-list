@@ -191,6 +191,21 @@
 
   const shareable = row => row && typeof row === 'object' && !row.localOnly && row.visibility !== 'local-only';
   const list = rows => Array.isArray(rows) ? rows.filter(shareable) : [];
+  // Planner Bridge uses an exact projection. A duplicate ID or a hidden
+  // ancestor must not silently select a different card.
+  function plannerCardTitle(data, boardId, cardId) {
+    const unique = (rows,id) => {
+      const matches = Array.isArray(rows) ? rows.filter(row=>row?.id===id) : [];
+      return matches.length===1 && shareable(matches[0]) ? matches[0] : null;
+    };
+    if (!shareable(data) || !unique(data.planners,boardId) || !shareable(data.boards) ||
+        !Object.hasOwn(data.boards,boardId)) return null;
+    const board = data.boards[boardId];
+    const row = shareable(board) && unique(board.entries,cardId);
+    if (!row || !unique(board.columns,row.columnId) || typeof row.title!=='string' ||
+        !row.title.trim() || row.title.length>300) return null;
+    return row.title;
+  }
   function fields(row, names) {
     const result = {};
     for (const key of names.split(' ')) {
@@ -400,7 +415,7 @@
     return change.test(zh) || done.test(zh) || acknowledgement.test(zh) || performed.test(prose) || confirmation.test(prose) ? '' : reply;
   }
 
-  const api = { references, resolve, scope, select, route, matchesExpense, appointment, answerOnly };
+  const api = { references, resolve, scope, select, plannerCardTitle, route, matchesExpense, appointment, answerOnly };
   if (global) global.DailySpaceAgentSources = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : null);

@@ -70,6 +70,7 @@ module.exports = [
   "todo-mobile.js",
   "i18n.js",
   "app.js",
+  "planner-agent.js",
   "planner.js",
   "calendar.js",
   "tally-core.js",

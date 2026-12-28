@@ -1,5 +1,5 @@
 // One local stdio process per binding. No TCP listener or browser-supplied
-// command line. Each turn starts an ephemeral thread with no tool environment.
+// command line. Legacy home jobs remain ephemeral. Planner resumes only Mac-enrolled threads.
 const {spawn} = require('node:child_process');
 const {createInterface} = require('node:readline');
 const {createHash} = require('node:crypto');
@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 
-async function openCodex(origin) {
+async function openCodex(origin,{registryDir}={}) {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(),'ghostly-bridge-'));
   const disabled = ['plugins','apps','shell_tool','hooks','plugin_hooks','computer_use','browser_use',
     'image_generation','view_image','multi_agent_v2','memories','js_repl','in_app_browser'];
@@ -34,7 +34,7 @@ async function openCodex(origin) {
     if(stopped) return Promise.reject(new Error('CODEX_CLOSED'));
     return new Promise((resolve,reject)=>{
       const id=++sequence, timer=setTimeout(()=>{close();},20000);
-      pending.set(id,{resolve,reject,timer});
+      pending.set(id,{resolve,reject,timer,method});
       write({id,method,params});
     });
   }
@@ -49,18 +49,81 @@ async function openCodex(origin) {
     if(pending.has(id)){
       const wait=pending.get(id);
       pending.delete(id);clearTimeout(wait.timer);
-      if(msg.error) wait.reject(new Error('CODEX_REQUEST_FAILED'));
+      if(msg.error) wait.reject(Object.assign(new Error('CODEX_REQUEST_FAILED'),{
+        rpcMethod:wait.method,rpcCode:Number.isInteger(msg.error.code)?msg.error.code:undefined
+      }));
       else wait.resolve(msg.result);
       return;
     }
     if(method==='account/updated' && fingerprint && p.reason!=='workspaceRoutingReady') return close();
     if(!active || p?.threadId!==active.thread) return;
+    if(active.onEvent)return active.onEvent(method,p);
     if(method==='item/completed' && p.item?.type==='agentMessage') active.text=p.item.text;
     if(method==='turn/completed'){
       if(p.turn.status==='completed' && active.text?.trim()) active.resolve(active.text.trim());
       else active.reject(new Error('TURN_FAILED'));
     }
   });
+  // IDs on the returned turn, not notification arrival order, define the
+  // response. Early notifications can precede the turn/start RPC answer.
+  async function turn({threadId,text,outputSchema,signal,accepted}) {
+    if(active)throw Error('BUSY');
+    signal.throwIfAborted();
+    let turnId,answer,interruptTimer,ready=false;
+    const early=[];
+    const result=new Promise((resolve,reject)=>{
+      function onEvent(method,p){
+        if(method!=='item/completed'&&method!=='turn/completed')return;
+        if(!ready){
+          if(early.length<128)early.push([method,p]);else close();
+          return;
+        }
+        if(method==='item/completed'){
+          if(p.turnId===turnId&&p.item?.type==='agentMessage')answer=p.item.text;
+        }else if(p.turn?.id===turnId){
+          if(p.turn.status==='interrupted'||p.turn.status==='failed'){
+            reject(Object.assign(Error(signal.aborted?'CANCELLED':'TURN_FAILED'),{closedTurn:turnId}));
+          }else if(p.turn.status==='completed'){
+            if(typeof answer==='string' && answer.trim())resolve(answer.trim());
+            else reject(Object.assign(Error('TURN_FAILED'),{closedTurn:turnId}));
+          }else reject(Error('UNKNOWN_TURN'));
+        }
+      }
+      active={thread:threadId,reject,onEvent};
+    });
+    const interrupt=()=>{
+      if(!turnId)return close();
+      if(interruptTimer)return;
+      // The interrupt response alone does not mean the turn stopped.
+      interruptTimer=setTimeout(close,4000);
+      rpc('turn/interrupt',{threadId,turnId}).catch(close);
+    };
+    signal.addEventListener('abort',interrupt,{once:true});
+    try{
+      const start=rpc('turn/start',{threadId,outputSchema,environments:[],input:[{type:'text',text}]})
+        .then(async({turn})=>{
+          turnId=turn.id;
+          signal.throwIfAborted();
+          const current=active;
+          try{await accepted(turnId);}catch(e){
+            // The service may have lost this ID. Do not return a live
+            // worker to the queue with an unacknowledged native turn.
+            interrupt();
+            close();
+            throw e;
+          }
+          if(active!==current||!current)throw Error('CODEX_CLOSED');
+          ready=true;
+          for(const args of early)current.onEvent(...args);
+        });
+      const [reply]=await Promise.all([result,start]);
+      return reply;
+    }finally{
+      clearTimeout(interruptTimer);
+      signal.removeEventListener('abort',interrupt);
+      active=null;
+    }
+  }
   async function account() {
     const info=await rpc('account/read',{refreshToken:false});
     if(info.account?.type!=='chatgpt' || !info.userId) throw Error('LOGIN_REQUIRED');
@@ -74,7 +137,9 @@ async function openCodex(origin) {
     fingerprint=await account();
     const {config}=await rpc('config/read',{});
     const mcp_servers=Object.fromEntries(Object.keys(config.mcp_servers||{}).map(id=>[id,{enabled:false}]));
-    return {identity:fingerprint,account,close,
+    const planner=require('./bridge-threads').dedicatedThreads({
+      registryDir,identity:fingerprint,account,rpc,mcp_servers,turn});
+    return {identity:fingerprint,account,close,...planner,
       async run(job,signal,step) {
         if(active || signal.aborted) throw Error('BUSY');
         await account();

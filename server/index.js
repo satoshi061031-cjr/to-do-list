@@ -150,7 +150,7 @@ async function handleApi(request, response, url) {
   const method = request.method || "GET";
   const session = readSessionFromRequest(request);
   if (url.pathname.startsWith('/api/bridge/')) {
-    return bridge.handle(request, response, url.pathname, session, {readJson, sendJson, origins: mcpOrigins});
+    return bridge.handle(request, response, url.pathname, session, {readJson, sendJson, origins: mcpOrigins,getUserSnapshotStore});
   }
   const expectedOwner = request.headers["x-dayfly-workspace-owner"];
   if (expectedOwner && !["GET", "HEAD", "OPTIONS"].includes(method) &&
@@ -865,7 +865,7 @@ async function handleApi(request, response, url) {
     const userId = session.userId;
     await getUserSnapshotStore().setMcpKey(userId, null);
     watchSpending.revoke(userId);
-    bridge.clear(userId);
+    bridge.purge(userId);
     reminderStore.revokeOwner(userId);
     const mail = removeAllMailAccountsForUser(userId);
     const snapshot = await getUserSnapshotStore().deleteSnapshot(userId);

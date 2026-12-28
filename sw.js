@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dayfly-v385-router-guards';
+const CACHE_NAME = 'dayfly-v387-planner-bridge';
 const SCOPE_PATH = new URL(self.registration.scope).pathname.replace(/\/$/, '');
 const withScope = (path) => `${SCOPE_PATH}${path}`;
 const urlsToCache = [
@@ -105,6 +105,7 @@ const urlsToCache = [
   '/bridge-intent.js',
   '/home-bridge.js',
   '/home-agent.js',
+  '/planner-agent.js',
   '/planner.js',
   '/calendar.js',
   '/tally-core.js',
