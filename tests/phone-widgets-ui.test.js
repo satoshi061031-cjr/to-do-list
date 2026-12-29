@@ -1,3 +1,4 @@
+const { openHomeTools } = require('./home-controls');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -64,7 +65,7 @@ test('phone overview and calendar widgets preserve real personal workflows', { t
     const page = await pageFor(); await page.goto(`${base}/todo-m.html`, { waitUntil: 'load' });
     await page.locator('.phone-workbench-overview').waitFor({ state: 'visible' });
     assert.equal(await page.locator('.phone-overview-grid').isVisible(),false,'Phone overview defaults to a compact summary');
-    assert.ok(await page.locator('[data-phone-summary=tasks]').isVisible());
+    await openHomeTools(page); assert.ok(await page.locator('[data-phone-summary=tasks]').isVisible());
     await expandOverview(page);
     assert.equal(await value(page, 'tasks').textContent(), '3', 'Two personal tasks plus one linked reminder are pending today');
     assert.equal(await value(page, 'schedule').textContent(), '1');

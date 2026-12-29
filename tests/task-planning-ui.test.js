@@ -1,3 +1,4 @@
+const { openHomeTools } = require('./home-controls');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { startTestServer } = require('./test-server');
@@ -24,7 +25,7 @@ test('Inbox, daily priorities and named views use the existing task records on p
       ] }));
     });
     await page.goto(`${base}/${mobile ? 'todo-m.html' : 'todo.html'}`, { waitUntil: 'load' });
-    await page.locator('.task-planning').waitFor({ state: 'visible' }); return page;
+    await openHomeTools(page); return page;
   }
 
   await t.test('capture needs no date/category, respects IME, and triage reuses the same task ID', async () => {
@@ -73,7 +74,7 @@ test('Inbox, daily priorities and named views use the existing task records on p
     await page.locator('[data-planning-priority]').selectOption('high');
     await page.locator('[data-task-view-name]').fill('My important work'); await page.locator('[data-save-task-view]').click();
     const id = await page.evaluate(() => JSON.parse(localStorage.getItem('dayfly-task-views-v1')).views[0].id);
-    await page.reload(); await page.locator('.task-planning').waitFor({ state: 'visible' });
+    await page.reload(); await openHomeTools(page);
     await page.evaluate(() => window.DailySpaceTodo.showToday());
     await page.locator('.task-planning-options > summary').click(); await page.locator('[data-saved-task-view]').selectOption(id);
     await page.evaluate(() => window.DailySpaceTaskPlanning.closeFilters());

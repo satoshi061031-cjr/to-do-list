@@ -1,3 +1,4 @@
+const { openHomeTools } = require('./home-controls');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -285,7 +286,7 @@ test('personal workbench settings and existing daily workflows', { timeout: 90_0
       localStorage.setItem('tally-book-v1', JSON.stringify(tally));
     }, { today: morning.toISOString().slice(0, 10), tomorrow: nextDay.toISOString().slice(0, 10) });
     await page.goto(`${base}/todo.html`, { waitUntil: 'load' });
-    await page.locator('.workbench-desktop-overview').waitFor({ state: 'visible' });
+    await openHomeTools(page); await page.locator('.workbench-desktop-overview').waitFor({ state: 'visible' });
     return page;
   }
 
@@ -349,6 +350,7 @@ test('personal workbench settings and existing daily workflows', { timeout: 90_0
     await page.clock.fastForward('09:00:00');
     // Reload at 19:00 to exercise a normal evening visit.
     await page.reload();
+    await openHomeTools(page);
     await evening.waitFor();
     assert.equal(await page.locator('#daily-loop-progress').isVisible(), false);
     assert.equal(await page.locator('#daily-loop-pills').isVisible(), false);
@@ -365,6 +367,7 @@ test('personal workbench settings and existing daily workflows', { timeout: 90_0
     const saved = await page.evaluate(() => localStorage.getItem('daily-space-workbench-v1'));
     assert.ok(saved);
     await page.reload();
+    await openHomeTools(page);
     await evening.waitFor();
     assert.equal(await page.locator('.overview-spend-link').isVisible(), false);
     assert.equal(await evening.locator('#evening-review-tally').isVisible(), false);
@@ -373,6 +376,7 @@ test('personal workbench settings and existing daily workflows', { timeout: 90_0
       localStorage.setItem('calendar-app-v1', JSON.stringify({reminders:[{id:'wrap', text:'Evening call', date}]}));
     });
     await page.reload();
+    await openHomeTools(page);
     await evening.waitFor();
     const chips = evening.locator('.evening-review-stat');
     assert.equal(await chips.count(), 1);
@@ -484,6 +488,7 @@ test('personal workbench settings and existing daily workflows', { timeout: 90_0
     assert.equal(await page.locator('.overview-quick-links a').count(), 1);
     assert.ok(await page.locator('.overview-quick-links a[href="calendar.html"]').isVisible());
     await page.reload();
+    await openHomeTools(page);
     assert.equal(await page.locator('.overview-agenda-card').isVisible(), false);
     assert.equal(await page.locator('.overview-spend-link').isVisible(), false);
     assert.ok(await page.locator('.overview-quick-links a[href="calendar.html"]').isVisible());

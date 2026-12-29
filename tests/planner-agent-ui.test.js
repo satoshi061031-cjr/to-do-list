@@ -50,7 +50,8 @@ test('Signed personal card previews only title and instruction, follows the same
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',
     args:process.env.CHROMIUM_NO_SANDBOX==='1'?['--no-sandbox']:[]});
   t.after(()=>browser.close());
-  const page=await browser.newPage({viewport:{width:1440,height:900},serviceWorkers:'block'});
+  const context=await browser.newContext({viewport:{width:1440,height:900},serviceWorkers:'block'});
+  const page=await context.newPage();
   page.setDefaultTimeout(8500);
   await page.context().addCookies([{name:'daily_space_session',value:f.cookie.split('=')[1],url:f.base}]);
   await page.addInitScript(user=>{
@@ -134,6 +135,124 @@ test('Signed personal card previews only title and instruction, follows the same
   await click('Close');
   await ask.locator('span').getByText('For review').waitFor();
   await shot('planner-board');
+
+  // Home uses the existing owner-scoped receipt, not another run or a copy of the prompt.
+  for (const phone of [true,false]) {
+    const home=await page.context().newPage();
+    home.setDefaultTimeout(6000);
+    await home.setViewportSize(phone ? {width:390,height:844} : {width:1440,height:900});
+    const reads=[];
+    await home.route('**/*',async r=>{
+      const req=r.request();
+      if(new URL(req.url()).origin!==f.base) return r.abort();
+      if(req.url().endsWith('/phone/planboard')) {
+        reads.push(req.postDataJSON());
+        // A changed status proves the refreshed response reached the DOM.
+        if (reads.length===2) {
+          const response=await r.fetch();
+          const json=await response.json();
+          json.cards.find(row=>row.card==='alpha').state='cancelled';
+          return r.fulfill({response,json});
+        }
+      }
+      if(req.url().endsWith('/phone/planstart')) starts.push(req.postDataJSON());
+      return r.continue();
+    });
+    await home.goto(f.base+(phone?'/todo-m.html':'/todo.html'));
+    await home.waitForFunction(()=>document.documentElement.dataset.workspaceReady==='true');
+    if (phone) {
+      await home.click('.home-more');
+      await home.click('[data-task-filters-open]');
+      const source=home.locator('select[data-task-source]');
+      await source.selectOption('related');
+      await home.waitForFunction(()=>window.DailySpaceTodo.getPlanningView().source==='related');
+      assert.equal(await home.locator('.home-today').innerText(),'Related to me');
+      assert.match(await home.locator('.task-filter-chips').textContent(),/Related to me/);
+      await source.selectOption('personal');
+      await source.press('Escape');
+      assert.equal(await home.locator('.home-today').innerText(),'Today');
+      // The masthead may still be waiting for its date when tasks become ready.
+      await home.evaluate(()=>{
+        document.querySelector('.editorial-hero time')?.removeAttribute('datetime');
+        window.DailySpaceTodo.setPlanningView({source:'personal',filter:'active',day:window.DailySpaceLoop.todayIso()});
+      });
+      assert.equal(await home.locator('.home-today').innerText(),'Today');
+    } else {
+      for (const width of [390,320,1440]) {
+        await home.setViewportSize({width,height:900});
+        await home.waitForFunction(narrow=>document.body.classList.contains('has-mobile-dock')===narrow,width<820);
+        await home.locator('.today-hero-actions .notif-bell').click({trial:true});
+        if (process.env.HOME_EVIDENCE) await home.screenshot({path:join(process.env.HOME_EVIDENCE,'signed-'+width+'.png')});
+      }
+    }
+    assert.equal(reads.length,0);
+    await home.locator('.home-activity').click();
+    const receipt=home.locator('.home-job');
+    await receipt.waitFor();
+    assert.deepEqual(reads,[{board:'demo'}]);
+    assert.equal(await receipt.locator('span').first().innerText(),entries[0].title);
+    assert.match(await receipt.innerText(),/For review/);
+    assert.doesNotMatch(await home.locator('.home-jobs').innerText(),/private-card-note|private-tag|gallery guide|four rooms/);
+    assert.equal(await home.locator('#todo-list').isVisible(),false);
+    if (process.env.HOME_EVIDENCE) await home.screenshot({path:join(process.env.HOME_EVIDENCE,phone?'activity-phone.png':'activity-desktop.png')});
+    // An ordinary sync must not unmount the keyboard target, even in flight.
+    await receipt.focus();
+    const link=await receipt.elementHandle();
+    assert.ok(await link.evaluate(el=>{
+      window.dispatchEvent(new Event('daily-space-user-sync-updated'));
+      return el.isConnected && el===document.activeElement;
+    }));
+    await receipt.getByText('Cancelled',{exact:false}).waitFor();
+    assert.ok(await link.evaluate(el=>el.isConnected && el===document.activeElement));
+    assert.deepEqual(reads,[{board:'demo'},{board:'demo'}]);
+    if (phone) {
+      // Even without an auth event, a changed owner must clear the previous link synchronously.
+      assert.ok(await link.evaluate(el=>{
+        const state=document.documentElement.dataset;
+        const prior=state.workspaceOwner;
+        state.workspaceOwner='another@example.test';
+        window.dispatchEvent(new Event('daily-space-user-sync-updated'));
+        state.workspaceOwner=prior;
+        return !el.isConnected;
+      }));
+      assert.equal(reads.length,2);
+      await home.evaluate(()=>window.dispatchEvent(new Event('daily-space-user-sync-updated')));
+      await receipt.waitFor();
+      await home.locator('.home-today').click();
+      assert.equal(await receipt.count(),0);
+      // Delay the real response after the network has finished. Aborting the
+      // transport alone cannot prevent this stale result from reaching the UI.
+      await home.evaluate(()=>{
+        const send = window.fetch;
+        window.fetch = async (...args) => {
+          const response = await send(...args);
+          if (args[0] !== '/api/bridge/phone/planboard') return response;
+          const data = await response.json();
+          return {ok:response.ok,json:()=>new Promise(resolve=>{
+            window.releaseReceipt = () => resolve(data);
+          })};
+        };
+      });
+      await home.locator('.home-activity').click();
+      await home.waitForFunction(()=>Boolean(window.releaseReceipt));
+      await home.evaluate(()=>{
+        document.documentElement.dataset.workspaceLocked='true';
+        window.dispatchEvent(new Event('daily-space-auth-updated'));
+        window.releaseReceipt();
+      });
+      assert.equal(await receipt.count(),0);
+      assert.equal(await home.locator('.home-jobs').isVisible(),false);
+      await home.evaluate(()=>window.dispatchEvent(new Event('daily-space-user-sync-updated')));
+      assert.equal(await receipt.count(),0);
+      assert.deepEqual(reads,Array(4).fill({board:'demo'}));
+    } else {
+      await receipt.click();
+      await home.waitForURL('**/planner.html?focus=card&id=alpha&board=demo');
+      await home.locator('[data-entry-id=alpha].workspace-target').waitFor({state:'attached'});
+    }
+    assert.equal(starts.length,1);
+    await home.close();
+  }
   await worker.close();
   await page.reload();
   await checkPrivateCards();

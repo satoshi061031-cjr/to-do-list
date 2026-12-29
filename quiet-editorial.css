@@ -16,7 +16,7 @@ body:is(.has-mobile-dock,.todo-mobile) {
     letter-spacing: -.05em; font-variant-numeric: lining-nums tabular-nums;
     color: var(--text); padding: 0; overflow-wrap: anywhere;
   }
-  & :is(.phone-daily-brand strong,#calendar-title,.tally-heading) {
+  & .phone-daily-brand strong, & :is(#calendar-title,.tally-heading) {
     font: 600 12px/1.2 var(--font-ui); letter-spacing: .18em; text-transform: uppercase; color: var(--text-muted);
   }
   & .phone-daily-brand { margin: 0; min-height: 44px; display: flex; align-items: center }

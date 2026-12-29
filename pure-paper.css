@@ -247,7 +247,7 @@ body .layout :is(.segmented-control,#calendar-views,#tally-view-switch,#tally-la
 
 /* Home only. Keep the phone workspace summary and its hit area intact. */
 body.personal-workbench .today-hero-copy > .home-greeting,
-body.todo-mobile #m-top .phone-daily-brand .home-greeting {
+body.todo-mobile .editorial-hero .home-greeting {
   display: block;
   min-width: 0;
   overflow: hidden;
@@ -261,9 +261,24 @@ body.todo-mobile #m-top .phone-daily-brand .home-greeting {
 .today-hero-copy > .home-greeting { margin-bottom: 5px; }
 body.todo-mobile #m-top :is(.phone-daily-brand, .editorial-home-menu) { min-width: 0; }
 body.todo-mobile #m-top .m-top-actions { flex-shrink: 0; }
-body.todo-mobile #m-top .phone-daily-brand strong.home-greeting {
-  font-size: 13.5px;
-  letter-spacing: normal;
-  line-height: 1.2;
+
+/* Keep the return surface aligned with the home masthead, without a username
+   or any task text on the transient swipe layer. */
+body.has-mobile-dock .phone-swipe-home {
+  & .phone-daily-brand strong {
+    text-transform:none;font:600 calc(var(--type-body-size) + 2px)/var(--touch-target) var(--font-ui);
+    letter-spacing:-.045em;color:var(--text);
+  }
+  & .editorial-hero {
+    box-sizing:border-box;margin:0;padding:0 0 calc(var(--space-md) + var(--type-title-size) * 1.35);
+    min-height:clamp(100px,16vh,148px);align-items:end;gap:var(--space-sm);
+  }
+  & .editorial-hero :is(time,span) {
+    display:flex;align-items:center;align-self:end;height:var(--touch-target);padding:0;letter-spacing:normal;
+    font:400 var(--type-meta-size)/1.4 var(--font-ui);color:var(--ink-secondary);
+  }
+  & .editorial-hero span::before {content:"·";margin-right:var(--space-sm)}
 }
-body.todo-mobile #m-top .home-greeting bdi { color: var(--text); font-weight: 500; }
+@media (max-width:360px) {
+  body.has-mobile-dock .phone-swipe-home .editorial-hero {padding-bottom:calc(var(--space-md) + (var(--type-title-size) - 3px) * 1.35)}
+}

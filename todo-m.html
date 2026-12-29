@@ -56,6 +56,7 @@
     <link rel="stylesheet" href="quiet-editorial.css" />
     <link rel="stylesheet" href="pure-paper.css" />
     <link rel="stylesheet" href="home-agent.css" />
+    <link rel="stylesheet" href="ai-home.css" />
   </head>
   <body class="todo-mobile todo-loop todo-agent-page">
     <script>/* Apply the page-shell classes bento-rail.js will add, before first paint, so nothing jumps. */(function(b){b.classList.add("has-bento-rail");b.classList.toggle("has-mobile-dock",b.classList.contains("todo-mobile")||matchMedia("(max-width: 819px)").matches)})(document.body)</script>
@@ -118,6 +119,13 @@
             <div class="m-top-actions page-action-cluster">
             </div>
           </header>
+
+          <div id="home-chat">
+            <button type="button" class="home-chat-open" id="m-agent-toggle" aria-haspopup="dialog" aria-controls="todo-agent-panel" data-i18n-ignore>
+              <i class="home-ghost"></i><span>Tell ghostly…</span>
+              <svg class="home-up" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
+            </button>
+          </div>
 
           <div class="m-week" id="m-week-strip" role="listbox" aria-label="Week"></div>
 
@@ -308,11 +316,7 @@
       </div>
     </div>
 
-    <div class="m-add-bar" id="home-chat" autocomplete="off">
-      <button type="button" class="home-chat-open" id="m-agent-toggle" aria-haspopup="dialog" aria-controls="todo-agent-panel" data-i18n-ignore>
-        <i class="home-ghost"></i><span>Tell ghostly…</span>
-        <svg class="home-up" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
-      </button>
+    <div class="m-add-bar">
       <button type="button" class="btn btn-primary m-add-task" id="m-add-task" aria-label="New task">
         <span aria-hidden="true">＋</span> <span>New task</span>
       </button>
@@ -388,5 +392,6 @@
     <script src="notes-workbench.js"></script>
     <script src="record-history.js"></script>
     <script src="workbench-tools.js"></script>
+    <script src="ai-home.js"></script>
   </body>
 </html>

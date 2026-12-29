@@ -71,8 +71,10 @@ window.mountHomeAgent = function ({t, owner, usable, open, panelInput, messages,
     const plain = command.classList.contains('manual-task');
     manual.textContent = plain ? t('− Task','− 普通待办') : t('+ Task','+ 普通待办');
     manual.setAttribute('aria-expanded',String(plain));
+    manual.title = plain ? t('Return to ghostly','返回智能输入') : t('Add a task','手动添加任务');
+    manual.setAttribute('aria-label', manual.title);
     entry.placeholder = plain ? t('Write down today’s task…','写下今天的任务…') :
-      t('Tell ghostly, or add a task…','告诉 ghostly，或直接记一条任务…');
+      t('What’s on your mind today?','今天想做些什么？');
     entry.setAttribute('aria-label',entry.placeholder);
     command.querySelector('.add-form-submit').setAttribute('aria-label',plain ? t('Add','添加') : t('Send','发送'));
   }
@@ -105,7 +107,7 @@ window.mountHomeAgent = function ({t, owner, usable, open, panelInput, messages,
       examples();
       document.getElementById('m-add-task').setAttribute('aria-label',t('New task','新建任务'));
     }
-    const prompt = t('Tell ghostly…','告诉 ghostly…');
+    const prompt = t('What’s on your mind?','今天想做些什么？');
     if (trigger) trigger.querySelector('span').textContent = prompt;
     panelInput.placeholder = draft.length ? t('Adjust this draft…','继续调整安排…') : trigger ? prompt : defaultPrompt;
   }

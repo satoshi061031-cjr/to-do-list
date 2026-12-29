@@ -253,7 +253,12 @@
     function schedule() { if (!queued) { queued = true; queueMicrotask(render); } }
     for (const event of ['daily-space-todo-view-updated', 'daily-space-agent-data-updated', 'daily-space-auth-updated', 'daily-space-user-sync-updated', 'daily-space-locale-changed', 'storage']) window.addEventListener(event, schedule);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) schedule(); });
-    window.DailySpaceTaskPlanning = { render: schedule, openFilters:filtersOpen,closeFilters:filtersClose,openInbox: () => api.setPlanningView({ mode: 'inbox', priority: 'all', categoryId: null }) };
+    function reveal(run) {
+      window.dispatchEvent(new Event('home-show-planning'));
+      return run();
+    }
+    window.DailySpaceTaskPlanning = { render: schedule, openFilters:() => reveal(filtersOpen), closeFilters:filtersClose,
+      openInbox: () => reveal(() => api.setPlanningView({ mode: 'inbox', priority: 'all', categoryId: null })) };
     render();
   }
   if (document.readyState === 'loading') document.addEventListener(window.DayflyArrival?.dashboard || 'DOMContentLoaded', boot, { once: true }); else boot();

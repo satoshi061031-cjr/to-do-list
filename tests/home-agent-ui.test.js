@@ -49,7 +49,7 @@ test('Home Agent stages, revises, commits and undoes real workspace records', {t
   assert.match(await page.innerText('#todo-agent-messages'),/草稿已调整，尚未保存 · 日历.*17:00/);
   assert.deepEqual(await get(),initial);
   await close();
-  assert.match(await page.innerText('.home-chat-open'),/告诉/);
+  assert.match(await page.innerText('.home-chat-open'),/今天想做些什么/);
   await open();
   const entries = page.locator('.home-entry button');
   const applyDraft = page.getByRole('button',{name:'应用到草稿',exact:true});
@@ -462,7 +462,8 @@ test('mobile Agent handles explicit completion and fits the visible keyboard vie
     }
     const y=await page.evaluate(()=>{
       document.body.style.minHeight='2000px';
-      window.scrollTo(0,260);
+      // Keep the inline launcher in view so Playwright does not scroll it into view before tapping.
+      window.scrollTo(0,150);
       return scrollY;
     });
     assert.ok(y>0);
@@ -568,9 +569,12 @@ test('Home command bar separates tasks, explicit questions and personal capture,
     if(mobile){
       assert.equal(await page.locator('.page-action-cluster [data-workspace-agent]').count(),0);
       const a=await page.locator('.home-chat-open').boundingBox(),b=await page.locator('#m-add-task').boundingBox();
-      assert.equal(b.x-a.x-a.width,10);
-      assert.equal(a.height,50);
-      assert.equal(b.height,50);
+      const dock=await page.locator('.bento-rail').boundingBox();
+      assert.ok(a.y+a.height < (await page.locator('.home-views').boundingBox()).y);
+      assert.ok(b.x>300 && b.y+b.height < dock.y && b.y>650);
+      assert.equal(a.height,58);
+      assert.equal(b.height,48);
+      assert.equal(b.width,b.height);
       assert.equal(await page.isVisible('[data-workbench-section=shortcuts]'),false);
       assert.equal(await page.locator('.home-up').evaluate(el=>el.getBoundingClientRect().width),34);
       assert.equal(await page.evaluate(()=>getComputedStyle(document.body,'::after').height),'164px');
@@ -612,5 +616,94 @@ test('Home command bar separates tasks, explicit questions and personal capture,
       await page.locator('.todo-agent-msg-user').filter({hasText:'今天有什么安排？'}).waitFor();
       assert.equal(await page.locator('#todo-list').getByText('今天有什么安排？').count(),0);
     }
+  }
+});
+
+test('AI workbench keeps manual capture separate and never requests Planner activity for a guest',async t=>{
+  const {base}=await startTestServer(t);
+  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium',
+    args:process.env.CHROMIUM_NO_SANDBOX==='1' ? ['--no-sandbox']:[]});
+  t.after(()=>browser.close());
+  for (const width of [320,390,820,1440]) {
+    const phone=width<820;
+    const page=await browser.newPage({viewport:{width,height:width===320?568:844},isMobile:phone,hasTouch:phone,serviceWorkers:'block'});
+    page.setDefaultTimeout(5000);
+    await page.route('https://**/*',r=>r.abort());
+    const calls=[];
+    page.on('request',r=>{ if(r.url().includes('/phone/plan')) calls.push(r.url()); });
+    await page.addInitScript(()=>{
+      sessionStorage.setItem('daily-space-guest-save-dismissed-v1','1');
+      localStorage.setItem('daily-space-language-v1','zh');
+      localStorage.setItem('planner-app-v1',JSON.stringify({selectedPlannerId:'guest-board',planners:[{id:'guest-board'}],
+        boards:{'guest-board':{columns:[{id:'open'}],entries:[{id:'secret',title:'Guest-only title',columnId:'open'}]}}}));
+    });
+    await page.goto(base+(phone?'/todo-m.html':'/todo.html'));
+    const today=page.locator('.home-today');
+    assert.equal(await today.innerText(),'今日安排');
+    assert.equal(await page.locator('.task-planning-bar').isVisible(),false);
+    await page.locator('.home-activity').click();
+    await page.locator('.home-jobs a[href="planner.html"]').waitFor();
+    assert.doesNotMatch(await page.locator('.home-jobs').innerText(),/Guest-only/);
+    assert.deepEqual(calls,[]);
+    if (phone) {
+      const original=await page.getAttribute('html','data-theme');
+      await page.locator('.home-theme').click();
+      assert.notEqual(await page.getAttribute('html','data-theme'),original);
+      await page.tap('#m-add-task');
+      await page.fill('#m-task-title','独立添加测试');
+      await page.tap('.m-task-save');
+      await page.tap('#m-task-close');
+      await page.locator('#m-task-editor').waitFor({state:'hidden'});
+    } else {
+      await page.click('#home-manual');
+      await page.fill('#todo-input','独立添加测试');
+      await page.press('#todo-input','Enter');
+    }
+    const row=page.locator('#todo-list .todo-item').filter({hasText:'独立添加测试'});
+    await row.waitFor();
+    assert.equal(await row.count(),1);
+    if (phone) {
+      const target=await row.locator('.todo-check-target').boundingBox();
+      assert.ok(target.width>=44 && target.height>=44);
+      assert.equal(await row.locator('.todo-label').evaluate(el=>getComputedStyle(el).fontWeight),'400');
+      assert.ok(await today.evaluate(el=>el.getBoundingClientRect().height>=44));
+    }
+    assert.equal(await today.getAttribute('aria-pressed'),'true');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    assert.equal(await page.locator('#todo-agent-panel').isVisible(),false);
+    if (width===1440) {
+      // A resized desktop tab retains the mounted editor rather than loading todo-m.
+      await page.fill('#todo-input','未提交的草稿');
+      for (const next of [819,768,390,320,820,1440]) {
+        await page.setViewportSize({width:next,height:900});
+        await page.waitForFunction(narrow=>document.body.classList.contains('has-mobile-dock')===narrow,next<820);
+        assert.equal(await page.inputValue('#todo-input'),'未提交的草稿');
+        for (const selector of ['[data-workspace-search]','#daily-loop-focus']) {
+          const action=page.locator('.today-hero-actions '+selector);
+          assert.ok(await action.isVisible(),selector+' hidden at '+next);
+          await action.click({trial:true});
+          const box=await action.boundingBox();
+          assert.ok(box.width>=44 && box.height>=44 && box.x>=0 && box.x+box.width<=next,selector+' hit area at '+next);
+        }
+        assert.ok(await page.evaluate(()=>{
+          const box=sel=>document.querySelector(sel).getBoundingClientRect();
+          const hero=box('.today-hero-copy'),hills=box('.home-hills');
+          return hills.top>=hero.top && hills.bottom<=hero.bottom && hills.right<=innerWidth &&
+            document.documentElement.scrollWidth<=innerWidth;
+        }), 'Masthead at '+next);
+        assert.equal(await page.locator('.workbench-desktop-overview').isVisible(),false);
+      }
+      await page.fill('#todo-input','');
+    }
+    await page.click('.home-more');
+    const shortcuts = page.locator('.home-actions');
+    assert.equal(await shortcuts.locator('a').getAttribute('href'),'notes.html?filter=inbox');
+    await shortcuts.getByText('安排今天').click();
+    const field = page.locator('.todo-agent-input');
+    assert.equal(await field.inputValue(),'帮我安排今天的任务');
+    assert.ok(await field.evaluate(input=>input===document.activeElement));
+    assert.equal(await page.locator('.todo-agent-messages > *').count(),0);
+    assert.deepEqual(calls,[]);
+    await page.close();
   }
 });

@@ -1,3 +1,4 @@
+const { openHomeTools } = require('./home-controls');
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -52,6 +53,7 @@ test("browser interactions on desktop and touch screens", async t => {
   async function openTaskFilters(page) {
     const trigger=page.locator('[data-task-filters-open]');
     if(await trigger.count()) {
+      await openHomeTools(page);
       if(!await page.locator('[data-surface-key="task-filters"]').isVisible()) await trigger.click();
       await page.locator('[data-surface-key="task-filters"]').waitFor({state:'visible'});
     }
@@ -1947,7 +1949,7 @@ test("browser interactions on desktop and touch screens", async t => {
     await page.click("#home-manual");
     assert.ok(await page.locator("#add-form").getByRole("button",{name:"Templates",exact:true}).isVisible());
     assert.equal(await page.locator("[data-workbench-tools-trigger]").count(),0);
-    assert.equal(await page.locator(".today-list-actions #task-select-mode").isVisible(), true);
+    await openHomeTools(page); assert.equal(await page.locator(".today-list-actions #task-select-mode").isVisible(), true);
     await page.locator("#todo-input").fill("Capture stays available");
     await page.locator("#add-form").evaluate(form => form.requestSubmit());
     await page.waitForFunction(() => [...document.querySelectorAll("#todo-list .todo-label")].some(el => el.textContent === "Capture stays available"));
@@ -2664,13 +2666,13 @@ test("browser interactions on desktop and touch screens", async t => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await page.addInitScript(() => { const state = JSON.parse(localStorage.getItem('todo-app-v2')); state.categories = [{ id: 'work', name: '工作' }]; state.todos[0].repeat = 'weekly'; state.todos.push({ id: 'hidden-future', text: 'Future', dueDate: '2027-02-01', completed: false }); localStorage.setItem('todo-app-v2', JSON.stringify(state)); });
     await page.goto(`${base}/todo-m.html`, { waitUntil: 'load' });
-    await page.locator('[data-task-filters-open]').click(); await page.locator('#task-select-mode').click(); await page.locator('#task-select-all').click();
+    await openHomeTools(page); await page.locator('[data-task-filters-open]').click(); await page.locator('#task-select-mode').click(); await page.locator('#task-select-all').click();
     assert.equal(await page.locator('.task-batch-check input:checked').count(), 3);
     await page.locator('.task-batch-options summary').click(); await page.locator('.task-batch-bar select').selectOption('work');
     await page.locator('.task-batch-choices button').nth(1).click();
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('todo-app-v2')).todos.filter(task => task.categoryId === 'work').length), 3);
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('todo-app-v2')).todos.find(task => task.id === 'hidden-future').categoryId), null);
-    await page.locator('[data-task-filters-open]').click(); await page.locator('#task-select-mode').click(); await page.locator('#task-select-all').click();
+    await openHomeTools(page); await page.locator('[data-task-filters-open]').click(); await page.locator('#task-select-mode').click(); await page.locator('#task-select-all').click();
     await page.evaluate(() => document.documentElement.dataset.theme = 'dark'); await captureMail(page, 'task-batch-390-dark.png');
     const bar = await page.locator('.task-batch-bar').boundingBox(); const dock = await page.locator('.bento-rail').boundingBox();
     assert.ok(bar.y + bar.height <= dock.y, 'batch bar must clear the dock');
@@ -2678,11 +2680,11 @@ test("browser interactions on desktop and touch screens", async t => {
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('todo-app-v2')).todos.filter(task => task.completed).length), 3);
     await page.locator('#undo-bar button').click();
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('todo-app-v2')).todos.length), 4);
-    await page.locator('[data-task-filters-open]').click(); await page.locator('#task-select-mode').click(); await page.locator('#todo-list [data-id="b"] .todo-main').click();
+    await openHomeTools(page); await page.locator('[data-task-filters-open]').click(); await page.locator('#task-select-mode').click(); await page.locator('#todo-list [data-id="b"] .todo-main').click();
     assert.equal(await page.locator('#task-select-all').evaluate(input => input.indeterminate), true);
     await page.locator('.task-batch-primary button').nth(1).click();
     assert.ok(await page.evaluate(() => { const value = new Date(); value.setDate(value.getDate()+1); const task = JSON.parse(localStorage.getItem('todo-app-v2')).todos.find(task => task.id === 'b'); return task.dueDate === `${value.getFullYear()}-${String(value.getMonth()+1).padStart(2,'0')}-${String(value.getDate()).padStart(2,'0')}`; }));
-    await page.setViewportSize({ width: 320, height: 568 }); await page.locator('[data-task-filters-open]').click(); await page.locator('#task-select-mode').click(); await page.locator('#task-select-all').click(); await page.locator('.task-batch-options summary').click();
+    await page.setViewportSize({ width: 320, height: 568 }); await openHomeTools(page); await page.locator('[data-task-filters-open]').click(); await page.locator('#task-select-mode').click(); await page.locator('#task-select-all').click(); await page.locator('.task-batch-options summary').click();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.locator('.task-batch-choices input').fill('2026-11-01'); await page.locator('.task-batch-choices button').first().click();
     assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('todo-app-v2')).todos.filter(task => task.dueDate === '2026-11-01').length), 2);
@@ -2700,7 +2702,7 @@ test("browser interactions on desktop and touch screens", async t => {
     const before = await page.evaluate(() => Date.now()); await page.evaluate(() => window.DailySpaceReminders.defer('todo', 'a', 10));
     assert.ok(await page.evaluate(before => JSON.parse(localStorage.getItem('todo-app-v2')).todos.find(task => task.id === 'a').remindAt >= before + 600000, before));
     assert.deepEqual(remote, [], 'Guest reminders must never send tasks to a server');
-    await page.locator('#task-select-mode').click(); await page.locator('#task-select-all').click();
+    await openHomeTools(page); await page.locator('#task-select-mode').click(); await page.locator('#task-select-all').click();
     assert.equal(await page.locator('#todo-list .todo-label').first().getAttribute('contenteditable'), 'false');
     await captureMail(page, 'task-batch-desktop-light.png');
     await page.locator('.task-batch-primary button').first().click();
@@ -2732,7 +2734,7 @@ test("browser interactions on desktop and touch screens", async t => {
       await route.fulfill({ contentType: 'application/json', body: JSON.stringify(response) });
     });
     await page.goto(`${base}/todo-m.html`, { waitUntil: 'load' });
-    await page.locator('.reminder-settings summary').click(); await page.locator('.reminder-settings button').click();
+    await openHomeTools(page); await page.locator('.reminder-settings summary').click(); await page.locator('.reminder-settings button').click();
     await page.waitForFunction(() => document.querySelector('.reminder-settings [role=status]').textContent.includes('Background reminders on'));
     assert.ok(schedules.length > 0); assert.ok(schedules[0].some(job => job.source === 'todo:design'));
     await page.evaluate(() => window.DailySpaceReminders.tick()); assert.equal(await page.evaluate(() => window.localAlertCount()), 0);
@@ -2774,7 +2776,7 @@ test("browser interactions on desktop and touch screens", async t => {
     assert.equal(created.dueDate,'2026-12-31');assert.equal(created.subtasks.length,3);assert.equal(created.subtasks.every(task=>!task.completed),true);
     await page.locator('#undo-bar button').click();assert.equal(await page.evaluate(()=>window.DailySpaceTodo.getTasks().length),3);
     await page.evaluate(()=>window.DailySpaceTodo.selectDueDay(window.DailySpaceLoop.todayIso()));
-    await page.locator('[data-task-filters-open]').click();
+    await openHomeTools(page); await page.locator('[data-task-filters-open]').click();
     await page.locator('#task-select-mode').click();await page.locator('#task-select-all').click();await page.locator('.task-batch-options summary').click();await page.locator('[data-save-template]').click();
     await page.locator('[data-template-name]').fill('Morning routine');
     await page.goBack();await page.locator('#workspace-tools-sheet').waitFor({state:'hidden'});

@@ -1,3 +1,4 @@
+const { openHomeTools } = require('./home-controls');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { startTestServer } = require('./test-server');
@@ -108,7 +109,7 @@ test('task focus and recorded weekly review on phone and desktop', { timeout: 12
   });
 
   await t.test('desktop card starts focus and a narrow phone sheet retains touch targets and focus isolation', async () => {
-    const desktop = await pageFor({ width: 1280, height: 900 }); assert.ok(await desktop.locator('[data-focus-card-start]').isVisible());
+    const desktop = await pageFor({ width: 1280, height: 900 }); await openHomeTools(desktop); assert.ok(await desktop.locator('[data-focus-card-start]').isVisible());
     await desktop.locator('[data-focus-card-start]').click(); assert.ok(await desktop.locator('#focus-sheet').isVisible());
     assert.ok((await raw(desktop)).active?.resumedAt, 'One click starts the timer');
     const page = await pageFor({ width: 320, height: 568 }); const sheet = await open(page);

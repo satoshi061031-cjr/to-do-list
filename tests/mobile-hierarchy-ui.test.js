@@ -1,3 +1,4 @@
+const { openHomeTools } = require('./home-controls');
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const { startTestServer } = require('./test-server');
@@ -368,7 +369,7 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
         const fadeTop = await page.locator('.bento-rail').evaluate(rail =>
           rail.getBoundingClientRect().top + parseFloat(getComputedStyle(rail, '::before').top));
         assert.ok(fadeTop >= page.viewportSize().height - 84, 'dock backdrop stays inside the page fade');
-        assert.equal(box.width, route==='todo-m' ? 50 : 48);
+        assert.equal(box.width, 48);
       }
     }
     const media = await page.context().newCDPSession(page);
@@ -443,7 +444,7 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
     await openPhone(page);
     const snapshot = () => page.evaluate(() => localStorage.getItem('todo-app-v2'));
     const before = await snapshot();
-    const next = page.locator('[data-phone-summary=next]');
+    await openHomeTools(page); const next = page.locator('[data-phone-summary=next]');
     assert.match(await next.innerText(), /Prepare the design review/);
     const links = page.locator('.phone-overview-summary a');
     const rects = await links.evaluateAll(list => list.map(el => el.getBoundingClientRect().toJSON()));
@@ -459,7 +460,7 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
   await t.test('Pure Paper keeps the date and rail readable through a desktop resize', async () => {
     const page = await pageFor({isMobile:false,hasTouch:false,viewport:{width:1440,height:900}});
     await page.goto(base+'/todo.html');
-    for (const width of [1440,820,1024,1440]) {
+    await openHomeTools(page); for (const width of [1440,820,1024,1440]) {
       await page.setViewportSize({width,height:820});
       await settled(page);
       assert.equal((await page.locator('.bento-rail').boundingBox()).width,60);
@@ -486,7 +487,7 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
     await input.fill('A new task');
     await page.locator('#add-form .add-form-submit').click();
     await page.getByText('A new task',{exact:true}).first().waitFor();
-    await page.locator('[data-task-filters-open]').click();
+    await openHomeTools(page); await page.locator('[data-task-filters-open]').click();
     await page.locator('.task-filter-content').waitFor();
   });
 
@@ -516,6 +517,7 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
       ['.overview-spend-link strong', 'tally.html'],
       ['.overview-notes-link','notes.html?filter=inbox'],
     ]) {
+      await openHomeTools(page);
       if (selector.endsWith('h2')) {
         const box = await page.locator(selector).boundingBox();
         await page.mouse.click(box.x+5, box.y+5);
@@ -523,7 +525,7 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
       await page.waitForURL(base+'/'+path);
       await page.goto(base+'/todo.html');
     }
-    const start = page.locator('[data-focus-card-start]');
+    await openHomeTools(page); const start = page.locator('[data-focus-card-start]');
     assert.equal(await start.innerText(),'Start 25:00');
     await start.click();
     await page.locator('#focus-sheet').waitFor();
@@ -563,7 +565,7 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
 
   await t.test('daily dashboard shows live totals and the next plan above the dock',async()=>{
     const page=await pageFor();await openPhone(page);
-    const glance=page.locator('.phone-overview-summary'),toggle=page.locator('[data-phone-overview-toggle]');
+    await openHomeTools(page); const glance=page.locator('.phone-overview-summary'),toggle=page.locator('[data-phone-overview-toggle]');
     assert.equal(await toggle.getAttribute('aria-expanded'),'false');assert.equal(await page.locator('.phone-overview-grid').isVisible(),false);
     assert.match(await page.locator('[data-phone-summary=tasks]').textContent(),/3.*tasks/);
     assert.match(await page.locator('[data-phone-summary=next]').textContent(),/11:00.*Prepare the design review/);
@@ -584,7 +586,7 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
     assert.ok(await page.locator('[data-phone-overview=projects]').isVisible());
     await page.reload();assert.equal(await toggle.getAttribute('aria-expanded'),'true');
     await toggle.click();await page.reload();assert.equal(await toggle.getAttribute('aria-expanded'),'false');
-    await page.locator('[data-phone-summary=tasks]').click();assert.equal(await page.evaluate(()=>window.DailySpaceTodo.getPlanningView().mode),'tasks');
+    await openHomeTools(page); await page.locator('[data-phone-summary=tasks]').click();assert.equal(await page.evaluate(()=>window.DailySpaceTodo.getPlanningView().mode),'tasks');
   });
 
   await t.test('agenda and spending visibility carry through expanded glance and account transitions',async()=>{
@@ -609,6 +611,7 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
   await t.test('Customize keeps the overview draft and desktop promotes focus while details remain usable',async()=>{
     const page=await pageFor();await openPhone(page);await page.locator('.editorial-home-menu summary').click();await page.locator('[data-workbench-settings]').click();const settings=page.locator('#workbench-settings');await settings.locator('[data-phone-overview-preference]').selectOption('expanded');await page.goBack();await settings.waitFor({state:'hidden'});await page.locator('[data-workbench-settings]').click();assert.equal(await settings.locator('[data-phone-overview-preference]').inputValue(),'expanded');await settings.locator('button[type=submit]').click();await settings.waitFor({state:'hidden'});assert.equal(await page.locator('[data-phone-overview-toggle]').getAttribute('aria-expanded'),'true');
     const desktop=await pageFor({isMobile:false,hasTouch:false,viewport:{width:1280,height:768}});await desktop.goto(`${base}/todo.html`,{waitUntil:'load'});
+    await openHomeTools(desktop);
     const primary=await desktop.locator('[data-focus-card-start]').evaluate(el=>({background:getComputedStyle(el).backgroundColor,token:getComputedStyle(document.documentElement).getPropertyValue('--primary').trim(),color:getComputedStyle(el).color}));
     assert.notEqual(primary.background,'rgba(0, 0, 0, 0)');assert.notEqual(await desktop.locator('.overview-focus-open').evaluate(el=>getComputedStyle(el).backgroundColor),primary.background);
     await desktop.locator('.overview-focus-open').click();await desktop.locator('.task-desktop-editor').waitFor({state:'visible'});await desktop.goBack();await desktop.locator('.task-desktop-editor').waitFor({state:'hidden'});await desktop.locator('[data-focus-card-start]').click();await desktop.locator('#focus-sheet').waitFor({state:'visible'});
@@ -678,12 +681,13 @@ test('home greeting follows local boundaries, profile, visibility and language',
     await profile({name:'@Junrong'});
     assert.equal(await greeting.textContent(), '早安，@Junrong');
     if (phone) {
-      await greeting.evaluate(el => el.click());
+      assert.equal(await page.locator('.editorial-hero .home-greeting bdi').evaluate(el=>getComputedStyle(el).fontWeight),'500');
+      await page.locator('.editorial-home-menu summary').click();
       assert.ok(await page.locator('.editorial-home-menu').evaluate(el => el.open));
-      await greeting.evaluate(el => el.click());
+      await page.locator('.editorial-home-menu summary').click();
     } else {
       assert.equal(await greeting.evaluate(el =>
-        el.nextElementSibling.getBoundingClientRect().top - el.getBoundingClientRect().bottom), 5);
+        el.getBoundingClientRect().top - el.parentElement.querySelector('.workbench-header-context').getBoundingClientRect().bottom), 8);
     }
     await profile({email:'testuser@example.test'});
     assert.equal(await greeting.textContent(), '早安，testuser');

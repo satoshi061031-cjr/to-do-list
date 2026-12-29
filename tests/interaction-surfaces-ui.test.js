@@ -1,3 +1,4 @@
+const { openHomeTools } = require('./home-controls');
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const { startTestServer } = require('./test-server');
@@ -20,7 +21,8 @@ test('responsive surfaces and explicit sheet handles preserve navigation and dra
   async function drag(page,handle,distance){const box=await handle.boundingBox(),x=box.x+box.width/2,y=box.y+box.height/2;await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x,y+distance,{steps:8});await page.mouse.up();}
 
   await t.test('desktop menu is anchored, edge-clamped and does not move the task list',async()=>{
-    const page=await pageFor(1280,768),first=page.locator('#todo-list .todo-item').first(),before=await first.boundingBox(),length=await page.evaluate(()=>history.length);
+    const page=await pageFor(1280,768);await openHomeTools(page);
+    const first=page.locator('#todo-list .todo-item').first(),before=await first.boundingBox(),length=await page.evaluate(()=>history.length);
     await openTools(page);await settle(tools(page).locator('.interaction-surface-panel'));
     const after=await first.boundingBox(),box=await tools(page).locator('.interaction-surface-panel').boundingBox();
     assert.equal(after.y,before.y);assert.ok(box.x>=0&&box.x+box.width<=1280&&box.y>=0&&box.y+box.height<=768,JSON.stringify(box));
@@ -58,7 +60,7 @@ test('responsive surfaces and explicit sheet handles preserve navigation and dra
     await drag(page,historySheet.locator('[data-sheet-drag-handle]'),150);await historySheet.waitFor({state:'hidden'});assert.ok(await notes.isVisible());
   });
   await t.test('a locked workspace closes menu contents and refuses stale actions',async()=>{
-    const page=await pageFor();await openTools(page);await page.evaluate(()=>{document.documentElement.dataset.workspaceLocked='true';document.documentElement.dataset.workspaceReady='false';window.dispatchEvent(new CustomEvent('daily-space-user-sync-updated'));});
+    const page=await pageFor();await openHomeTools(page);await openTools(page);await page.evaluate(()=>{document.documentElement.dataset.workspaceLocked='true';document.documentElement.dataset.workspaceReady='false';window.dispatchEvent(new CustomEvent('daily-space-user-sync-updated'));});
     await tools(page).waitFor({state:'hidden'});await page.evaluate(()=>window.DailySpaceNotes.open(null,{list:true}));assert.equal(await page.locator('#notes-sheet').isVisible(),false);
   });
   await t.test('full screen Agent hides the sheet handle and preserves the draft on close',async()=>{
@@ -70,6 +72,7 @@ test('responsive surfaces and explicit sheet handles preserve navigation and dra
   });
   await t.test('an open filter keeps its name draft and focused field across phone and desktop surfaces',async()=>{
     const page=await pageFor(1280,768);await page.setViewportSize({width:390,height:844});
+    await openHomeTools(page);
     await page.locator('[data-task-filters-open]').click();const filter=page.locator('[data-surface-key="task-filters"]');await filter.waitFor({state:'visible'});
     await page.waitForFunction(()=>document.querySelector('[data-surface-key="task-filters"] [role=dialog]').getAttribute('aria-modal')==='true');
     const input=filter.locator('[data-task-view-name]');await input.fill('Keep this unsaved view');await input.focus();

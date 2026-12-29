@@ -1,3 +1,4 @@
+const { openHomeTools } = require('./home-controls');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { startTestServer } = require('./test-server');
@@ -92,7 +93,7 @@ test('continuity preserves editing, focus and usable opaque surfaces', { timeout
     await search.waitFor({ state: 'visible' }); assert.ok(await search.locator('input').evaluate(node => node === document.activeElement));
     assert.equal(await search.evaluate(node => node.getAnimations({ subtree: true }).length), 0);
     await page.keyboard.press('Escape'); await search.waitFor({ state: 'hidden' });
-    await page.locator('[data-task-filters-open]').click();
+    await openHomeTools(page); await page.locator('[data-task-filters-open]').click();
     const filter = page.locator('#surface-task-filters [role=dialog]'); const box = await filter.boundingBox();
     assert.ok(box.x >= 0 && box.x + box.width <= 1280 && box.y >= 0 && box.y + box.height <= 844);
     await page.keyboard.press('Escape'); await filter.waitFor({ state: 'hidden' });
@@ -207,7 +208,7 @@ test('continuity preserves editing, focus and usable opaque surfaces', { timeout
     });
     await t.test(`${width}px filter returns to its actual trigger`, async () => {
       const page = await pageFor(width); await load(page, width < 820 ? 'todo-m.html' : 'todo.html');
-      const trigger = page.locator('[data-task-filters-open]'); await trigger.click();
+      await openHomeTools(page); const trigger = page.locator('[data-task-filters-open]'); await trigger.click();
       await page.waitForFunction(() => !document.querySelector('.continuity-surface'));
       const root = page.locator('#surface-task-filters'), expanded = await root.locator('[role=dialog]').boundingBox();
       await root.locator('.interaction-surface-close').click();

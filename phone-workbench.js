@@ -20,14 +20,15 @@
     const error = document.createElement('p'); error.className = 'phone-overview-error'; error.setAttribute('role','status'); error.hidden = true;
     const brand = document.createElement('header');
     brand.className = 'phone-daily-brand';
-    const wordmark = document.querySelector('#m-top .home-greeting');
+    const greeting = document.querySelector('#m-top .home-greeting');
+    const wordmark = document.createElement('strong'); wordmark.textContent = 'ghostly';
     const add = document.getElementById('m-add-task');
 
     const workspace = document.querySelector('.workspace-location');
     const menu = document.createElement('details'), menuTrigger = document.createElement('summary');
     menu.className = 'editorial-home-menu';
     const secondary = document.createElement('div'); secondary.className='editorial-home-options';
-    menuTrigger.append(wordmark || 'ghostly'); menu.append(menuTrigger,secondary); brand.append(menu);
+    menuTrigger.append(wordmark); menu.append(menuTrigger,secondary); brand.append(menu);
     menu.addEventListener('keydown',event => {
       if (event.key === 'Escape' && menu.open) { menu.open=false; menuTrigger.focus(); }
     });
@@ -45,7 +46,7 @@
     const hero = document.createElement('div'); hero.className = 'editorial-hero';
     const copy = document.createElement('div'); copy.className = 'editorial-date-copy';
     summary.append(next, metrics, today); copy.append(toggle);
-    hero.append(date, copy); root.append(hero, summary);
+    hero.append(date, copy); if (greeting) hero.append(greeting); root.append(hero, summary);
     const details = document.createElement('div');
     details.className = 'phone-daily-details';
     details.append(grid, error);

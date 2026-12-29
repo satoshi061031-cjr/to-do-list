@@ -4057,7 +4057,7 @@ body.has-bento-rail .sidebar-trigger {
 
   body.todo-bento .app-greeting,
   body.todo-bento .today-kicker,
-  body.todo-bento .today-hero-actions,
+  body.todo-bento:not(.ai-home) .today-hero-actions,
   body.todo-bento .today-hero-hint,
   body.todo-bento .today-status,
   body.todo-bento .todo-source-switch,

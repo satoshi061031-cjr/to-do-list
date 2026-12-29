@@ -1,3 +1,4 @@
+const { openHomeTools } = require('./home-controls');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { startTestServer } = require('./test-server');
@@ -25,7 +26,7 @@ test('one task view bar and responsive filters preserve scope and saved views', 
       ] }));
     });
     await page.goto(`${base}/${mobile ? 'todo-m.html' : 'todo.html'}`, { waitUntil: 'load' });
-    await page.locator('.task-planning').waitFor({ state: 'visible' }); return page;
+    await openHomeTools(page); return page;
   }
 
   const filters = page => page.locator('#surface-task-filters');
@@ -80,7 +81,7 @@ test('one task view bar and responsive filters preserve scope and saved views', 
     const viewId=await filters(page).locator('[data-saved-task-view]').inputValue();await close(page);
     await page.locator('[data-task-filter-chip=priority]').click();
     const view=await page.evaluate(()=>DailySpaceTodo.getPlanningView());assert.equal(view.day,'2099-12-18');assert.equal(view.categoryId,'work');assert.equal(view.priority,'all');
-    await page.reload();await page.locator('.task-planning').waitFor({state:'visible'});await open(page);await filters(page).locator('[data-saved-task-view]').selectOption(viewId);
+    await page.reload();await openHomeTools(page);await open(page);await filters(page).locator('[data-saved-task-view]').selectOption(viewId);
     const restored=await page.evaluate(()=>DailySpaceTodo.getPlanningView());assert.equal(restored.day,'2099-12-18');assert.equal(restored.categoryId,'work');assert.equal(restored.priority,'high');
     assert.deepEqual(await rows(page),['future-task']);
   });

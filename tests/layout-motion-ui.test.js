@@ -1,3 +1,4 @@
+const { openHomeTools } = require('./home-controls');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -44,7 +45,7 @@ test('explicit task and workbench reorders preserve position continuity without 
 
   await t.test('Top 3 keyboard moves animate the same task IDs and retain the action focus', async () => {
     const { page } = await pageFor({ isMobile: true, hasTouch: true });
-    await page.locator('[data-planning-mode=top]').click();
+    await openHomeTools(page); await page.locator('[data-planning-mode=top]').click();
     await page.evaluate(() => { window.layoutMoves.length = 0; });
     const down = page.locator('[data-planning-move=first][data-planning-delta="1"]');
     await down.focus(); await page.keyboard.press('Enter');
@@ -62,7 +63,7 @@ test('explicit task and workbench reorders preserve position continuity without 
   });
   await t.test('real cross-tab reorder and reduced-motion user changes remain instant', async () => {
     const { page, context } = await pageFor({ isMobile: true, hasTouch: true });
-    await page.locator('[data-planning-mode=top]').click();
+    await openHomeTools(page); await page.locator('[data-planning-mode=top]').click();
     const other = await context.newPage(); await other.route('https://**/*', route => route.abort()); await other.goto(`${base}/calendar.html`);
     await page.evaluate(() => { window.layoutMoves.length = 0; });
     await other.evaluate(() => { const state=JSON.parse(localStorage.getItem('todo-app-v2')); state.todos.find(task=>task.id==='third').todayPinOrder=0; state.todos.find(task=>task.id==='first').todayPinOrder=2; state.todos.find(task=>task.id==='second').todayPinOrder=1; localStorage.setItem('todo-app-v2',JSON.stringify(state)); });
@@ -77,6 +78,7 @@ test('explicit task and workbench reorders preserve position continuity without 
   });
   await t.test('settings draft reorders and explicit applied desktop layouts use the same small movement', async () => {
     const { page } = await pageFor({ viewport: { width: 1440, height: 1000 } });
+    await openHomeTools(page);
     await page.locator('[data-workbench-settings]').click();
     const settings = page.locator('#workbench-settings'); await settings.waitFor({ state: 'visible' });
     await settings.locator('[data-section-up=shortcuts]').click();
@@ -94,7 +96,7 @@ test('explicit task and workbench reorders preserve position continuity without 
     assert.ok(saved.sections.indexOf('shortcuts') < saved.sections.indexOf('tasks')); assert.ok(saved.desktopLayout.order.indexOf('focus') < saved.desktopLayout.order.indexOf('agenda'));
   });
   await t.test('pointer cancellation and identity changes remove position transforms immediately', async () => {
-    const { page } = await pageFor({ isMobile:true,hasTouch:true }); await page.locator('[data-planning-mode=top]').click();
+    const { page } = await pageFor({ isMobile:true,hasTouch:true }); await openHomeTools(page); await page.locator('[data-planning-mode=top]').click();
     await page.locator('[data-planning-move=first][data-planning-delta="1"]').focus(); await page.keyboard.press('Enter');
     await page.waitForFunction(() => window.layoutMoves.length>0);
     await page.evaluate(() => document.dispatchEvent(new PointerEvent('pointercancel',{bubbles:true,pointerId:1})));
@@ -103,7 +105,7 @@ test('explicit task and workbench reorders preserve position continuity without 
     assert.ok(await page.locator('#todo-list > .todo-item').evaluateAll(rows => rows.every(row => getComputedStyle(row).transform === 'none')));
   });
   await t.test('pressing a moving checkbox preserves its hit target through pointer up', async () => {
-    const { page } = await pageFor({ isMobile:true,hasTouch:true }); await page.locator('[data-planning-mode=top]').click();
+    const { page } = await pageFor({ isMobile:true,hasTouch:true }); await openHomeTools(page); await page.locator('[data-planning-mode=top]').click();
     const checkbox = page.locator('#todo-list > [data-id=first] .todo-check-target');
     await page.evaluate(() => { window.holdReorderFrame = true; });
     const reorder = page.locator('[data-planning-move=first][data-planning-delta="1"]');

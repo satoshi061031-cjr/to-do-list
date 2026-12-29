@@ -1,3 +1,4 @@
+const { openHomeTools } = require('./home-controls');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -28,7 +29,7 @@ test('toolbox routes expose real tools and preserve the original records', { tim
     assert.equal(await page.locator('[data-workbench-tools-trigger]').count(), 0);
     const first = page.locator('#todo-list .todo-item').first();
     if (width < 820) {
-      const summary = page.locator('[data-phone-summary=tasks]');
+      await openHomeTools(page); const summary = page.locator('[data-phone-summary=tasks]');
       const dock = page.locator('#bento-menu-toggle');
       const summaryBox = await summary.boundingBox();
       const dockBox = await dock.boundingBox();
@@ -62,7 +63,7 @@ test('toolbox routes expose real tools and preserve the original records', { tim
     await page.locator('.auth-modal').waitFor({state:'visible'}); await page.keyboard.press('Escape');
     assert.equal(await page.locator('.rail-account').evaluate(el=>el===document.activeElement),true);
     assert.equal(await page.locator('aside.sidebar').isVisible(),false);
-    await page.locator('[data-task-filters-open]').click();
+    await openHomeTools(page); await page.locator('[data-task-filters-open]').click();
     await page.locator('.task-category-manager summary').click();
     await page.locator('#toggle-add-category').click();
     await page.locator('#new-category-name').fill('Travel notes');
