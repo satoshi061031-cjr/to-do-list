@@ -149,7 +149,7 @@ function createProjectMcp({getSecret,getSnapshotStore,now,bridgeBusy=()=>false})
       return Buffer.concat([dec.update(raw.subarray(12,-16)),dec.final()]).toString('utf8');
     } catch { throw denied(); }
   }
-  async function transaction({userId,board,keyId},change) {
+  async function transaction({userId,board,keyId},change,receipt,claim) {
     if (!userId || userId==='guest' || !idOK(board)) throw denied();
     const store=getSnapshotStore();
     for (let attempt=0;attempt<4;attempt++) {
@@ -160,6 +160,7 @@ function createProjectMcp({getSecret,getSnapshotStore,now,bridgeBusy=()=>false})
       if (keyId && s?.hash!==keyId) throw denied();
       if (!boardOf(data,board)) throw keyId?denied():error('Sync this personal project first.',404);
       if (!s) { s={board,cards:[],clients:[]}; state.spaces.push(s); }
+      const record=receipt?.(payload,claim?s.cards.find(c=>c.id===claim)?.version:undefined);
       const {result,write,complete}=change(s,data,now());
       if (!write) return result;
       const privatePayload=writeStore(payload,KEY,state);
@@ -167,8 +168,11 @@ function createProjectMcp({getSecret,getSnapshotStore,now,bridgeBusy=()=>false})
       // browser snapshot across it as though it were a private-only revision.
       const next=complete ? writeStore(privatePayload,PLANNER,data)
         : markDraftOnly(privatePayload,payload,row.revision);
-      try { await store.upsertSnapshot(userId,next,row.revision); return result; }
-      catch(e) { if(e.code!=='SNAPSHOT_CONFLICT') throw e; }
+      try { await store.upsertSnapshot(userId,record?record(next):next,row.revision); return result; }
+      catch(e) {
+        if(e.statusCode===413) throw error('Your ghostly account has reached its storage limit, so nothing was saved.',413);
+        if(e.code!=='SNAPSHOT_CONFLICT') throw e;
+      }
     }
     throw error('Project changed. Refresh and try again.');
   }
@@ -240,7 +244,7 @@ function createProjectMcp({getSecret,getSnapshotStore,now,bridgeBusy=()=>false})
       return {write:true};
     });
   }
-  function execute(key,name,args) {
+  function execute(key,name,args,receipt) {
     return transaction(key,(s,data,time)=>{
       const visible=c=>{
         const entry=entryOf(data,s.board,c.id);
@@ -274,7 +278,7 @@ function createProjectMcp({getSecret,getSnapshotStore,now,bridgeBusy=()=>false})
       }
       observed(s,c.agentName,time);
       return {write:true,result:{card:projection(c),claimId}};
-    });
+    },receipt,name==='claim_project_card'?args.cardId:null);
   }
   return {manage,execute,authenticate,initialize,tools};
 }

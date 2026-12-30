@@ -251,6 +251,10 @@ Tools: `list_tasks`, `add_task`, `complete_task`, `update_task`, `list_expenses`
 
 The server stores the active key identifier separately from the workspace. **Replace key** and **Turn off** take effect when the server saves the change. Reading cloud tasks works during a device sync conflict. Supabase deployments must apply `supabase/migrations/008_mcp_keys.sql` before upgrading. SQLite upgrades automatically. The migration preserves previously synced keys. Set `MCP_PUBLIC_URL` to override the advertised origin. Browser requests from other origins are refused, and failed or excessive requests are rate limited. Changes are written into the account snapshot, so a device with unsynced edits may ask which version to keep, exactly as with Tally quick add.
 
+For retryable MCP writes, supply a UUID in `params._meta["ghostly/requestId"]`. Reuse it only for retries of that operation. Within the same account, key and project scope the server rejects repeats for 24 hours. Without an explicit ID it also detects matching tool arguments for 60 seconds. Use distinct explicit IDs for intentional identical writes. Day and travel proposals retain their own `request_id` rules.
+
+The server saves a private digest with the same snapshot revision as the change. A duplicate response means the caller should check the original result. The server refuses new writes when it cannot verify the receipts or when all 2,048 slots per account are still occupied. Keep the server secret and snapshot storage stable across restarts.
+
 ## Deploy (Render)
 
 1. Connect the GitHub repo; use `npm start` (or your existing Render Blueprint).

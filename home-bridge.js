@@ -42,7 +42,12 @@ window.mountHomeBridge = function({t,owner,usable,input,messages,append,changed,
     const res=await fetch('/api/bridge/phone/'+op,{method:'POST',cache:'no-store',redirect:'error',
       headers:{'Content-Type':'application/json','X-Dayfly-Workspace-Owner':user},
       body:JSON.stringify({...fields,home:true}),signal:signal?AbortSignal.any([signal,AbortSignal.timeout(10000)]):AbortSignal.timeout(10000)});
-    const state=await res.json();
+    if(res.status>=500||res.status===408)throw Error('RETRY');
+    const state=await res.json().catch(error=>{
+      if(res.status===429)throw Error('RETRY',{cause:error});
+      throw error;
+    });
+    if(res.status===429)throw Error(state?.code==='LIMIT'?'LIMIT':'RETRY');
     if(!res.ok && denied(state.code)) throw Error(state.code);
     if(!res.ok || !state.ok || state.owner!==user || user!==owner() || !allowed()) throw Error('ACCOUNT');
     return state;
@@ -63,10 +68,10 @@ window.mountHomeBridge = function({t,owner,usable,input,messages,append,changed,
     el.dataset.i18nIgnore='';
     return el;
   }
-  function delay(signal){
+  function delay(signal,ms=1300){
     return new Promise((resolve,reject)=>{
       const stop=()=>{clearTimeout(timer);reject(Error('STOP'));};
-      const timer=setTimeout(()=>{signal.removeEventListener('abort',stop);resolve();},1300);
+      const timer=setTimeout(()=>{signal.removeEventListener('abort',stop);resolve();},ms);
       signal.addEventListener('abort',stop,{once:true});
     });
   }
@@ -158,14 +163,29 @@ window.mountHomeBridge = function({t,owner,usable,input,messages,append,changed,
             return row.state==='cancelled'?'cancelled':'failed';
           }
           set(row.state==='queued'?t('Queued','已排队'):t('Working on your Mac…','Mac 正在处理…'));
-          await delay(signal);
-          if(valid()) state=await post(user,'state',{link,chat,id:job.id},signal);
+          // A lost state response is safe to read again. Never replay send.
+          let pause=1300;
+          while(valid()&&Date.now()<deadline){
+            await delay(signal,pause);
+            if(!valid())break;
+            try{state=await post(user,'state',{link,chat,id:job.id},signal);break;}
+            catch(error){
+              if(error.message!=='RETRY'&&error.name!=='TimeoutError'&&!(error instanceof TypeError))throw error;
+              set(t('Reconnecting…','正在重连…'));
+              pause=Math.min(15000,pause*2);
+            }
+          }
         }
         if(valid()) throw Error('TIMEOUT');
         return 'cancelled';
       } finally {stop.remove();}
     } catch (error) {
       if(!valid()) return 'cancelled';
+      if(error.message==='LIMIT'){
+        set(t('Conversation limit reached. Delete an old chat in Bridge. Nothing sent.','会话已满，请先在 Bridge 删除旧会话。未发送。'));
+        tools();
+        return 'denied';
+      }
       if(denied(error.message)){
         if(['NOT_FOUND','CHANGED','CHAT_REQUIRED'].includes(error.message)) {chat=null;chatMode=null;}
         set(t('Nothing sent. Check your conversation and project in Bridge.','未发送。请在 Bridge 核对会话和项目。'));

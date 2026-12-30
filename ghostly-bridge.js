@@ -31,12 +31,12 @@ window.GhostlyBridge = (() => {
       !window.DayflyWorkspace?.local && !window.DayflyWorkspace?.departing ? who : '';
   };
   const log=$('.bridge-log'), picker=$('select'), prompt=$('textarea'), digits=$('input'), error=$('[role=alert]');
-  let owner='', data={}, chat=null, pending, timer, signature='', nonce;
+  let owner='', data={}, chat=null, pending, timer, signature='', nonce, retries=0;
   function wipe(){
     clearTimeout(timer);
     pending?.abort();
     pending=null;
-    data={}; owner=''; chat=null; signature=''; nonce=null;
+    data={}; owner=''; retries=0; chat=null; signature=''; nonce=null;
     prompt.value=digits.value=$('output').textContent=error.textContent='';
     log.replaceChildren();picker.replaceChildren();
   }
@@ -58,6 +58,8 @@ window.GhostlyBridge = (() => {
       : paired && data.project ? t('Project access · Use Home for code and tests. This chat is text only.','已授权项目 · 请在首页修改代码、运行测试。此处仅对话。')
       : paired ? t('Text only · 5 previous turns · Disconnect clears chat.','仅文字 · 续接最近 5 轮 · 断开即清空会话。')
       : t('Use your own Codex for up to 8 hours. Text goes to OpenAI. Text only unless you grant project access on your Mac.','使用自己的 Codex，连接最长 8 小时。文字会发给 OpenAI，默认仅文字，项目需在 Mac 单独授权。');
+    if(status==='pairing') $('.bridge-info').textContent+=t(' On your own Mac, add --trust immediately after the URL to request 30 days.', ' 仅在自己的 Mac 上，可在网址后紧接 --trust 申请信任 30 天。');
+    if(data.trusted) $('.bridge-info').textContent+=' '+t('Trusted until ','信任到期 ')+new Date(data.expires).toLocaleDateString();
     $('[data-pair]').hidden=status!=='unpaired';
     $('[data-pair]').textContent=t('Pair Mac','配对 Mac');
     $('.bridge-code').hidden=status!=='pairing';
@@ -67,10 +69,10 @@ window.GhostlyBridge = (() => {
     $('.bridge-verify').hidden=status!=='verify';
     digits.placeholder=t('Six digits','六位验证码');
     digits.setAttribute('aria-label',digits.placeholder);
-    $('.bridge-verify button').textContent=t('Confirm','确认');
+    $('.bridge-verify button').textContent=data.trustRequested?t('Trust for 30 days','确认信任 30 天'):t('Confirm','确认');
     $('.bridge-chat').hidden=!paired;
     $('[data-unlink]').hidden=!data.link;
-    $('[data-unlink]').textContent=paired?t('Disconnect','断开连接'):t('Cancel pairing','取消配对');
+    $('[data-unlink]').textContent=data.trusted?t('Revoke trust','撤销信任'):paired?t('Disconnect','断开连接'):t('Cancel pairing','取消配对');
     if (!paired) return;
     const next=JSON.stringify([chat,jobs,document.documentElement.lang]);
     if(signature!==next){
@@ -93,7 +95,7 @@ window.GhostlyBridge = (() => {
     prompt.setAttribute('aria-label',prompt.placeholder);
     // Toolbox can inspect and forget project chats but can only send text.
     prompt.disabled=jobs.some(job=>job.chat===chat && job.projectTask);
-    $('.bridge-chat form button').disabled=prompt.disabled||status!=='online'||Boolean(busy);
+    $('.bridge-chat form button').disabled=prompt.disabled||retries>0||status!=='online'||Boolean(busy);
     $('.bridge-chat form button').textContent=t('Send','发送');
     $('[data-cancel]').hidden=!busy || busy.chat!==chat;
     $('[data-cancel]').textContent=t('Stop','停止');
@@ -116,7 +118,15 @@ window.GhostlyBridge = (() => {
       const response=await fetch('/api/bridge/phone/'+op,{method:'POST',redirect:'error',cache:'no-store',
         headers:{'Content-Type':'application/json','X-Dayfly-Workspace-Owner':owner},
         signal:ctl.signal,body:JSON.stringify({link:data.link,...extra})});
-      const update=await response.json();
+      if(response.status>=500||response.status===408)throw Error('RETRY');
+      if(response.status===401)throw Error('SIGN_IN');
+      const update=await response.json().catch(error=>{
+        if(response.status===403)throw Error('SIGN_IN',{cause:error});
+        if(response.status===429)throw Error('RETRY',{cause:error});
+        throw error;
+      });
+      if(response.status===403)throw Error(op==='send'&&update?.code==='CHAT_REQUIRED'?'CHAT_REQUIRED':'SIGN_IN');
+      if(response.status===429)throw Error(update?.code==='LIMIT'?'LIMIT':'RETRY');
       if(!current()) return;
       if(!response.ok || !update.ok || update.owner!==owner) throw Error(update.code||'CHANGED');
       if (data.link!==update.link) {
@@ -126,32 +136,39 @@ window.GhostlyBridge = (() => {
       if (update.code) $('output').textContent=update.code;
       if (op==='send') { if(prompt.value===sent) prompt.value='';nonce=null;chat=update.active; }
       if (chat && !update.jobs?.some(j=>j.chat===chat)) {chat=null;prompt.value='';}
-      if (op!=='state') error.textContent='';
+      if (op!=='state'||retries) error.textContent='';
+      retries=0;
       if (update.status!=='verify') digits.value='';
       delete update.code;
       data=update;
     } catch(err){
       if(!current()) return;
+      if(err.message==='RETRY'||err instanceof TypeError||ctl.signal.aborted){
+        retries++;
+        error.textContent=op==='state'?t('Reconnecting…','正在重连…'):t('Checking status. Check the result before retrying.','正在恢复连接，请先核对结果再重试。');
+        return;
+      }
       if(op==='state'||['CHANGED','SIGN_IN','ORIGIN','PAIR_FAILED'].includes(err.message)) wipe();
-      error.textContent=err.message==='LIMIT'?t('Delete a chat to make room.','请先删除旧会话。'):
+      error.textContent=err.message==='CHAT_REQUIRED'?t('Select the original conversation before continuing.','请先选择原会话再继续。'):
+        err.message==='LIMIT'?t('Delete a chat to make room.','请先删除旧会话。'):
         t('Check your connection and account, then reopen Bridge.','请检查连接和账号，重新打开 Bridge。');
     } finally {
       clearTimeout(timeout);
       if (pending===ctl){
         pending=null;
         if (account()!==owner) wipe();
-        else if(card.open) timer=setTimeout(()=>request(),1800);
+        else if(card.open) timer=setTimeout(()=>request(),Math.min(30000,1800*2**Math.min(5,retries)));
       }
       draw();
     }
   }
   $('[data-pair]').onclick=()=>request('pair');
-  $('.bridge-verify').onsubmit=e=>{e.preventDefault();request('confirm',{digits:digits.value});};
+  $('.bridge-verify').onsubmit=e=>{e.preventDefault();request('confirm',{digits:digits.value,trust:data.trustRequested===true});};
   picker.onchange=()=>{chat=picker.value||null;prompt.value='';nonce=null;draw();};
   prompt.oninput=()=>{nonce=null;};
   $('.bridge-chat form').onsubmit=e=>{
     e.preventDefault();
-    if(!prompt.disabled && prompt.value.trim()) request('send',{prompt:prompt.value,chat,nonce:nonce??=crypto.randomUUID()});
+    if(!retries && !prompt.disabled && prompt.value.trim()) request('send',{prompt:prompt.value,chat,nonce:nonce??=crypto.randomUUID()});
   };
   $('[data-cancel]').onclick=()=>request('cancel',{id:data.jobs?.find(j=>['queued','running'].includes(j.state))?.id});
   $('[data-forget]').onclick=()=>{if(confirm(t('Delete this conversation?','删除这段会话？'))) request('forget',{chat});};
@@ -163,6 +180,7 @@ window.GhostlyBridge = (() => {
     if (who && !pending && !document.hidden) request();
   }
   card.ontoggle=sync;
+  window.addEventListener('online',sync);
   for(const event of ['daily-space-user-sync-updated','daily-space-auth-updated','daily-space-locale-changed','storage','pageshow'])
     window.addEventListener(event,sync);
   window.addEventListener('pagehide',()=>{wipe();draw();});

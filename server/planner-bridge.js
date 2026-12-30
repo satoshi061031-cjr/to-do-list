@@ -174,6 +174,6 @@ function createPlannerBridge(db,{now,invalid,uuid,online}) {
       .run(b.state,now(),ok?b.reply:null,ok?JSON.stringify(b.files):r.files,ok?JSON.stringify(b.tests):r.tests,r.runId);
     return {};
   }
-  return {offer,expire,mac,phone,busy,clear};
+  return {offer,expire,mac,phone,busy,clear,grants};
 }
 module.exports={createPlannerBridge};

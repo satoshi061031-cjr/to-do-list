@@ -388,20 +388,6 @@ function createMcp({ getSecret, getSnapshotStore, bridgeBusy, fetchRate = Expens
   const limitUser = Expenses.createLimiter({ now, limit: 120, code: "MCP_RATE_LIMITED" });
   const limitFailures = Expenses.createLimiter({ now, limit: 30, code: "MCP_RATE_LIMITED" });
 
-  // An opt-in retry fence for ordinary writes in this process. RPC ids may be
-  // reused by independent clients. Day plans have their own durable receipts.
-  const recentWrites = new Map();
-  function reserveWrite(key, requestId) {
-    const timestamp = now();
-    for (const [id, expires] of recentWrites) if (expires <= timestamp) recentWrites.delete(id);
-    const fingerprint = crypto.createHash("sha256").update(JSON.stringify([key.userId, key.keyId, requestId])).digest("hex");
-    if (recentWrites.has(fingerprint)) throw new ToolError("Duplicate write request. Check the original result before retrying.");
-    if (recentWrites.size >= 4096) throw new ToolError("Too many active write requests. Try again in a minute.");
-    recentWrites.set(fingerprint, Infinity);
-    // Keep even uncertain failures fenced. Never cache arguments or results.
-    return () => recentWrites.set(fingerprint, now() + 60_000);
-  }
-
   function sign(payloadJson) {
     const secret = getSecret();
     if (!secret) throw fail(503, "Assistant connections are not configured on this server.");
@@ -448,7 +434,7 @@ function createMcp({ getSecret, getSnapshotStore, bridgeBusy, fetchRate = Expens
     const store = getSnapshotStore();
     let current;
     const ctx = {
-      reserve: requestId => reserveWrite(key, requestId),
+      key,
       timeZone: key.timeZone || "UTC",
       today: Expenses.dateInZone(now(), key.timeZone),
       async read() {
@@ -461,16 +447,17 @@ function createMcp({ getSecret, getSnapshotStore, bridgeBusy, fetchRate = Expens
         return { payload: current.payload || {}, revision: current.revision || 0 };
       },
       /** change(payload) returns { result } to leave data as it is, or { payload, result } to save. */
-      async write(change, calls) {
+      async write(change, calls, receipt) {
         for (let attempt = 0; attempt < MAX_WRITE_ATTEMPTS; attempt += 1) {
           const { payload, revision } = await ctx.read();
+          const record = receipt?.(payload);
           const outcome = await change(payload, revision);
           if (!outcome.payload) return outcome.result;
           // A slow exchange-rate lookup may outlive the caller's key.
           if (!await isActive(key)) throw new ToolError(INACTIVE);
           current = null;
           try {
-            await store.upsertSnapshot(key.userId, outcome.payload, revision);
+            await store.upsertSnapshot(key.userId, record ? record(outcome.payload) : outcome.payload, revision);
             calls.push("write");
             return outcome.result;
           } catch (error) {
@@ -488,7 +475,7 @@ function createMcp({ getSecret, getSnapshotStore, bridgeBusy, fetchRate = Expens
 
   // Snapshot storage is atomic. Pass only the declared stores to each runner,
   // and merge just its permitted fields back into the original revision.
-  function toolContext(ctx, decision, calls) {
+  function toolContext(ctx, decision, calls, receipt) {
     const { access } = decision.intent;
     const keys = decision.allowedSources.map(source => STORES[source]);
     const project = payload => Object.fromEntries(keys.filter(key => Object.hasOwn(payload, key)).map(key => [key, payload[key]]));
@@ -513,7 +500,7 @@ function createMcp({ getSecret, getSnapshotStore, bridgeBusy, fetchRate = Expens
         return { ...outcome, payload: DayPlan.markDraftOnly(merged, payload, revision) };
       }
       return { ...outcome, payload: { ...payload, ...updates } };
-    }, calls);
+    }, calls, receipt);
     return scoped;
   }
 
@@ -846,18 +833,20 @@ function createMcp({ getSecret, getSnapshotStore, bridgeBusy, fetchRate = Expens
       Router.record(decision, { calls, result: "denied" });
       return failure(id, -32602, "Invalid params: arguments must be an object.");
     }
-    let finish;
     try {
       readArgs(args, Object.keys(tool.inputSchema.properties));
-      if (supplied !== undefined) finish = ctx.reserve(decision.requestId);
+      const receipt = access === "write" ? require("./mcp-receipts").receipt({
+        secret: getSecret(), key: ctx.key, requestId: decision.requestId,
+        explicit: supplied !== undefined, name, args, now, ToolError,
+      }) : null;
       calls.push("mcp_tool");
       if (ctx.project) {
-        const result=await project.execute(ctx.key,name,args);
+        const result=await project.execute(ctx.key,name,args,receipt);
         if (access==="write") calls.push("write");
         Router.record(decision,{calls,result:"ok"});
         return success(id,{_meta,content:[{type:"text",text:JSON.stringify(result)}],structuredContent:result});
       }
-      const { text, data } = await runners[name](args, toolContext(ctx, decision, calls));
+      const { text, data } = await runners[name](args, toolContext(ctx, decision, calls, receipt));
       Router.record(decision, { calls, result: "ok" });
       return success(id, { _meta, content: [{ type: "text", text: clip(text, MAX_TEXT_CHARS) }], structuredContent: data });
     } catch (error) {
@@ -866,8 +855,6 @@ function createMcp({ getSecret, getSnapshotStore, bridgeBusy, fetchRate = Expens
       if (!(error instanceof ToolError)) log("MCP tool failed", { name, requestId: decision.requestId });
       const message = error instanceof ToolError || error.projectError ? error.message : "ghostly could not finish this right now. Try again in a moment.";
       return success(id, { _meta, content: [{ type: "text", text: message }], isError: true });
-    } finally {
-      finish?.();
     }
   }
 
@@ -921,7 +908,7 @@ function createMcp({ getSecret, getSnapshotStore, bridgeBusy, fetchRate = Expens
           if(pathKey!==null) throw fail(401,"Use the project endpoint and bearer key.");
           const key=await project.authenticate(bearer(headers.authorization), boardId);
           limitUser("user:"+key.userId);
-          auth={project:true,key,reserve:id=>reserveWrite(key,id)};
+          auth={project:true,key};
         } catch (err) {
           if(err.statusCode===401) limitFailures("ip:"+(ip||"unknown"));
           throw err;

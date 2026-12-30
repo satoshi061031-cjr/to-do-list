@@ -160,3 +160,201 @@ test('Home resumes an existing scoped Bridge chat only; polling and replay omit 
   phone('forget',{link,chat});
   assert.throws(()=>phone('send',{...body,chat}),{code:'CHAT_REQUIRED'});
 });
+
+function temporaryRegistry(t){
+  const fs=require('node:fs');
+  const dir=fs.realpathSync(fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(),'bridge-trust-')));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  return dir;
+}
+
+test('Trust requires both parties, restores only exact grants across a database reopen, rejects stale proof, expiry and revocation',t=>{
+  const {createDevice}=require('../scripts/bridge-device');
+  const registryDir=temporaryRegistry(t);
+  let now=100;
+  const open=()=>new DatabaseSync(registryDir+'/bridge.sqlite');
+  let db=open();
+  t.after(()=>db.close());
+  const owner='owner@example.test',identity='a'.repeat(64),project='b'.repeat(64);
+  const parents=['f'.repeat(64)],threadIds=[randomUUID()];
+  const {publicKey:device,proof}=createDevice({origin:'http://localhost',identity,owner,registryDir},true);
+  const scope={owner,identity,device,project,parents,threadIds};
+  let bridge=createBridge(db,{now:()=>now});
+  const phone=(op,fields={})=>bridge.run('phone',owner,op,fields);
+  const mac=(op,fields={},key)=>bridge.run('mac',key?'Bearer '+key:'',op,{...scope,...fields});
+  const {link,code}=phone('pair');
+  const {key,digits}=mac('redeem',{name:'Mac',code,planner:{name:'demo',threadIds}});
+  assert.equal(phone('state').trustRequested,true);
+  assert.throws(()=>mac('challenge'),{code:'REVOKED'});
+  assert.throws(()=>phone('confirm',{digits,link}),{code:'TRUST_REQUIRED'});
+  const trusted=phone('confirm',{digits,link,trust:true});
+  assert.equal(trusted.trusted,true);
+  assert.equal(trusted.expires,now+30*86400000);
+  assert.ok(!JSON.stringify(trusted).includes(device));
+  mac('claim',{},key);
+  const active=mac('challenge');
+  assert.throws(()=>mac('resume',{proof:proof(active.nonce)}),{code:'DEVICE_BUSY'});
+  db.close();db=open();bridge=createBridge(db,{now:()=>now});
+  now+=8*3600000;
+  assert.throws(()=>mac('claim',{},key),{code:'SESSION_EXPIRED'});
+  for(const changed of [{owner:'different'},{identity:'f'.repeat(64)},{project:'e'.repeat(64)},{parents:[]},
+    {threadIds:[randomUUID()]},{threadIds:[]},{device:'wrong'}]){
+    assert.throws(()=>mac('challenge',changed),{code:'REVOKED'});
+  }
+  const old=mac('challenge');
+  now+=61000;
+  assert.throws(()=>mac('resume',{proof:proof(old.nonce)}),{code:'INVALID_PROOF'});
+  const signed=proof(mac('challenge').nonce);
+  assert.throws(()=>mac('resume',{proof:'A'.repeat(86)}),{code:'INVALID_PROOF'});
+  const next=mac('resume',{proof:signed});
+  assert.notEqual(key,next.key);
+  assert.throws(()=>mac('resume',{proof:signed}),{code:'INVALID_PROOF'});
+  assert.throws(()=>mac('claim',{},key),{code:'REVOKED'});
+  assert.equal(phone('state').link,link);
+  assert.equal(phone('state').expires,trusted.expires);
+  assert.deepEqual(phone('planner',{board:'demo',card:'x'}).grants.map(g=>g.threadId),threadIds);
+  mac('pause',{},next.key);
+  assert.equal(phone('state').status,'offline');
+  assert.throws(()=>mac('claim',{},next.key),{code:'REVOKED'});
+  const pending=proof(mac('challenge').nonce);
+  now=trusted.expires;
+  assert.throws(()=>mac('resume',{proof:pending}),{code:'REVOKED'});
+  assert.equal(phone('state').status,'unpaired');
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM planner_grants').get().n,0);
+});
+
+test('Trusted Mac pauses and resumes through HTTP with no code, account change, unlink and logout stop restoration',async t=>{
+  const fs=require('node:fs');
+  const f=await setup();t.after(f.close);
+  const phone=(op,body={})=>fetch(f.base+'/api/bridge/phone/'+op,{method:'POST',headers:{
+    cookie:f.cookie,origin:f.base,'content-type':'application/json','X-Dayfly-Workspace-Owner':f.owner
+  },body:JSON.stringify(body)}).then(r=>r.json());
+  const registryDir=temporaryRegistry(t);
+  const trust={owner:f.owner,registryDir};
+  const codex={identity:'a'.repeat(64),async account(){},async run(){return 'done';},close(){}};
+  const resume=(overrides={})=>connect({url:f.base,codex,trust:{...trust,resume:true},...overrides});
+  for(const op of ['unlink','logout']){
+    let digits;
+    const {code,link}=await phone('pair');
+    const worker=await connect({url:f.base,code,codex,trust,onVerify:value=>{digits=value;}});
+    assert.equal(await worker.tick(),'pending');
+    assert.equal(fs.readdirSync(registryDir).length,0);
+    assert.equal((await phone('confirm',{link,digits,trust:true})).trusted,true);
+    assert.equal(await worker.tick(),'ready');
+    const file=registryDir+'/'+fs.readdirSync(registryDir)[0];
+    assert.equal(fs.statSync(file).mode&0o777,0o600);
+    assert.ok(!fs.readFileSync(file).includes(f.owner));
+    await worker.close({pause:true});
+    await assert.rejects(resume({trust:{...trust,owner:'b@example.test',resume:true}}),{code:'ENOENT'});
+    await assert.rejects(resume({codex:{...codex,identity:'f'.repeat(64)}}),{code:'ENOENT'});
+    fs.chmodSync(file,0o644);
+    await assert.rejects(resume(),/UNSAFE_REGISTRY/);
+    fs.chmodSync(file,0o600);
+    const restored=await resume();
+    assert.equal(await restored.tick(),'ready');
+    const state=await phone('state');
+    assert.equal(state.link,link);
+    assert.equal(state.status,'online');
+    if(op==='unlink')assert.equal((await phone(op,{link})).status,'unpaired');
+    else await f.api('/api/auth/logout',{});
+    await assert.rejects(restored.tick(),/REVOKED/);
+    await restored.close({pause:true});
+    assert.deepEqual(fs.readdirSync(registryDir),[]);
+    await assert.rejects(resume(),{code:'ENOENT'});
+  }
+});
+
+test('Transient faults back off without replaying claims, results or Codex actions. An offline unlink stops polling',async t=>{
+  const f=await setup();t.after(f.close);
+  const phone=(op,body={})=>fetch(f.base+'/api/bridge/phone/'+op,{method:'POST',headers:{
+    cookie:f.cookie,origin:f.base,'content-type':'application/json','X-Dayfly-Workspace-Owner':f.owner
+  },body:JSON.stringify(body)}).then(r=>r.json());
+  const {code,link}=await phone('pair');
+  let fault='',digits,executions=0,finishes=0;
+  const worker=await connect({url:f.base,code,onVerify:value=>{digits=value;},
+    codex:{identity:'b'.repeat(64),async account(){},async run(){executions++;return 'result';},close(){}},
+    async transport(url,init){
+      if(fault==='offline')throw new TypeError('no connection');
+      if(fault==='503')return new Response('',{status:503});
+      if(url.endsWith('/finish'))finishes++;
+      const result=await fetch(url,init);
+      if(fault&&url.endsWith('/'+fault)){await result.body.cancel();throw new TypeError('response lost');}
+      return result;
+    }
+  });
+  t.after(()=>worker.close());
+  await phone('confirm',{link,digits});
+  assert.equal(await worker.tick(),'ready');
+  const request={link,nonce:randomUUID(),prompt:'check'};
+  await phone('send',request);
+  for(const [i,mode] of ['offline','503','offline','503','503','503'].entries()){
+    fault=mode;
+    assert.equal(await worker.tick(),'reconnecting');
+    assert.ok(worker.pollDelay>=Math.min(30000,2000*2**i)&&worker.pollDelay<=30000);
+  }
+  fault='finish';
+  assert.equal(await worker.tick(),'reconnecting');
+  fault='';
+  assert.equal(await worker.tick(),'ready');
+  assert.equal(worker.pollDelay,2000);
+  assert.equal((await phone('send',request)).jobs[0].reply,'result');
+  const second=await phone('send',{...request,nonce:randomUUID()});
+  fault='claim';
+  assert.equal(await worker.tick(),'reconnecting');
+  fault='';
+  assert.equal(await worker.tick(),'ready');
+  assert.equal((await phone('state')).jobs.at(-1).state,'running');
+  assert.equal(executions,1);
+  assert.equal(finishes,1);
+  await phone('cancel',{link,id:second.jobs.at(-1).id});
+  fault='offline';
+  assert.equal(await worker.tick(),'reconnecting');
+  await phone('unlink',{link});
+  fault='';
+  await assert.rejects(worker.tick(),/REVOKED/);
+  assert.equal(executions,1);
+});
+
+test('Mac renews at eight hours even if first renewal loses its response, without another phone code or task replay',async t=>{
+  const registryDir=temporaryRegistry(t);
+  const db=new DatabaseSync(':memory:');
+  t.after(()=>db.close());
+  let now=10, digits, rotations=0, claims=0, actions=0;
+  const {run}=createBridge(db,{now:()=>now});
+  const owner='user@example.test';
+  const phone=(op,data={})=>run('phone',owner,op,data);
+  const {code,link}=phone('pair');
+  const worker=await connect({url:'http://127.0.0.1:3000',code,trust:{owner,registryDir},onVerify:value=>{digits=value;},
+    codex:{identity:'d'.repeat(64),async account(){},async run(){actions++;return 'OK';},close(){}},
+    async transport(url,init){
+      const op=url.split('/').at(-1);
+      let body;
+      try {body=run('mac',init.headers.authorization||'',op,JSON.parse(init.body));}
+      catch(e){return Response.json({code:e.code},{status:e.statusCode});}
+      if(op==='resume'&&++rotations===1)throw new TypeError('lost renewed session');
+      if(op==='claim')claims++;
+      return Response.json({ok:true,...body});
+    }
+  });
+  t.after(()=>worker.close());
+  const expires=phone('confirm',{link,digits,trust:true}).expires;
+  assert.equal(await worker.tick(),'ready');
+  now+=8*3600000;
+  assert.equal(await worker.tick(),'reconnecting');
+  assert.equal(await worker.tick(),'reconnecting');
+  now+=20000;
+  assert.equal(await worker.tick(),'ready');
+  assert.equal(rotations,2);
+  const request={link,nonce:randomUUID(),prompt:'test'};
+  phone('send',request);
+  assert.equal(await worker.tick(),'done');
+  assert.equal(claims,3);
+  assert.equal(actions,1);
+  assert.equal(phone('state').expires,expires);
+  now+=8*3600000;
+  assert.equal(await worker.tick(),'ready');
+  assert.equal(phone('state').jobs.length,0);
+  now=expires;
+  await assert.rejects(worker.tick(),/REVOKED/);
+  assert.equal(actions,1);
+});

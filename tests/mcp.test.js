@@ -739,6 +739,8 @@ test('Project endpoint binds the credential, owner, claim and board through deli
   const params={cardId:'one',claimId,summary:'Read tests'};
   assert.ok((await rpc('report_project_card_progress',{...params,claimId:'wrong'})).denied);
   assert.equal((await rpc('report_project_card_progress',params)).card.progress,'Read tests');
+  assert.ok((await rpc('report_project_card_progress',params)).denied);
+  assert.equal((await manage('GET')).cards[0].timeline.filter(e=>e.type==='progress').length,1);
   assert.ok((await rpc('submit_project_card_delivery',{...params,status:'accepted'})).denied);
   const result=await rpc('submit_project_card_delivery',{...params,files:['ui.css'],tests:['2 passing']});
   assert.equal(result.card.status,'review');
@@ -813,4 +815,145 @@ test('Classic completion withdraws active work and keeps old receipts private wi
     assert.notEqual(c.version,'old');
     assert.equal(c.proof,undefined);
   }
+});
+
+test('MCP receipts commit with writes across server restart, lost HTTP response and whole workspace sync',async t=>{
+  const { DatabaseSync }=require('node:sqlite');
+  const path=require('node:path');
+  const {KEY}=require('../server/mcp-receipts');
+  const env={APP_SESSION_SECRET:crypto.randomBytes(32).toString('hex')};
+  const secret=crypto.createHash('sha256').update(env.APP_SESSION_SECRET).digest('hex');
+  const user=JSON.stringify({userId:USER,email:USER,provider:'Google'});
+  const cookie='daily_space_session='+Buffer.from(user).toString('base64url')+'.'+
+    crypto.createHmac('sha256',secret).update(user).digest('base64url');
+  const first=await startTestServer(t,{localMcp:true,env});
+  let base=first.base;
+  const api=async(route,body,method=body?'POST':'GET')=>{
+    const res=await fetch(base+route,{method,headers:{cookie,origin:base,'content-type':'application/json'},
+      body:body?JSON.stringify(body):undefined});
+    assert.equal(res.status,200);
+    return res.json();
+  };
+  const {token}=await api('/api/mcp/key',{timeZone:'UTC'});
+  const snapshot='/api/user/snapshot';
+  const send=(name,args,id,uuid)=>fetch(base+'/api/mcp',{method:'POST',headers:{
+    authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({
+    jsonrpc:'2.0',id,method:'tools/call',params:{name,arguments:args,_meta:uuid?{'ghostly/requestId':uuid}:{}}
+  })});
+  const uuid=crypto.randomUUID();
+  for(const [name,args,id] of [['add_task',{text:'retry test',priority:'high'},undefined],
+    ['add_expense',{amount:37,note:'expense retry'},uuid],
+    ['add_reminder',{date:'2026-12-30',text:'reminder retry'},undefined]]){
+    const lost=await send(name,args,1,id);
+    assert.equal(lost.status,200);
+    await lost.body.cancel();
+  }
+  const prior=await api(snapshot);
+  assert.equal(prior.revision,3);
+  const db=new DatabaseSync(path.join(first.directory,'test.sqlite'),{readOnly:true});
+  const raw=()=>JSON.parse(db.prepare('SELECT payload_json FROM user_snapshots WHERE user_id=?').get(USER).payload_json);
+  t.after(()=>db.close());
+  const receipts=readStore(raw(),KEY);
+  assert.equal(receipts.length,3);
+  assert.doesNotMatch(JSON.stringify(receipts),/retry|example\.test|dfm_/);
+  assert.ok(!JSON.stringify(receipts).includes(uuid));
+  assert.ok(!Object.hasOwn(prior.payload,KEY));
+  assert.ok(!Object.hasOwn((await api('/api/user/export')).payload,KEY));
+  await api(snapshot,{baseRevision:prior.revision,payload:{...prior.payload,[KEY]:'[]'}},'PUT');
+  assert.deepEqual(readStore(raw(),KEY),receipts);
+  // Capture a consistent SQLite backup including WAL, then stop the original
+  // child process. No shared memory, mock receipt map or production store.
+  const backup=path.join(first.directory,'copy.sqlite');
+  db.prepare('VACUUM INTO ?').run(backup);
+  const second=await startTestServer(t,{localMcp:true,env,prepare(dest){require('node:fs').copyFileSync(backup,dest);}});
+  await first.close();
+  base=second.base;
+  for(const [name,args,id] of [['add_task',{priority:'high',text:'retry test'},undefined],
+    ['add_expense',{amount:37,note:'expense retry'},uuid.toUpperCase()],
+    ['add_reminder',{text:'reminder retry',date:'2026-12-30'},undefined]]){
+    const retry=await (await send(name,args,8,id)).json();
+    assert.equal(retry.result.isError,true);
+    assert.match(retry.result.content[0].text,/Duplicate write/);
+  }
+  const final=await api(snapshot);
+  assert.equal(final.revision,4);
+  assert.equal(readStore(final.payload,'todo-app-v2').todos.length,2);
+  assert.equal(readStore(final.payload,'tally-book-v1').records.length,1);
+  assert.equal(readStore(final.payload,'calendar-app-v1').reminders.length,1);
+  await api('/api/mcp/key',undefined,'DELETE');
+  assert.equal((await send('add_task',{priority:'high',text:'retry test'},8)).status,401);
+});
+
+test('Distinct MCP instances race on one revision, fence uncertain outcomes, permit intentional repeats and expire safely',async()=>{
+  const {store,issued,revision,stored}=fixture();
+  const {KEY}=require('../server/mcp-receipts');
+  let time=NOW;
+  const client=()=>createMcp({getSecret:()=>'fixture-secret',getSnapshotStore:()=>store,now:()=>time,log(){}});
+  const send=async(text,id)=>{
+    const params={name:'add_task',arguments:{text},_meta:id?{'ghostly/requestId':id}:{}};
+    const result=await client().handle({headers:{authorization:'Bearer '+issued.token},
+      body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params})});
+    return JSON.parse(result.body).result;
+  };
+  const batch=await Promise.all(Array.from({length:6},()=>send('one')));
+  assert.equal(batch.filter(x=>!x.isError).length,1);
+  assert.equal(revision(),4);
+  const assigned=batch.find(x=>!x.isError)._meta['ghostly/requestId'];
+  const explicit=crypto.randomUUID();
+  assert.ok((await send('one',explicit)).structuredContent.task);
+  time+=61000;
+  assert.ok((await send('one')).structuredContent.task);
+  assert.equal((await send('changed',assigned)).isError,true);
+  assert.equal((await send('one',explicit)).isError,true);
+  const save=store.upsertSnapshot;
+  store.upsertSnapshot=async(...args)=>{await save(...args); throw Error('lost acknowledgment');};
+  const uncertain=crypto.randomUUID();
+  assert.ok((await send('uncertain',uncertain)).isError);
+  store.upsertSnapshot=save;
+  assert.match((await send('uncertain',uncertain)).content[0].text,/Duplicate write/);
+  assert.equal(stored('todo-app-v2').todos.filter(x=>x.text==='uncertain').length,1);
+  time+=86400000;
+  assert.ok((await send('one',explicit)).structuredContent.task);
+  assert.equal(stored(KEY).length,1);
+  const rev=revision();
+  store.rows.get(USER).payload[KEY]='bad data';
+  assert.equal((await send('bad ledger')).isError,true);
+  assert.equal(revision(),rev);
+});
+
+test('Project receipts survive retries, separate key generations, and never consume an ID on a storage refusal',async()=>{
+  const boardId='studio';
+  const planner={planners:[{id:boardId,name:'Studio'}],selectedPlannerId:boardId,boards:{
+    studio:{columns:[{id:'queue',title:'Queue',status:'planned'}],entries:[{id:'card',title:'Paper',columnId:'queue'}]}
+  }};
+  const {store,mcp,revision}=fixture({extra:{'planner-app-v1':JSON.stringify(planner)}});
+  const manage=(op,fields)=>mcp.project.manage(USER,boardId,op,fields);
+  const first=await manage('reset',{});
+  const human=(action,version)=>manage('card',{cardId:'card',title:'Paper',action,version});
+  await human('publish',null);
+  const id=crypto.randomUUID();
+  async function claim(token){
+    const params={name:'claim_project_card',arguments:{cardId:'card',agentName:'Codex'},_meta:{'ghostly/requestId':id}};
+    const response=await mcp.handle({boardId,headers:{authorization:'Bearer '+token},
+      body:JSON.stringify({jsonrpc:'2.0',id:5,method:'tools/call',params})});
+    return {status:response.status,...JSON.parse(response.body).result};
+  }
+  const before=revision(),save=store.upsertSnapshot;
+  store.upsertSnapshot=async()=>{throw Object.assign(Error('disk full'),{statusCode:413});};
+  const refused=await claim(first.token);
+  assert.equal(refused.isError,true);
+  assert.match(refused.content[0].text,/storage limit/);
+  assert.equal(revision(),before);
+  store.upsertSnapshot=save;
+  const taken=await claim(first.token);
+  assert.equal(taken.structuredContent.card.status,'running');
+  const current=await manage('get',{});
+  await human('release',current.cards[0].version);
+  const released=revision();
+  const duplicate=await claim(first.token);
+  assert.match(duplicate.content[0].text,/Duplicate write/);
+  assert.equal(revision(),released);
+  const next=await manage('reset',{generation:first.generation});
+  assert.equal((await claim(first.token)).status,401);
+  assert.equal((await claim(next.token)).structuredContent.card.status,'running');
 });

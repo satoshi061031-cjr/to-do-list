@@ -60,8 +60,13 @@ test('Signed personal card previews only title and instruction, follows the same
     localStorage.setItem('daily-space-workspace-owner-v1',JSON.stringify({owner:user.email}));
   },f.user);
   page.on('pageerror',err=>errors.push(err.message));
+  let lostStatus=false;
   await page.route('**/*',r=>{
     if(new URL(r.request().url()).origin!==f.base) return r.abort();
+    if(starts.length===1&&!lostStatus&&r.request().url().endsWith('/phone/planner')&&!r.request().postDataJSON().forget){
+      lostStatus=true;
+      return r.fulfill({status:503,body:'temporary'});
+    }
     if(r.request().url().endsWith('/phone/planstart')) starts.push(r.request().postDataJSON());
     if(r.request().url().endsWith('/phone/planner') && r.request().postDataJSON().forget) forgotten.push(r.request().postDataJSON());
     return r.continue();
@@ -141,6 +146,8 @@ test('Signed personal card previews only title and instruction, follows the same
   assert.equal(jobs.length,0);
   assert.equal(await worker.tick(),'review');
   await panel.getByText('For review',{exact:true}).waitFor();
+  assert.equal(lostStatus,true);
+  assert.equal(starts.length,1);
   assert.match(await panel.innerText(),/Files · None[\s\S]*Tests · No recorded tests/);
   const done=(await records()).filter(d=>d.requestId===starts[0].requestId).at(-1);
   assert.equal(done.result,'done');

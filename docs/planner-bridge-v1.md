@@ -19,9 +19,17 @@ Set THREAD_ID to the returned UUID before running the second command. To grant s
 
 1. Open Toolbox → Ghostly Bridge in a signed-in cloud workspace. Request a pairing code and enter it at the CLI prompt.
 2. Check the account and project displayed by the Mac. Authorize by typing the exact account. Pairing in project mode also enables the existing project broker. Use a trusted directory. Files relevant to project requests may be shared with OpenAI.
-3. Enter the six digits from the Mac in the website. Complete both steps within five minutes. A verified link lasts up to eight hours. Use Ctrl+C to disconnect. Pair again with the same enrolled IDs to continue.
+3. Enter the six digits from the Mac in the website. Complete both steps within five minutes. A standard pairing lasts up to eight hours. Use Ctrl+C to disconnect. Pair again with the same enrolled IDs to continue.
 4. In Projects, select a personal card with a saved title. Preview the scope, title and instruction. **Confirm and send** creates a run. Change the instruction before confirming if the scope looks wrong.
 5. Open the same card to see the result, files, observed test evidence and execution details. The receipt becomes **For review**. The card stays in its current lane. A follow-up gets a new request and run ID with the selected native thread. A multi-step operation can have several turn IDs.
+
+## Reconnecting a Mac
+
+While the worker is running, it retries polling after short outages and temporary server errors. Ambiguous dispatches are never automatically resubmitted. Check the original run before starting another one.
+
+On a private Mac, optionally pass `--trust` immediately after the server URL at pairing. Verify the owner and scope on the Mac and approve the 30-day trust request on the web. Ctrl+C pauses this connection. Use `--resume` in the same position with the same account, Codex identity, project and thread selection to reconnect. The Mac signs a fresh challenge to renew its short session. The trust expiry is fixed at enrollment. Sign out or unlink on the web to revoke trust. Expired, revoked or changed scopes need fresh authorization.
+
+The device private key stays in an owner-only file under `~/.ghostly-bridge` on the Mac. Use a persistent single-host Bridge database. Losing the database or the local key requires pairing again. A trusted device does not extend chat retention or authorize any extra threads.
 
 ## Contract and safeguards
 

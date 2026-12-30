@@ -1,6 +1,6 @@
 // The HTTP server never runs Codex. Phone sessions and Mac credentials use
 // separate endpoints. A conversation belongs to a binding, not just a user ID.
-const { createHash, randomBytes, randomInt, randomUUID } = require('node:crypto');
+const { createHash, randomBytes, randomInt, randomUUID, createPublicKey, verify } = require('node:crypto');
 const route = require('../bridge-intent');
 const { createAgentLimiter } = require('./agent-limiter');
 const hash = value => createHash('sha256').update(value).digest('hex');
@@ -9,7 +9,16 @@ const invalid = (code = 'INVALID', statusCode = 400) => {
   throw Object.assign(new Error('Bridge request rejected'), {code, statusCode});
 };
 const uuid = s => typeof s === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(s);
-const minute = 60000;
+const minute = 60000, sessionMs = 8*60*minute, trustMs = 30*24*60*minute;
+function deviceKey(value){
+  if(typeof value==='string' && /^[A-Za-z0-9_-]{59}$/.test(value)){
+    try{
+      const key=createPublicKey({key:Buffer.from(value,'base64url'),format:'der',type:'spki'});
+      if(key.asymmetricKeyType==='ed25519' && key.export({format:'der',type:'spki'}).toString('base64url')===value)return key;
+    }catch{ /* malformed public key */ }
+  }
+  invalid();
+}
 function createBridge(db, { now = Date.now } = {}) {
   const attempts = createAgentLimiter({now, clientLimit:15, ipLimit:60});
   db.exec(`
@@ -23,6 +32,7 @@ function createBridge(db, { now = Date.now } = {}) {
       state TEXT NOT NULL, started INTEGER, reply TEXT, UNIQUE(link,nonce)
     );
     CREATE INDEX IF NOT EXISTS bridge_history ON bridge_jobs(link,created);
+    CREATE INDEX IF NOT EXISTS bridge_retention ON bridge_jobs(created);
     CREATE UNIQUE INDEX IF NOT EXISTS bridge_busy ON bridge_jobs(link) WHERE state IN ('queued','running');
   `);
   // Existing text-only sessions keep their original privileges after upgrade.
@@ -36,13 +46,21 @@ function createBridge(db, { now = Date.now } = {}) {
   if (!db.prepare('PRAGMA table_info(bridge_jobs)').all().some(c=>c.name==='projectTask')) {
     db.exec('ALTER TABLE bridge_jobs ADD COLUMN projectTask INTEGER NOT NULL DEFAULT 0');
   }
+  // Device lifetime is absolute. The ordinary Mac bearer still lasts at most 8h.
+  const columns=db.prepare('PRAGMA table_info(bridge_links)').all().map(col=>col.name);
+  for(const [column,type] of [['device','TEXT'],['sessionUntil','INTEGER'],['challenge','TEXT'],['challengeUntil','INTEGER']]){
+    if(!columns.includes(column))db.exec('ALTER TABLE bridge_links ADD COLUMN '+column+' '+type);
+  }
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS bridge_device ON bridge_links(device)');
   const clear = owner => db.prepare('DELETE FROM bridge_links WHERE owner=?').run(owner);
   const get = owner => db.prepare('SELECT * FROM bridge_links WHERE owner=?').get(owner);
-  const online = link => link.seen != null && now()-link.seen < 18000;
+  const online = link => link.seen != null && now()-link.seen < 18000 && (!link.device||link.sessionUntil>now());
   const planner = require('./planner-bridge').createPlannerBridge(db,{now,invalid,uuid,online});
   function expire() {
     planner.expire();
     db.prepare('DELETE FROM bridge_links WHERE expires<=?').run(now());
+    // Trust never extends the retention of personal chat transcripts.
+    db.prepare("DELETE FROM bridge_jobs WHERE created<=? AND state NOT IN ('queued','running')").run(now()-sessionMs);
     db.prepare(`UPDATE bridge_jobs SET state='expired' WHERE
       (state='queued' AND created<=?) OR (state='running' AND started<=?)`).run(now()-minute,now()-3*minute);
   }
@@ -51,7 +69,8 @@ function createBridge(db, { now = Date.now } = {}) {
     if (!link) return {owner, status:'unpaired'};
     const common = {owner, link:link.id, name:link.name, project:Boolean(link.project), expires:link.expires};
     if (link.pairing) return {...common,status:'pairing'};
-    if (link.verification) return {...common,status:'verify'};
+    if (link.verification) return {...common,status:'verify',trustRequested:Boolean(link.device)};
+    if(link.device)common.trusted=true;
     // Home only needs pairing status and the current result. Keep the full
     // history view exclusively for the explicit Bridge conversation picker.
     if (scope?.home === true) {
@@ -81,7 +100,10 @@ function createBridge(db, { now = Date.now } = {}) {
         if (link.verification) clear(owner); // One attempt, then start a fresh pairing.
         invalid('PAIR_FAILED',409);
       }
-      db.prepare('UPDATE bridge_links SET verification=NULL,expires=? WHERE id=?').run(now()+8*60*minute,link.id);
+      if(Boolean(link.device)!==(body.trust===true)) invalid('TRUST_REQUIRED',409);
+      const start=now();
+      db.prepare('UPDATE bridge_links SET verification=NULL,expires=?,sessionUntil=? WHERE id=?')
+        .run(start+(link.device?trustMs:sessionMs),start+sessionMs,link.id);
       return view(owner);
     }
     if (link.pairing || link.verification) invalid('PAIR_REQUIRED',403);
@@ -125,7 +147,35 @@ function createBridge(db, { now = Date.now } = {}) {
     } else invalid();
     return view(owner,body);
   }
+  function restore(op,body){
+    // The owner is never inferred from a public key. Require an exact match
+    // with the original, phone-approved scope before issuing a challenge.
+    if(typeof body.owner!=='string'||typeof body.device!=='string')invalid('REVOKED',401);
+    const link=get(body.owner);
+    if(!link||link.verification||!link.device||link.device!==body.device||link.identity!==body.identity||
+        link.project!==(body.project??null)||link.parents!==JSON.stringify(body.parents??[])||
+        JSON.stringify(planner.grants(link).map(g=>g.threadId))!==JSON.stringify(body.threadIds??[]))invalid('REVOKED',401);
+    if(op==='challenge'){
+      const nonce=link.challenge&&link.challengeUntil>now()?link.challenge:secret();
+      if(nonce!==link.challenge)db.prepare('UPDATE bridge_links SET challenge=?,challengeUntil=? WHERE id=?').run(nonce,now()+minute,link.id);
+      return {nonce};
+    }
+    if(!link.challenge||link.challengeUntil<=now()||typeof body.proof!=='string'||!/^[\w-]{86}$/.test(body.proof)||
+        !verify(null,Buffer.from('ghostly/bridge/resume/v1/'+link.challenge),deviceKey(link.device),Buffer.from(body.proof,'base64url')))
+      invalid('INVALID_PROOF',403);
+    // A renewed session replaces the old bearer. Never requeue work or
+    // replace the link, history, project grants or native turn receipts.
+    if(online(link))invalid('DEVICE_BUSY',409);
+    const key=secret();
+    db.prepare('UPDATE bridge_links SET credential=?,sessionUntil=?,seen=?,challenge=NULL,challengeUntil=NULL WHERE id=?')
+      .run(hash(key),Math.min(now()+sessionMs,link.expires),now(),link.id);
+    return {owner:link.owner,key};
+  }
   function mac(op, token, body) {
+    if(op==='challenge'||op==='resume'){
+      if(token)invalid();
+      return restore(op,body);
+    }
     if (op === 'redeem') {
       if (token || typeof body.code!=='string' || !/^[0-9a-f]{32}$/.test(body.code) ||
           typeof body.identity!=='string' || !/^[0-9a-f]{64}$/.test(body.identity) ||
@@ -140,17 +190,28 @@ function createBridge(db, { now = Date.now } = {}) {
       }
       const link = db.prepare('SELECT * FROM bridge_links WHERE pairing=?').get(hash(body.code));
       if (!link || db.prepare('SELECT 1 FROM bridge_links WHERE identity=?').get(body.identity)) invalid('PAIR_FAILED',409);
+      if(body.device!==undefined){
+        deviceKey(body.device);
+        if(body.owner!==link.owner||db.prepare('SELECT 1 FROM bridge_links WHERE device=?').get(body.device))invalid('PAIR_FAILED',409);
+        db.prepare('UPDATE bridge_links SET device=? WHERE id=?').run(body.device,link.id);
+      }
       const key = secret(), digits = String(randomInt(100000,1000000));
       db.prepare('UPDATE bridge_links SET pairing=NULL, credential=?, verification=?, name=?, identity=?, project=?, parents=? WHERE id=?')
         .run(hash(key),hash(digits),body.name,body.identity,body.project??null,JSON.stringify(body.project?body.parents:[]),link.id);
       planner.offer(link,body);
-      return {key,digits,owner:link.owner};
+      return {key,digits,owner:link.owner,...(body.device?{trustRequested:true}:{})};
     }
     if (!/^Bearer [A-Za-z0-9_-]{43}$/.test(token)) invalid('REVOKED',401);
     const link = db.prepare('SELECT * FROM bridge_links WHERE credential=?').get(hash(token.slice(7)));
     if (!link || link.identity!==body.identity) invalid('REVOKED',401);
+    if(link.device&&link.sessionUntil!=null&&link.sessionUntil<=now())invalid('SESSION_EXPIRED',401);
     if (op === 'disconnect') { clear(link.owner); return {}; }
     if (link.verification) return {pending:true};
+    if (op==='pause'&&link.device){
+      db.prepare('UPDATE bridge_links SET seen=NULL,credential=NULL,sessionUntil=NULL,challenge=NULL,challengeUntil=NULL WHERE id=?').run(link.id);
+      return {};
+    }
+    if(op==='verified')return {trusted:Boolean(link.device)};
     db.prepare('UPDATE bridge_links SET seen=? WHERE id=?').run(now(),link.id);
     if (op.startsWith('plan')) return planner.mac(link,op,body);
     if (op === 'claim') {
@@ -201,7 +262,7 @@ function createBridge(db, { now = Date.now } = {}) {
         if (!h.origin || h.origin!==origins(req).hostOrigin || h['sec-fetch-site']==='cross-site' || h.authorization) invalid('ORIGIN',403);
         if (h['x-dayfly-workspace-owner']!==session.userId) invalid('CHANGED',409);
       } else if (h.cookie || h.origin || h['sec-fetch-site']) invalid('DEVICE_ONLY',403);
-      if (['pair','confirm','redeem','send','planstart'].includes(op)) release=attempts.acquire(req.socket.remoteAddress,session?.userId);
+      if (['pair','confirm','redeem','resume','challenge','send','planstart'].includes(op)) release=attempts.acquire(req.socket.remoteAddress,session?.userId);
       const body=await readJson(req,40000);
       const checkedRun=async()=>{
         if(kind==='phone' && op==='planstart'){
@@ -222,6 +283,6 @@ function createBridge(db, { now = Date.now } = {}) {
       return sendJson(res,{ok:false,code:e.statusCode ? e.code || 'INVALID':'UNAVAILABLE'},e.statusCode||503);
     } finally { release?.(); }
   }
-  return {handle,clear,run,purge:owner=>{clear(owner);planner.clear(owner);}};
+  return {handle,clear,run,expire,purge:owner=>{clear(owner);planner.clear(owner);}};
 }
 module.exports={createBridge};

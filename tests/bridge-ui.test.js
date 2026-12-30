@@ -31,14 +31,45 @@ test('Two signed mobile workspaces bind separate Macs and do not mix messages or
     await card.locator('output').waitFor();
     const code=await card.locator('output').innerText();
     let digits;
-    const worker=await connect({url:f.base,code,name:'Mac '+id,log:s=>{if(/: \d{6}$/.test(s)) digits=s.slice(-6);},
+    const fs=require('node:fs');
+    const registryDir=fs.realpathSync(fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(),'trust-ui-')));
+    t.after(()=>fs.rmSync(registryDir,{recursive:true,force:true}));
+    const trust=id==='a'?{owner:user.userId,registryDir}:undefined;
+    const worker=await connect({url:f.base,code,trust,name:'Mac '+id,log:s=>{if(/: \d{6}$/.test(s)) digits=s.slice(-6);},
       codex:{identity:id.repeat(64),async account(){},async run(job){assert.equal(job.prompt,id+' task');return id+' result';},close(){}}});
     t.after(()=>worker.close());
     await card.locator('input').fill(digits);
+    assert.equal(await card.locator('.bridge-verify button').innerText(),trust?'确认信任 30 天':'确认');
     await card.locator('.bridge-verify button').tap();
     await card.locator('textarea').waitFor();
     assert.equal(await card.locator('code').isVisible(),false);
     await worker.tick();
+    if(trust){
+      await card.getByText('撤销信任',{exact:true}).waitFor();
+      await page.waitForFunction(()=>!document.querySelector('#ghostly-bridge .bridge-chat form button').disabled);
+      const text='unsent draft';
+      await card.locator('textarea').fill(text);
+      // Keep the outage active until both assertions have observed it. A
+      // sync update can legitimately start another status read immediately.
+      let offline=true;
+      await page.route('**/api/bridge/phone/state',r=>offline?r.fulfill({status:503,body:'temporary'}):r.continue());
+      await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+      await card.getByText('正在重连…',{exact:true}).waitFor();
+      assert.equal(await card.locator('.bridge-chat form button').isDisabled(),true);
+      offline=false;
+      await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+      await page.waitForFunction(()=>!document.querySelector('#ghostly-bridge .bridge-chat form button').disabled);
+      assert.equal(await card.locator('textarea').inputValue(),text);
+      const endpoint='**/api/bridge/phone/send';
+      await page.route(endpoint,r=>r.fulfill({status:403,json:{ok:false,code:'CHAT_REQUIRED'}}),{times:1});
+      await card.locator('.bridge-chat form button').tap();
+      await card.getByText('请先选择原会话再继续。',{exact:true}).waitFor();
+      assert.equal(await card.locator('textarea').inputValue(),text);
+      await page.route(endpoint,r=>r.fulfill({status:429,json:{ok:false,code:'LIMIT'}}),{times:1});
+      await card.locator('.bridge-chat form button').tap();
+      await card.getByText('请先删除旧会话。',{exact:true}).waitFor();
+      assert.equal(await card.locator('textarea').inputValue(),text);
+    }
     await card.locator('textarea').fill(id+' task');
     await card.locator('.bridge-chat form button').tap();
     await card.getByText('已排队',{exact:true}).waitFor();
@@ -106,6 +137,16 @@ test('Home routes personal commands and Mac tasks separately on desktop and phon
       await page.click('.todo-agent-send');
       await page.waitForFunction(()=>!document.querySelector('.todo-agent-send').disabled);
     };
+    let dropped=0,sends=0;
+    if(id==='c'){
+      await page.route('**/api/bridge/phone/*',r=>{
+        if(r.request().url().endsWith('/send'))sends++;
+        if(r.request().url().endsWith('/state')&&r.request().postDataJSON().id&&!dropped++){
+          return r.abort('connectionreset');
+        }
+        return r.continue();
+      });
+    }
     const prompt='Codex 帮我整理 '+id;
     if(id==='c'){
       await page.fill('#chat-start input',prompt);
@@ -129,10 +170,16 @@ test('Home routes personal commands and Mac tasks separately on desktop and phon
     assert.doesNotMatch(text,new RegExp((id==='a'?'b':'a')+'-private-reply'));
     assert.equal(await page.locator('[data-mac-turn] strong').evaluate(el=>el.getBoundingClientRect().bottom<=el.nextElementSibling.getBoundingClientRect().top),true);
     if(id==='c'){
+      assert.equal(sends,1);
+      assert.ok(dropped>=2);
       assert.equal((await post('state')).jobs.length,1);
       assert.doesNotMatch(await page.evaluate(()=>JSON.stringify(sessionStorage)),/private-reply|Codex 帮我整理/);
       return;
     }
+    await page.route('**/api/bridge/phone/send',r=>r.fulfill({status:429,json:{ok:false,code:'LIMIT'}}),{times:1});
+    await say(prompt);
+    await page.getByText(/会话已满，请先在 Bridge/).waitFor();
+    assert.equal((await post('state')).jobs.length,1);
     await say('明天 15:00 提醒我跑测试');
     await page.click('.home-commit');
     await page.locator('.home-undo').waitFor();

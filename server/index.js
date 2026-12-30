@@ -3,6 +3,7 @@ const http = require("node:http");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const tls = require("node:tls");
+const Receipts = require("./mcp-receipts");
 const DayPlan = require("./day-plan");
 const TravelPlan = require("./travel-plan");
 const PUBLIC_ASSETS = new Set(require("./public-assets"));
@@ -103,7 +104,7 @@ const mcp = createMcp({
 const mcpPublicUrl = () => process.env.MCP_PUBLIC_URL || process.env.MAIL_OAUTH_BASE_URL || process.env.RENDER_EXTERNAL_URL || "";
 const mcpOrigins = request => serverOrigins(request, mcpPublicUrl());
 const bridge = require('./ghostly-bridge').createBridge(getDb());
-const bridgeCleanup = setInterval(() => getDb().prepare('DELETE FROM bridge_links WHERE expires<=?').run(Date.now()), 60000);
+const bridgeCleanup = setInterval(bridge.expire, 60000);
 bridgeCleanup.unref();
 // Background reminders also survive a wiped SQLite file through a Supabase copy (when configured).
 let reminderBackup = null;
@@ -852,7 +853,7 @@ async function handleApi(request, response, url) {
     sendJson(response, {
       ok: true,
       userId: session.userId,
-      payload: Object.fromEntries(Object.entries(snapshot?.payload || {}).filter(([key]) => key !== ProjectMcp.KEY && key !== DayPlan.KEY && key !== TravelPlan.KEY)),
+      payload: Object.fromEntries(Object.entries(snapshot?.payload || {}).filter(([key]) => key !== Receipts.KEY && key !== ProjectMcp.KEY && key !== DayPlan.KEY && key !== TravelPlan.KEY)),
       updatedAt: snapshot?.updatedAt || null,
       revision: snapshot?.revision || 0,
     });
@@ -870,6 +871,7 @@ async function handleApi(request, response, url) {
       throw Object.assign(new Error("baseRevision is required. Refresh the app before syncing."), { statusCode: 428 });
     }
     // Only the proposal API may replace proposal history. Older clients submit whole workspaces.
+    delete payload[Receipts.KEY];
     delete payload[DayPlan.KEY];
     delete payload[TravelPlan.KEY];
     const store = getUserSnapshotStore();
@@ -881,8 +883,8 @@ async function handleApi(request, response, url) {
         code: "SNAPSHOT_CONFLICT", statusCode: 409, currentRevision: existing?.revision || 0 });
     }
     ProjectMcp.preserve(payload,existing?.payload);
-    for (const key of [DayPlan.KEY, TravelPlan.KEY]) {
-      if (existing?.payload?.[key]) payload[key] = existing.payload[key];
+    for (const key of [DayPlan.KEY, TravelPlan.KEY, Receipts.KEY]) {
+      if (Object.hasOwn(existing?.payload || {}, key)) payload[key] = existing.payload[key];
     }
     const saved = await store.upsertSnapshot(session.userId, payload, base);
     // Files no task, note or history entry mentions any more are deleted a few days later.
@@ -905,7 +907,7 @@ async function handleApi(request, response, url) {
       exportedAt,
       userId: session.userId,
       // Exports are plain JSON even when stores are kept compressed.
-      payload: decodePayload(Object.fromEntries(Object.entries(snapshot?.payload||{}).filter(([k])=>k!==ProjectMcp.KEY))),
+      payload: decodePayload(Object.fromEntries(Object.entries(snapshot?.payload||{}).filter(([k])=>k!==ProjectMcp.KEY && k!==Receipts.KEY))),
       updatedAt: snapshot?.updatedAt || null,
       revision: snapshot?.revision || 0,
     };

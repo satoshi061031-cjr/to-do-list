@@ -78,11 +78,17 @@ window.mountPlannerAgent = function({boardEl, t, scope, title}) {
       headers:{'Content-Type':'application/json','X-Dayfly-Workspace-Owner':context.owner},
       body: JSON.stringify({board:context.board,...data})
     });
-    const next = await res.json();
+    if(res.status>=500||res.status===408)throw Error('RETRY');
+    const next = await res.json().catch(error=>{
+      if(res.status===429)throw Error('RETRY',{cause:error});
+      throw error;
+    });
+    if(res.status===429)throw Error(next?.code==='LIMIT'?'LIMIT':'RETRY');
     if (!res.ok || !next.ok) throw Error(next.code || 'UNAVAILABLE');
     if (!same(context,scope()) || next.owner!==context.owner) throw Error('CHANGED');
     return next;
   }
+  const transient=e=>e.message==='RETRY'||e.name==='TimeoutError'||e instanceof TypeError;
   function mark(control,run) {
     control.querySelector('span').textContent=run ? '· '+label(run.state) : '';
     control.dataset.state=run?.state||'';
@@ -102,8 +108,9 @@ window.mountPlannerAgent = function({boardEl, t, scope, title}) {
         mark(node,byId.get(node.closest('article').dataset.entryId));
       }
       if (cards.some(pending) && !document.hidden) poll=setTimeout(refreshBoard,2500);
-    } catch {
-      // Read again on the next open. Never replay a start after a network failure.
+    } catch(e) {
+      if(transient(e)&&ticket===boardToken&&same(view,scope())&&!document.hidden)
+        poll=setTimeout(refreshBoard,7500);
     }
   }
   function sync() {
@@ -158,6 +165,7 @@ window.mountPlannerAgent = function({boardEl, t, scope, title}) {
         submitted.set(decision.requestId,decision);
         window.GhostlyRouter.record(decision,{result:'queued'});
       }
+      ticket.retryDelay=0;
       recordReceipt(next.run);
       boardToken=null;
       for(const control of boardEl.querySelectorAll('.planner-ask')) {
@@ -178,6 +186,13 @@ window.mountPlannerAgent = function({boardEl, t, scope, title}) {
       }
     } catch(e) {
       if (!valid(ticket)) return;
+      if(polling&&transient(e)){
+        // Preserve cancel and receipt controls. Only poll the original status.
+        ticket.retryDelay=Math.min(15000,(ticket.retryDelay||1250)*2);
+        dialogTimer=setTimeout(()=>{if(valid(ticket)&&!document.hidden)load();},ticket.retryDelay);
+        error.textContent=t('Reconnecting…','正在重连…');
+        return;
+      }
       const message={
         CLARIFY:t('Give a specific instruction. Releases need manual approval on your Mac.','请明确指令。发布需要在 Mac 上手动确认。'),
         BUSY:t('Mac is busy. Check again shortly.','Mac 正忙，请稍后检查。'),
