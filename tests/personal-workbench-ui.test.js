@@ -60,7 +60,7 @@ test('personal workbench settings and existing daily workflows', { timeout: 90_0
 
   await t.test('custom name, visible sections and shortcuts persist through normal navigation and reload', async () => {
     const page = await pageFor({ isMobile: true, hasTouch: true });
-    await page.goto(`${base}/todo-m.html`, { waitUntil: 'load' });
+    await page.goto(`${base}/todo-m.html?view=tasks`, { waitUntil: 'load' });
     assert.equal(await page.locator('[data-page-header] h1').textContent(), 'My workbench');
     assert.equal(await page.locator('#todo-list [data-id=workbench-task]').count(), 1);
     const settings = await openSettings(page);
@@ -80,7 +80,7 @@ test('personal workbench settings and existing daily workflows', { timeout: 90_0
     assert.ok(saved.sections.indexOf('shortcuts') < saved.sections.indexOf('tasks'));
     assert.ok(saved.hidden.includes('spend'));
     await page.goto(`${base}/calendar.html`, { waitUntil: 'load' });
-    await page.goto(`${base}/todo-m.html`, { waitUntil: 'load' });
+    await page.goto(`${base}/todo-m.html?view=tasks`, { waitUntil: 'load' });
     await page.reload();
     assert.equal(await page.locator('[data-page-header] h1').textContent(), 'My quiet space');
     assert.equal(await page.locator('[data-workbench-section=spend]').isVisible(), false);
@@ -93,7 +93,7 @@ test('personal workbench settings and existing daily workflows', { timeout: 90_0
 
   await t.test('settings keep unfinished input on Back, restore focus and stay usable above a short viewport', async () => {
     const page = await pageFor({ isMobile: true, hasTouch: true });
-    await page.goto(`${base}/todo-m.html`, { waitUntil: 'load' });
+    await page.goto(`${base}/todo-m.html?view=tasks`, { waitUntil: 'load' });
     const trigger = page.locator('[data-workbench-settings]');
     let settings = await openSettings(page);
     await settings.locator('[name=name]').fill('An unfinished workspace name');
@@ -127,7 +127,7 @@ test('personal workbench settings and existing daily workflows', { timeout: 90_0
 
   await t.test('section reordering keeps keyboard focus usable and language changes preserve the open settings draft', async () => {
     const page = await pageFor({ isMobile: true, hasTouch: true });
-    await page.goto(`${base}/todo-m.html`, { waitUntil: 'load' });
+    await page.goto(`${base}/todo-m.html?view=tasks`, { waitUntil: 'load' });
     const settings = await openSettings(page);
     await settings.locator('[name=name]').fill('My focused space');
     await settings.locator('[name=displayName]').fill('Lin');
@@ -160,7 +160,7 @@ test('personal workbench settings and existing daily workflows', { timeout: 90_0
 
   await t.test('a failed device write keeps the saved configuration and the unsaved form available', async () => {
     const page = await pageFor({ isMobile: true, hasTouch: true });
-    await page.goto(`${base}/todo-m.html`, { waitUntil: 'load' });
+    await page.goto(`${base}/todo-m.html?view=tasks`, { waitUntil: 'load' });
     await page.evaluate(() => window.DailySpaceWorkbenchPreferences.save({ name: 'Saved workspace' }));
     const settings = await openSettings(page);
     await settings.locator('[name=name]').fill('Not saved yet');
@@ -206,10 +206,10 @@ test('personal workbench settings and existing daily workflows', { timeout: 90_0
       }
       return json(route, { notifications: [], tasks: [], workspaces: [], accounts: [] });
     });
-    await page.goto(`${base}/todo.html`, { waitUntil: 'load' });
+    await page.goto(`${base}/todo.html?view=tasks`, { waitUntil: 'load' });
     await page.waitForFunction(() => document.querySelector('[data-page-header] h1')?.textContent === 'Alice workspace');
-    const brand = page.locator('.bento-rail-brand');
-    assert.equal(await brand.getAttribute('aria-label'), 'Alice');
+    const brand = page.locator('.rail-account');
+    assert.match(await brand.getAttribute('aria-label'), /Account & sync · Alice/);
     assert.equal(await brand.locator('[data-rail-brand-letter]').textContent(), 'A');
     const settings = await openSettings(page);
     await settings.locator('[name=name]').fill('Alice unsaved draft');
@@ -236,7 +236,7 @@ test('personal workbench settings and existing daily workflows', { timeout: 90_0
       window.dispatchEvent(new CustomEvent('daily-space-auth-updated'));
     });
     await page.waitForFunction(() => document.querySelector('[data-page-header] h1')?.textContent === 'My workbench');
-    assert.equal(await brand.getAttribute('aria-label'), 'ghostly');
+    assert.equal(await brand.getAttribute('aria-label'), 'Account & sync');
     assert.equal(await brand.locator('[data-rail-brand-letter]').textContent(), '');
     assert.equal(await brand.locator('svg').isVisible(), true);
     await openSettings(page);
@@ -245,24 +245,24 @@ test('personal workbench settings and existing daily workflows', { timeout: 90_0
 
   await t.test('the renamed phone dock keeps four separate targets and slides back to the workbench', async () => {
     const page = await pageFor({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true });
-    await page.goto(`${base}/todo-m.html`, { waitUntil: 'load' });
+    await page.goto(`${base}/todo-m.html?view=tasks`, { waitUntil: 'load' });
     await page.locator('.bento-rail-nav.dock-ready').waitFor();
     const controls = page.locator('.bento-rail-nav .bento-rail-link');
     assert.equal(await controls.count(), 4);
-    assert.ok((await page.locator('[data-rail-page=todo]').textContent()).includes('Home'));
+    assert.ok((await page.locator('[data-rail-page=todo]').textContent()).includes('ghostly'));
     const boxes = await controls.evaluateAll(nodes => nodes.map(node => { const b = node.getBoundingClientRect(); return { x: b.x, right: b.right, width: b.width, height: b.height }; }));
     assert.ok(boxes.every(box => box.width >= 44 && box.height >= 44));
     assert.ok(boxes.slice(1).every((box, index) => box.x >= boxes[index].right));
-    await page.locator('[data-rail-page=calendar]').click();
-    await page.waitForURL('**/calendar.html');
-    const from = await page.locator('[data-rail-page=calendar]').boundingBox();
-    const to = await page.locator('[data-rail-page=todo]').boundingBox();
+    await page.locator('[data-rail-page=planner]').click();
+    await page.waitForURL('**/planner.html');
+    const from = await page.locator('[data-rail-page=planner]').boundingBox();
+    const to = await page.locator('[data-rail-page=tasks]').boundingBox();
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: from.x + from.width / 2, y: from.y + from.height / 2 }] });
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: to.x + to.width / 2, y: to.y + to.height / 2 }] });
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await page.waitForURL('**/todo-m.html*');
-    assert.equal(await page.locator('[data-rail-page=todo]').getAttribute('aria-current'), 'page');
+    assert.equal(await page.locator('[data-rail-page=tasks]').getAttribute('aria-current'), 'page');
     assert.equal(await page.locator('#todo-list [data-id=workbench-task]').count(), 1);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await capture(page, 'workbench-dock-320.png');
@@ -285,7 +285,7 @@ test('personal workbench settings and existing daily workflows', { timeout: 90_0
       tally.records.push({ id: 'foreign', date: today, category: 'Coffee', amount: 10, currency: 'USD', fxRate: 7, scope: 'personal' }, { id: 'shared', date: today, category: 'Shared dinner', amount: 900, currency: 'CNY', fxRate: 1, scope: 'shared' }, { id: 'tomorrow-expense', date: tomorrow, category: 'Tomorrow', amount: 300, currency: 'CNY', fxRate: 1, scope: 'personal' });
       localStorage.setItem('tally-book-v1', JSON.stringify(tally));
     }, { today: morning.toISOString().slice(0, 10), tomorrow: nextDay.toISOString().slice(0, 10) });
-    await page.goto(`${base}/todo.html`, { waitUntil: 'load' });
+    await page.goto(`${base}/todo.html?view=tasks`, { waitUntil: 'load' });
     await openHomeTools(page); await page.locator('.workbench-desktop-overview').waitFor({ state: 'visible' });
     return page;
   }
@@ -293,14 +293,14 @@ test('personal workbench settings and existing daily workflows', { timeout: 90_0
   await t.test('guest rail shows the branded home link in both desktop themes', async () => {
     const page = await desktopOverviewPage();
     const home = page.locator('.bento-rail-brand');
-    const mark = home.locator('[data-rail-brand-letter]');
+    const mark = page.locator('.rail-account [data-rail-brand-letter]');
     assert.equal(await home.getAttribute('aria-label'), 'ghostly');
     assert.equal(await mark.getAttribute('aria-hidden'), 'true');
     assert.equal(await mark.textContent(), '');
     const ghost = home.locator('svg[viewBox="0 0 28 28"]');
     assert.equal(await ghost.getAttribute('stroke'), 'currentColor');
     assert.equal(await ghost.getAttribute('aria-hidden'), 'true');
-    assert.equal(await home.getAttribute('href'), 'todo.html#today');
+    assert.equal(await home.getAttribute('href'), 'todo.html');
     const box = await home.boundingBox();
     assert.ok(box.width >= 44 && box.height >= 44);
     for (const theme of ['light', 'dark']) {
@@ -494,13 +494,13 @@ test('personal workbench settings and existing daily workflows', { timeout: 90_0
     assert.ok(await page.locator('.overview-quick-links a[href="calendar.html"]').isVisible());
     await page.setViewportSize({ width: 390, height: 844 });
     assert.equal(await page.locator('.workbench-desktop-overview').isVisible(), false, 'Shrinking the desktop hides its overview before any route change');
-    await page.goto(`${base}/todo-m.html`, { waitUntil: 'load' });
+    await page.goto(`${base}/todo-m.html?view=tasks`, { waitUntil: 'load' });
     assert.equal(await page.locator('.workbench-desktop-overview').isVisible(), false);
     assert.equal(await page.locator('[data-workbench-section=agenda]').isVisible(), false);
     assert.equal(await page.locator('[data-workbench-section=spend]').isVisible(), false);
     assert.ok(await page.locator('[data-workbench-section=shortcuts] a[href="calendar.html"]').isVisible());
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`${base}/todo-m.html`, { waitUntil: 'load' });
+    await page.goto(`${base}/todo-m.html?view=tasks`, { waitUntil: 'load' });
     assert.equal(await page.locator('.workbench-desktop-overview').isVisible(), false, 'An explicit wide phone preview still uses the phone layout');
     assert.equal(await page.locator('#todo-list [data-id=workbench-task]').count(), 1);
   });

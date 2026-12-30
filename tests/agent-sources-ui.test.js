@@ -47,7 +47,7 @@ test('selected note context and safe Agent citations through the real browser UI
         }) : realFetch(url, options);
       }
     }, deferred);
-    await page.goto(`${base}/todo-m.html`, { waitUntil: 'load' });
+    await page.goto(`${base}/todo-m.html?view=tasks`, { waitUntil: 'load' });
     return { page, requests };
   }
   async function notes(page) {

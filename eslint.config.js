@@ -19,6 +19,7 @@ module.exports = [
       "android/",
       "www/",
       "docs/",
+      "review/", // Local review exports include archived builds and dependencies.
       "server/data/",
       ".claude/",
     ],

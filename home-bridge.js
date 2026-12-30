@@ -30,6 +30,11 @@ window.mountHomeBridge = function({t,owner,usable,input,messages,append,changed,
     return update;
   }
   const preview=attachPreview(input,false);
+  const chatInput=document.querySelector('body.conversation-home #chat-start input');
+  if (chatInput) {
+    const update=attachPreview(chatInput,false);
+    chatInput.form.addEventListener('submit',()=>queueMicrotask(update));
+  }
   const desktop=document.querySelector('[data-command-bar] #todo-input');
   if(desktop) attachPreview(desktop,true);
   async function post(user,op,fields,signal){

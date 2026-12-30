@@ -678,3 +678,139 @@ test("MCP opt-in write IDs stop concurrent and later replays only within the aut
   assert.ok((await send(request(1), { pathKey: rotated.token })).json.result.structuredContent.task);
   assert.equal(revision(), 5);
 });
+
+test('Project endpoint binds the credential, owner, claim and board through delivery, review, turnover and revocation', async t=>{
+  const f=await require('./day-plan-fixture').setup(); t.after(f.close);
+  const seed={planners:[{id:'demo',name:'Studio'},{id:'second',name:'Other'}],selectedPlannerId:'demo',boards:{}};
+  for (const id of ['demo','second']) seed.boards[id]={columns:[{id:'planned',title:'Planned',status:'planned'}],entries:[
+    {id:'one',title:'Card',columnId:'planned',note:'never expose notes'},
+    {id:'two',title:'never expose private card',columnId:'planned'},
+    {id:'local',title:'Device',columnId:'planned',localOnly:true}
+  ]};
+  const old=await f.api('/api/user/snapshot');
+  await f.api('/api/user/snapshot',{baseRevision:old.revision,payload:{...old.payload,'planner-app-v1':JSON.stringify(seed)}},'PUT');
+  async function manage(method,body,owner=f.owner,cookie=f.cookie) {
+    const res=await fetch(f.base+'/api/mcp/p/demo/'+(body?.action?'card':'key'), {method,
+      headers:{cookie,origin:f.base,'x-dayfly-workspace-owner':owner,'content-type':'application/json'},
+      body:body?JSON.stringify(body):undefined});
+    return {status:res.status,...await res.json()};
+  }
+  const other='other@example.test';
+  assert.equal((await manage('POST',{},other)).status,409);
+  assert.equal((await manage('GET',null,other,f.cookieFor({...f.user,userId:other,email:other}))).status,404);
+  const issued=await manage('POST',{});
+  assert.equal(issued.status,200);
+  const key=issued.token;
+  assert.ok(key?.startsWith('gpm_'));
+  const rpc=async(name,args={},token=key,path='/mcp/p/demo')=>{
+    const res=await fetch(f.base+path,{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},
+      body:JSON.stringify({jsonrpc:'2.0',id:1,method:name?'tools/call':'tools/list',params:name?{name,arguments:args}:{}})});
+    const msg=await res.json();
+    return {status:res.status,denied:!!(msg.error||msg.result?.isError),...msg.result?.structuredContent,tools:msg.result?.tools};
+  };
+  assert.equal((await rpc(null,{},key,'/mcp/p/second')).status,401);
+  assert.equal((await rpc(null,{},key,'/api/mcp')).status,401);
+  assert.equal((await rpc(null,{},key,'/api/mcp/k/'+f.token)).status,401);
+  assert.equal((await rpc(null,{},f.token)).status,401);
+  assert.equal((await rpc(null)).tools.length,4);
+  for (const name of ['add_task','list_events','list_expenses','list_tasks','accept_project_card','delete_project_card'])
+    assert.ok((await rpc(name)).denied);
+  const list=()=>rpc('list_project_cards');
+  assert.deepEqual((await list()).cards,[]);
+  const human=(action,version,extra={})=>manage('POST',{cardId:'one',title:'Card',action,version,...extra});
+  assert.equal((await human('publish',null,{cardId:'local',title:'Device'})).status,409);
+  const spec=await human('spec',null,{spec:'Check type'});
+  assert.equal((await human('publish',spec.cards[0].version)).status,200);
+  const published=await list();
+  assert.equal(published.cards.length,1);
+  assert.equal(published.cards[0].spec,'Check type');
+  assert.doesNotMatch(JSON.stringify(published),/never expose/);
+  const claim=()=>rpc('claim_project_card',{cardId:'one',agentName:'Codex'});
+  assert.ok((await rpc('claim_project_card',{cardId:'two',agentName:'Codex'})).denied);
+  const interrupted=await claim();
+  const active=(await manage('GET')).cards[0];
+  assert.equal((await human('release',active.version)).cards[0].status,'queued');
+  assert.equal((await human('release',active.version)).status,409);
+  assert.ok((await rpc('submit_project_card_delivery',{cardId:'one',claimId:interrupted.claimId,summary:'Delayed'})).denied);
+  const race=await Promise.all([claim(),claim()]);
+  assert.equal(race.filter(r=>!r.denied).length,1);
+  const {claimId,card}=race.find(r=>!r.denied);
+  assert.equal(card.status,'running');
+  const params={cardId:'one',claimId,summary:'Read tests'};
+  assert.ok((await rpc('report_project_card_progress',{...params,claimId:'wrong'})).denied);
+  assert.equal((await rpc('report_project_card_progress',params)).card.progress,'Read tests');
+  assert.ok((await rpc('submit_project_card_delivery',{...params,status:'accepted'})).denied);
+  const result=await rpc('submit_project_card_delivery',{...params,files:['ui.css'],tests:['2 passing']});
+  assert.equal(result.card.status,'review');
+  assert.ok((await rpc('submit_project_card_delivery',params)).denied);
+  const state=await manage('GET');
+  assert.equal(state.cards[0].timeline.at(-1).type,'delivery');
+  const home=await fetch(f.base+'/api/mcp/p/demo/key?view=summary',{headers:{
+    cookie:f.cookie,'x-dayfly-workspace-owner':f.owner}});
+  assert.deepEqual((await home.json()).cards,[{id:'one',title:'Card'}]);
+  assert.ok(!JSON.stringify(state).includes(claimId) && !state.token);
+  assert.equal((await human('return',state.cards[0].version,{feedback:'Please revise'})).status,200);
+  assert.equal((await list()).cards[0].feedback,'Please revise');
+  const again=await claim();
+  assert.ok((await rpc('submit_project_card_delivery',params)).denied);
+  await rpc('submit_project_card_delivery',{...params,claimId:again.claimId});
+  const version=(await manage('GET')).cards[0].version;
+  const prior=await f.api('/api/user/snapshot');
+  assert.ok(!require('../server/snapshot-values').readStore(prior.payload,'planner-app-v1').boards.demo.entries[0].completed);
+  assert.equal((await human('accept',state.cards[0].version)).status,409);
+  assert.equal((await human('accept',version)).cards[0].status,'accepted');
+  assert.ok((await claim()).denied);
+  assert.deepEqual((await rpc('list_project_cards',{lane:'active'})).cards,[]);
+  const snapshot=await f.api('/api/user/snapshot');
+  assert.ok(!Object.hasOwn(snapshot.payload,'ghostly-project-mcp-v1'));
+  const boards=require('../server/snapshot-values').readStore(snapshot.payload,'planner-app-v1').boards;
+  assert.equal(boards.demo.entries[0].completed,true);
+  assert.ok(!boards.second.entries[0].completed);
+  await assert.rejects(f.api('/api/user/snapshot',{baseRevision:prior.revision,payload:prior.payload},'PUT'),/conflict|changed/i);
+  await f.api('/api/user/snapshot',{baseRevision:snapshot.revision,payload:{...snapshot.payload,
+    'ghostly-project-mcp-v1':JSON.stringify({spaces:[]})}},'PUT');
+  assert.equal((await list()).cards[0].status,'accepted');
+  const rotated=await manage('POST',{generation:issued.generation});
+  assert.equal((await list()).status,401);
+  assert.equal((await rpc('list_project_cards',{},rotated.token)).cards[0].status,'accepted');
+  assert.equal((await manage('DELETE',{generation:rotated.generation})).status,200);
+  assert.equal((await rpc(null,{},rotated.token)).status,401);
+});
+
+test('A pending Bridge dispatch excludes publication on that one card, linked updates respect acceptance',async()=>{
+  const {withCard,guardLinkedDates,KEY}=require('../server/project-mcp');
+  const reserve=fn=>withCard(USER,'studio','one',fn);
+  await reserve(async()=>{
+    await assert.rejects(reserve(()=>true),e=>e.statusCode===409);
+    assert.equal(await withCard(USER,'studio','two',()=>true),true);
+  });
+  assert.equal(await reserve(()=>true),true);
+  const board=dueDate=>JSON.stringify({planners:[{id:'studio'}],boards:{studio:{
+    columns:[{id:'planned'}],entries:[{id:'one',title:'Submitted card',columnId:'planned',dueDate}]
+  }}});
+  const payload={'planner-app-v1':board('2027-01-01'),[KEY]:JSON.stringify({
+    spaces:[{board:'studio',cards:[{id:'one',status:'accepted',shared:true}]}]
+  })};
+  assert.throws(()=>guardLinkedDates(payload,board('2027-01-02')),/linked date/);
+  guardLinkedDates(payload,board('2027-01-01'));
+});
+
+test('Classic completion withdraws active work and keeps old receipts private without accepting them',()=>{
+  const {preserve,KEY,locked}=require('../server/project-mcp');
+  const {readStore}=require('../server/snapshot-values');
+  for(const status of ['running','review']) {
+    const prev={[KEY]:JSON.stringify({spaces:[{board:'home',cards:[{
+      id:'one',title:'One',version:'old',status,shared:true,proof:'proof',delivery:{summary:'Work'},timeline:[]
+    }]}]})};
+    const data={'planner-app-v1':JSON.stringify({planners:[{id:'home'}],boards:{home:{
+      columns:[{id:'a'}],entries:[{id:'one',title:'One',columnId:'a',completed:true}]
+    }}})};
+    preserve(data,prev);
+    assert.equal(locked(data,'home','one'),false);
+    const c=readStore(data,KEY).spaces[0].cards[0];
+    assert.equal(c.status,'queued');
+    assert.equal(c.delivery.summary,'Work');
+    assert.notEqual(c.version,'old');
+    assert.equal(c.proof,undefined);
+  }
+});

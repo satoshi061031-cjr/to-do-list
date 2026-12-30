@@ -25,7 +25,7 @@ test('one task view bar and responsive filters preserve scope and saved views', 
         { id:'future-task',text:'Future task',completed:false,dueDate:'2099-12-18',categoryId:'work',priority:'high' },
       ] }));
     });
-    await page.goto(`${base}/${mobile ? 'todo-m.html' : 'todo.html'}`, { waitUntil: 'load' });
+    await page.goto(`${base}/${mobile ? 'todo-m.html?view=tasks' : 'todo.html?view=tasks'}`, { waitUntil: 'load' });
     await openHomeTools(page); return page;
   }
 

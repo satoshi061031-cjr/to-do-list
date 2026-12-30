@@ -21,7 +21,7 @@ test('explicit task and workbench reorders preserve position continuity without 
     });
     const page = await context.newPage(); page.setDefaultTimeout(6000); page.on('pageerror', error => errors.push(error.message));
     await page.route('https://**/*', route => route.abort());
-    await page.goto(`${base}/${options.isMobile ? 'todo-m.html' : 'todo.html'}`, { waitUntil: 'load' });
+    await page.goto(`${base}/${options.isMobile ? 'todo-m.html?view=tasks' : 'todo.html?view=tasks'}`, { waitUntil: 'load' });
     if (!await page.evaluate(() => Boolean(window.DailySpaceLayoutMotion))) await page.addScriptTag({ content: fs.readFileSync(path.resolve(__dirname, '../layout-motion.js'), 'utf8') });
     await page.evaluate(() => {
       window.layoutMoves = [];

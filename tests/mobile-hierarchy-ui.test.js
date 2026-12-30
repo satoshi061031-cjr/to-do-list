@@ -19,10 +19,10 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
       localStorage.setItem('planner-app-v1',JSON.stringify({planners:[],boards:{}}));localStorage.setItem('tally-book-v1',JSON.stringify({baseCurrency:'CNY',records:[]}));
     });return page;
   }
-  async function openPhone(page){await page.goto(`${base}/todo-m.html`,{waitUntil:'load'});await page.locator('.phone-workbench-overview').waitFor({state:'visible'});}
+  async function openPhone(page){await page.goto(`${base}/todo-m.html?view=tasks`,{waitUntil:'load'});await page.locator('.phone-workbench-overview').waitFor({state:'visible'});}
   async function settled(page){await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));}
 
-  await t.test('phone content swipe previews, cancels and switches Home and Calendar without moving the dock', async () => {
+  await t.test('phone content swipe previews, cancels and switches Tasks and Projects without moving the dock', async () => {
     const page = await pageFor();
     await openPhone(page);
     const cdp = await page.context().newCDPSession(page);
@@ -40,7 +40,7 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
     await page.locator('.phone-swipe-preview').waitFor();
     assert.equal(page.url(), homeURL);
     assert.deepEqual(await dock.boundingBox(), before);
-    assert.equal(await page.locator('.phone-swipe-preview h1').textContent(), 'Calendar');
+    assert.equal(await page.locator('.phone-swipe-preview h1').textContent(), 'Projects');
     await page.evaluate(() => window.dispatchEvent(new Event('resize')));
     await touch('touchMove', 155, y);
     await page.waitForFunction(() => parseFloat(document.querySelector('main').style.translate) === -105);
@@ -79,13 +79,13 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
     await touch('touchStart', 255, surfaceY);
     await touch('touchMove', 75, surfaceY);
     await touch('touchEnd');
-    await page.waitForURL('**/calendar.html', {timeout: 6000});
+    await page.waitForURL('**/planner.html', {timeout: 6000});
     assert.ok(Number(await page.evaluate(() => sessionStorage.getItem('finished-content-slide'))) >= 0.4);
-    await page.locator('[data-rail-page="calendar"][data-dock-active]').waitFor();
+    await page.locator('[data-rail-page="planner"][data-dock-active]').waitFor();
 
-    await page.locator('#calendar-title').scrollIntoViewIfNeeded();
-    const calendarY = await page.locator('#calendar-title').evaluate(el => el.getBoundingClientRect().y + el.offsetHeight / 2);
-    const add = page.locator('#calendar-capture');
+    await page.locator('#planner-month-title').scrollIntoViewIfNeeded();
+    const calendarY = await page.locator('#planner-month-title').evaluate(el => el.getBoundingClientRect().y + el.offsetHeight / 2);
+    const add = page.locator('[data-rail-page=planner]');
     const buttonBefore = await add.boundingBox();
     await touch('touchStart', 90, calendarY);
     await touch('touchMove', 235, calendarY);
@@ -94,20 +94,20 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
     assert.ok(await add.evaluate(el => {
       const box = el.getBoundingClientRect();
       return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
-    }), 'Add to this day remains visible above the moving panels');
+    }), 'Projects tab remains visible above the moving panels');
     await touch('touchCancel');
 
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    const title = await page.locator('#calendar-title').boundingBox();
+    const title = await page.locator('#planner-month-title').boundingBox();
     const backY = Math.round(title.y + title.height / 2);
     await touch('touchStart', 90, backY);
     await touch('touchMove', 285, backY);
     assert.equal(await page.locator('.phone-swipe-preview').count(), 0);
     await touch('touchEnd');
-    await page.waitForURL('**/todo-m.html#today');
+    await page.waitForURL('**/todo-m.html?view=tasks*');
     await page.waitForLoadState('load');
     await page.waitForFunction(expected => Math.abs(scrollY - expected) <= 1, savedY);
-    await page.locator('[data-rail-page="todo"][data-dock-active]').waitFor();
+    await page.locator('[data-rail-page="tasks"][data-dock-active]').waitFor();
   });
 
   await t.test('a same-frame flick hands the return preview to the ready workbench', async () => {
@@ -131,8 +131,8 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
         }
       }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
     });
-    await page.goto(base + '/calendar.html');
-    const title = page.locator('#calendar-title');
+    await page.goto(base + '/planner.html');
+    const title = page.locator('#planner-month-title');
     async function flick(distance) {
       return title.evaluate((el, distance) => {
         const send = (type, x) => {
@@ -154,9 +154,9 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
     const short = await flick(20);
     assert.equal(short.x, -390, 'Before its first animation frame the preview starts outside the viewport');
     await page.locator('.phone-swipe-window').waitFor({state:'detached'});
-    assert.match(page.url(), /calendar\.html$/);
+    assert.match(page.url(), /planner\.html$/);
     const commit = await flick(175);
-    await page.waitForURL('**/todo-m.html#today');
+    await page.waitForURL('**/todo-m.html?view=tasks*');
     await page.waitForFunction(() => window.liveDashboard);
     assert.ok((await page.evaluate(() => window.liveDashboard)).every(offset => Math.abs(offset) <= 1), 'Preview wordmark and date offsets: '+JSON.stringify(await page.evaluate(() => window.liveDashboard)));
     assert.deepEqual(await page.evaluate(() => window.returnPane), {
@@ -170,11 +170,11 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
 
   await t.test('the four dock pages swipe both ways, stop at the ends and preserve ledger controls', async () => {
     const page = await pageFor();
-    await openPhone(page);
+    await page.goto(base+'/todo-m.html');
     const client = await page.context().newCDPSession(page);
-    const routes = ['todo-m.html', 'calendar.html', 'tally.html', 'tools.html'];
-    const dockIds = ['todo', 'calendar', 'tally', 'tools'];
-    const headings = ['.phone-daily-brand strong', '#calendar-title', '.tally-heading', '#toolbox-title'];
+    const routes = ['todo-m.html','todo-m.html?view=tasks','planner.html','tools.html'];
+    const dockIds = ['todo','tasks','planner','tools'];
+    const headings = ['#chat-greeting','.phone-daily-brand strong','#planner-month-title','#toolbox-title'];
     async function swipe(index, delta) {
       const target = index + delta;
       const heading = page.locator(headings[index]);
@@ -195,8 +195,8 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
         throw new Error('Expected an open swipe surface near the page heading');
       }, x);
       const dock = page.locator('.bento-rail'), initial = await dock.boundingBox();
-      const add = page.locator('#tally-add-open');
-      const fab = index === 2 ? await add.boundingBox() : null;
+      const add = page.locator('#m-add-task');
+      const fab = index === 1 ? await add.boundingBox() : null;
       await client.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[{x,y}]});
       await client.send('Input.dispatchTouchEvent', {type:'touchMove', touchPoints:[{x:x - 160 * delta,y}]});
       if (!routes[target]) {
@@ -216,7 +216,7 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
       }
       await client.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]});
       if (routes[target]) {
-        await page.waitForURL(url => url.pathname.endsWith('/' + routes[target]));
+        await page.waitForURL(url => url.pathname+url.search === '/' + routes[target]);
         await page.locator('[data-rail-page="' + dockIds[target] + '"][data-dock-active]').waitFor();
         await page.locator('.phone-swipe-window').waitFor({state:'detached'});
         assert.equal(await page.locator('html[data-swipe-arrival]').count(), 1);
@@ -229,6 +229,9 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
     await swipe(0, -1);
     await swipe(0, 1);
     await swipe(1, 1);
+    await swipe(2, 1);
+    await swipe(3, 1);
+    await page.locator('[data-tool=tally]').tap();
     await page.locator('#tally-add-open').tap();
     await page.locator('#tally-add-sheet').waitFor();
     await client.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[{x:240,y:160}]});
@@ -238,8 +241,7 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
     await page.locator('#tally-add-close').tap();
     await page.locator('#tally-add-sheet').waitFor({state:'hidden'});
     await page.waitForFunction(() => !document.body.classList.contains('tally-sheet-open'));
-    await swipe(2, 1);
-    await swipe(3, 1);
+    await page.locator('#bento-menu-toggle').tap();
     await swipe(3, -1);
     await swipe(2, -1);
     await swipe(1, -1);
@@ -268,7 +270,7 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
     assert.ok(page.url().endsWith('/tools.html'));
     await touch('touchStart', x); await touch('touchMove', x + 75);
     await page.waitForFunction(() => document.querySelector('main').style.translate === '75px');
-    const step = await page.locator('[data-rail-page=tools]').evaluate(el => el.getBoundingClientRect().x - document.querySelector('[data-rail-page=tally]').getBoundingClientRect().x);
+    const step = await page.locator('[data-rail-page=tools]').evaluate(el => el.getBoundingClientRect().x - document.querySelector('[data-rail-page=planner]').getBoundingClientRect().x);
     assert.ok(Math.abs((source - await lens()) - 75 / 390 * step) < 2);
     await touch('touchMove', x + 27); await touch('touchEnd');
     assert.equal(await card.evaluate(el => el.dispatchEvent(new MouseEvent('click', { bubbles:true, cancelable:true, detail:1 }))), false);
@@ -282,8 +284,8 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
       window.addEventListener('pagehide', () => sessionStorage.setItem('dock-stale-on-exit', String(sessionStorage.getItem('daily-space-dock-transition-v1'))), { once:true });
     });
     await touch('touchStart', x); await touch('touchMove', x + 165);
-    assert.equal(await page.locator('.phone-swipe-record').count(), 3);
-    await touch('touchEnd'); await page.waitForURL('**/tally.html');
+    assert.equal(await page.locator('.phone-swipe-tool').count(), 3);
+    await touch('touchEnd'); await page.waitForURL('**/planner.html');
     assert.equal(await page.evaluate(() => sessionStorage.getItem('dock-stale-on-exit')), 'null');
     await page.goto(base + '/tools.html'); await card.tap(); await page.waitForURL('**/notes.html');
   });
@@ -312,9 +314,9 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
     await touch('touchMove', 85);
     await page.locator('.phone-swipe-preview').waitFor();
     await touch('touchEnd');
-    await page.waitForURL('**/calendar.html');
-    await page.locator('#calendar-title').scrollIntoViewIfNeeded();
-    y = await page.locator('#calendar-title').evaluate(el=>el.getBoundingClientRect().y + el.offsetHeight/2);
+    await page.waitForURL('**/planner.html');
+    await page.locator('#planner-month-title').scrollIntoViewIfNeeded();
+    y = await page.locator('#planner-month-title').evaluate(el=>el.getBoundingClientRect().y + el.offsetHeight/2);
     await touch('touchStart', 90);
     await touch('touchMove', 255);
     await page.locator('.phone-swipe-preview').waitFor();
@@ -324,11 +326,11 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
     });
     await page.locator('.phone-swipe-preview').waitFor({state:'detached'});
     await touch('touchEnd');
-    assert.match(page.url(), /calendar\.html/);
+    assert.match(page.url(), /planner\.html/);
     await page.evaluate(() => sessionStorage.setItem('dayfly-phone-page-swipe', JSON.stringify({
-      at: Date.now(), owner:'other@example.test', source:'calendar.html', target:'todo-m.html',
+      at: Date.now(), owner:'other@example.test', source:'planner.html', target:'todo-m.html?view=tasks',
     })));
-    await page.goto(base + '/todo-m.html');
+    await page.goto(base + '/todo-m.html?view=tasks');
     assert.equal(await page.locator('html[data-swipe-arrival]').count(), 0);
   });
 
@@ -338,7 +340,7 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
     assert.equal(await page.locator('.editorial-month-label').textContent(),'Fri');
     assert.equal(await page.locator('.phone-daily-progress, .hours-scrubber, .editorial-hero canvas').count(),0);
     for (const [route,button] of [['todo-m','#m-add-task'],['calendar','#calendar-capture'],['tally','#tally-add-open']]) {
-      await page.goto(base+'/'+route+'.html');
+      await page.goto(base+'/'+route+'.html'+(route==='todo-m'?'?view=tasks':''));
       if (route === 'calendar') {
         const month = page.locator('.editorial-calendar-hero .editorial-numeral');
         const singleLine = await month.evaluate(el => {
@@ -394,8 +396,8 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
     assert.equal(await nav.getByRole('link').count(), 4);
     assert.equal(await nav.locator('#bento-menu-toggle svg rect').count(), 4);
     for (const [theme, locale, names] of [
-      ['light', 'en', ['Home', 'Calendar', 'Tally', 'More']],
-      ['dark', 'zh', ['工作台', '日历', '记账', '更多']],
+      ['light', 'en', ['ghostly', 'Tasks', 'Projects', 'More']],
+      ['dark', 'zh', ['ghostly', '任务', '项目', '更多']],
     ]) {
       await page.evaluate(([theme, locale]) => {
         window.DailySpaceI18n.setLocale(locale);
@@ -418,7 +420,7 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
       assert.match(surfaces[1][0], /0\.78\)$/);
       assert.deepEqual(surfaces[1].slice(1), ['none','0px','none','blur(18px)']);
       const current = nav.locator('[aria-current="page"][data-dock-active]');
-      assert.equal(await current.getAttribute('data-rail-page'), 'todo');
+      assert.equal(await current.getAttribute('data-rail-page'), 'tasks');
       const lens = await nav.locator('.bento-rail-lens').evaluate(node => {
         const rect = node.getBoundingClientRect(), pill = getComputedStyle(node, '::before');
         return {center: rect.x + rect.width / 2, width: parseFloat(pill.width),
@@ -430,13 +432,13 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
       assert.notEqual(lens.fill, 'rgba(0, 0, 0, 0)');
       assert.equal(lens.opacity, '1');
     }
-    await nav.locator('[data-rail-page=todo]').focus();
+    await nav.locator('[data-rail-page=tasks]').focus();
     await page.keyboard.press('Tab');
-    const focused = nav.locator('[data-rail-page=calendar]:focus-visible');
+    const focused = nav.locator('[data-rail-page=planner]:focus-visible');
     assert.equal(await focused.evaluate(el => getComputedStyle(el).outlineStyle), 'solid');
     await page.keyboard.press('Enter');
-    await page.waitForURL('**/calendar.html');
-    await nav.locator('[data-rail-page=calendar][data-dock-active]').waitFor();
+    await page.waitForURL('**/planner.html');
+    await nav.locator('[data-rail-page=planner][data-dock-active]').waitFor();
   });
 
   await t.test('Pure Paper shows three linked figures on one line and advances the next appointment without writing tasks', async () => {
@@ -459,7 +461,7 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
 
   await t.test('Pure Paper keeps the date and rail readable through a desktop resize', async () => {
     const page = await pageFor({isMobile:false,hasTouch:false,viewport:{width:1440,height:900}});
-    await page.goto(base+'/todo.html');
+    await page.goto(base+'/todo.html?view=tasks');
     await openHomeTools(page); for (const width of [1440,820,1024,1440]) {
       await page.setViewportSize({width,height:820});
       await settled(page);
@@ -493,7 +495,7 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
 
   await t.test('a wide touchscreen opens quick entry instead of tapping invisible actions', async () => {
     const page = await pageFor({viewport:{width:1180,height:820}});
-    await page.goto(base+'/todo.html');
+    await page.goto(base+'/todo.html?view=tasks');
     assert.ok(await page.evaluate(()=>matchMedia('(hover:none)').matches));
     const submit = page.locator('#add-form .add-form-submit');
     const rect = await submit.boundingBox();
@@ -507,7 +509,7 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
 
   await t.test('the desktop summary has independent Calendar, Tally, Inbox and Focus actions', async () => {
     const page = await pageFor({viewport:{width:1440,height:900},hasTouch:false,isMobile:false});
-    await page.goto(base+'/todo.html');
+    await page.goto(base+'/todo.html?view=tasks');
     await page.evaluate(() => {
       localStorage.setItem('dayfly-notes-v1', JSON.stringify({version:1,notes:[{id:'a',body:'Organize me',tags:[]}]}));
       window.dispatchEvent(new CustomEvent('daily-space-notes-updated'));
@@ -523,7 +525,7 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
         await page.mouse.click(box.x+5, box.y+5);
       } else await page.locator(selector).click();
       await page.waitForURL(base+'/'+path);
-      await page.goto(base+'/todo.html');
+      await page.goto(base+'/todo.html?view=tasks');
     }
     await openHomeTools(page); const start = page.locator('[data-focus-card-start]');
     assert.equal(await start.innerText(),'Start 25:00');
@@ -534,7 +536,7 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
 
   await t.test('Pure Paper desktop shows the next plan and leaves agent confirmation to the user', async () => {
     const page = await pageFor({ viewport: { width: 1440, height: 900 }, hasTouch: false, isMobile: false });
-    await page.goto(base + '/todo.html');
+    await page.goto(base + '/todo.html?view=tasks');
     assert.equal(await page.locator('.overview-agenda-link').textContent(), 'Prepare the design review');
     assert.equal(await page.locator('.hours-ask, [data-overview-agent]').count(), 0);
     await page.locator('[data-workspace-agent]').click();
@@ -610,7 +612,7 @@ test('compact phone glance and desktop focus hierarchy retain existing actions',
 
   await t.test('Customize keeps the overview draft and desktop promotes focus while details remain usable',async()=>{
     const page=await pageFor();await openPhone(page);await page.locator('.editorial-home-menu summary').click();await page.locator('[data-workbench-settings]').click();const settings=page.locator('#workbench-settings');await settings.locator('[data-phone-overview-preference]').selectOption('expanded');await page.goBack();await settings.waitFor({state:'hidden'});await page.locator('[data-workbench-settings]').click();assert.equal(await settings.locator('[data-phone-overview-preference]').inputValue(),'expanded');await settings.locator('button[type=submit]').click();await settings.waitFor({state:'hidden'});assert.equal(await page.locator('[data-phone-overview-toggle]').getAttribute('aria-expanded'),'true');
-    const desktop=await pageFor({isMobile:false,hasTouch:false,viewport:{width:1280,height:768}});await desktop.goto(`${base}/todo.html`,{waitUntil:'load'});
+    const desktop=await pageFor({isMobile:false,hasTouch:false,viewport:{width:1280,height:768}});await desktop.goto(`${base}/todo.html?view=tasks`,{waitUntil:'load'});
     await openHomeTools(desktop);
     const primary=await desktop.locator('[data-focus-card-start]').evaluate(el=>({background:getComputedStyle(el).backgroundColor,token:getComputedStyle(document.documentElement).getPropertyValue('--primary').trim(),color:getComputedStyle(el).color}));
     assert.notEqual(primary.background,'rgba(0, 0, 0, 0)');assert.notEqual(await desktop.locator('.overview-focus-open').evaluate(el=>getComputedStyle(el).backgroundColor),primary.background);
@@ -655,7 +657,7 @@ test('home greeting follows local boundaries, profile, visibility and language',
     });
     await page.clock.install({ time: new Date('2026-12-15T04:59:00+08:00') });
     await page.clock.pauseAt(new Date('2026-12-15T04:59:59+08:00'));
-    await page.goto(base + (phone ? '/todo-m.html' : '/todo.html'));
+    await page.goto(base + (phone ? '/todo-m.html?view=tasks' : '/todo.html?view=tasks'));
     const greeting = page.locator('.home-greeting');
     await greeting.waitFor();
     assert.equal(await greeting.evaluate(el => getComputedStyle(el).textTransform), 'none');
@@ -724,7 +726,7 @@ test('phone cold start stages long lists, cancels stale batches and warms only a
       }))}));
       sessionStorage.setItem('daily-space-guest-save-dismissed-v1','1');
       if (mode === 'return') sessionStorage.setItem('dayfly-phone-page-swipe', JSON.stringify({
-        source:'calendar.html',target:'todo-m.html',owner:'guest',at:Date.now()
+        source:'planner.html',target:'todo-m.html?view=tasks',owner:'guest',at:Date.now()
       }));
       if (mode === 'scroll') sessionStorage.setItem('daily-space-view:guest:todo',JSON.stringify({scroll:480,filter:'today'}));
       if (mode === 'filter') Object.defineProperty(navigator, 'connection', {value:{saveData:true}});
@@ -741,7 +743,7 @@ test('phone cold start stages long lists, cancels stale batches and warms only a
         if (mode === 'select') document.querySelector('#task-select-mode').click();
       });
     },mode);
-    await page.goto(base+(phone?'/todo-m.html':'/todo.html')+(mode==='deep'?'?focus=stage4':''));
+    await page.goto(base+(phone?'/todo-m.html?view=tasks':'/todo.html?view=tasks')+(mode==='deep'?'&focus=stage4':''));
     const rows = page.locator('#todo-list > .todo-item');
     const first = await page.evaluate(()=>window.initialRows);
     if (mode === 'return') {
@@ -772,13 +774,12 @@ test('phone cold start stages long lists, cancels stale batches and warms only a
     const hints = page.locator('head link[rel=prefetch]');
     if (mode === 'normal') {
       await hints.first().waitFor({state:'attached'});
-      assert.deepEqual(await hints.evaluateAll(links=>links.map(a=>new URL(a.href).pathname).sort()),['/calendar.css','/calendar.js']);
+      assert.deepEqual(await hints.evaluateAll(links=>links.map(a=>new URL(a.href).pathname).sort()),['/planner.css','/planner.js']);
       assert.ok(await hints.evaluateAll(links=>links.every(a=>new URL(a.href).searchParams.has('v'))));
       assert.deepEqual(await rows.evaluateAll(nodes=>nodes.map(n=>n.dataset.id)),await page.evaluate(()=>DailySpaceTodo.getVisibleTasks().map(x=>x.id)));
       for (const [route,expected] of [
-        ['calendar',['/app.js','/tally.css','/tally.js','/todo-mobile.css']],
-        ['tally',['/calendar.css','/calendar.js','/toolbox-page.css','/toolbox-page.js']],
-        ['tools',['/tally.css','/tally.js']]
+        ['planner',['/app.js','/todo-mobile.css','/toolbox-page.css','/toolbox-page.js']],
+        ['tools',['/planner.css','/planner.js']]
       ]) {
         await page.goto(base+'/'+route+'.html');
         await hints.first().waitFor({state:'attached'});

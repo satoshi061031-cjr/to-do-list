@@ -203,14 +203,20 @@ function createBridge(db, { now = Date.now } = {}) {
       } else if (h.cookie || h.origin || h['sec-fetch-site']) invalid('DEVICE_ONLY',403);
       if (['pair','confirm','redeem','send','planstart'].includes(op)) release=attempts.acquire(req.socket.remoteAddress,session?.userId);
       const body=await readJson(req,40000);
-      if(kind==='phone' && op==='planstart'){
-        // Verify a real, synced personal card. Only its title crosses the Bridge.
-        const snapshot=await getUserSnapshotStore().getSnapshot(session.userId,false);
-        const source=require('./snapshot-values').readStore(snapshot?.payload||{},'planner-app-v1');
-        const title=require('../agent-sources').plannerCardTitle(source,body?.board,body?.card);
-        if(!title||title!==body.title) invalid('CHANGED',409);
-      }
-      const data=run(kind,kind==='phone'?session.userId:h.authorization||'',op,body);
+      const checkedRun=async()=>{
+        if(kind==='phone' && op==='planstart'){
+          // Check the synced card and exclude a simultaneous MCP claim.
+          const snapshot=await getUserSnapshotStore().getSnapshot(session.userId,false);
+          if(require('./project-mcp').locked(snapshot?.payload||{},body?.board,body?.card)) invalid('CHANGED',409);
+          const source=require('./snapshot-values').readStore(snapshot?.payload||{},'planner-app-v1');
+          const title=require('../agent-sources').plannerCardTitle(source,body?.board,body?.card);
+          if(!title||title!==body.title) invalid('CHANGED',409);
+        }
+        return run(kind,kind==='phone'?session.userId:h.authorization||'',op,body);
+      };
+      const data=kind==='phone' && op==='planstart'
+        ? await require('./project-mcp').withCard(session.userId,body?.board,body?.card,checkedRun)
+        : await checkedRun();
       return sendJson(res,{ok:true,...data});
     } catch (e) {
       return sendJson(res,{ok:false,code:e.statusCode ? e.code || 'INVALID':'UNAVAILABLE'},e.statusCode||503);

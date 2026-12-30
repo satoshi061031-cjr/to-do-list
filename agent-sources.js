@@ -194,14 +194,15 @@
   // Planner Bridge uses an exact projection. A duplicate ID or a hidden
   // ancestor must not silently select a different card.
   function plannerCardTitle(data, boardId, cardId) {
+    const visible = item => shareable(item) && !item.private && item.visibility!=='private' && !item.teamId && !item.workspaceId;
     const unique = (rows,id) => {
       const matches = Array.isArray(rows) ? rows.filter(row=>row?.id===id) : [];
-      return matches.length===1 && shareable(matches[0]) ? matches[0] : null;
+      return matches.length===1 && visible(matches[0]) ? matches[0] : null;
     };
-    if (!shareable(data) || !unique(data.planners,boardId) || !shareable(data.boards) ||
+    if (!visible(data) || !unique(data.planners,boardId) || !visible(data.boards) ||
         !Object.hasOwn(data.boards,boardId)) return null;
     const board = data.boards[boardId];
-    const row = shareable(board) && unique(board.entries,cardId);
+    const row = visible(board) && unique(board.entries,cardId);
     if (!row || !unique(board.columns,row.columnId) || typeof row.title!=='string' ||
         !row.title.trim() || row.title.length>300) return null;
     return row.title;

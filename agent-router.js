@@ -62,7 +62,11 @@
     const choose = (...args)=>decision(requestId,...args);
     const bridge = mac && (root ? root.ghostlyBridgeIntent : require('./bridge-intent'));
     const plan = inspect(bridge?.withoutReleaseLimits?.(message) ?? message);
-    const local = (kind,access,allowed,confirm=false)=>choose('local_rule',kind,access,'explicit',allowed,confirm);
+    const local = (kind,access,allowed,confirm=false)=>{
+      if (state?.reviewFirst && ['complete','add_task','task_action'].includes(kind))
+        return choose('local_rule',kind,'draft','explicit',allowed,true);
+      return choose('local_rule',kind,access,'explicit',allowed,confirm);
+    };
     const stop = reason=>choose('clarify','clarification','none',reason);
     if (message.length > 2000) return {plan:{stop:'too_large'}, decision:stop('too_large')};
     if (mac && !plan.tool) return {plan,decision:mac.blocked || localOnly || deviceWorkspace || plan.stop ||
@@ -82,11 +86,18 @@
     if (plan.schedule) return {plan,decision:local('schedule_today','read',['calendar'])};
     if (plan.totalOffset != null) return {plan,decision:local('expense_total','read',['tally'])};
     if (state?.draft && !isRead(message,plan)) return {plan,decision:local('revise','draft',state.sources,true)};
+    if (state?.reviewFirst && !plan.preview) {
+      if (/^(?:查看(?:\s*Agent\s*)?待验收交付|review deliveries)$/i.test(message))
+        return {plan,decision:local('review_deliveries','read',['planner'])};
+      const create=message.match(/^(?:(?:创建|新建|添加)(?:一张)?项目卡(?:片)?|(?:add|create) (?:a )?project card)\s*[:：]?\s*([^，,。；;！？!?\n]{1,200})$/i);
+      if (create && !plan.readOnly && !isRead(message,plan))
+        return {plan,cardTitle:create[1].trim(),decision:local('project_card','draft',['planner'],true)};
+    }
     const captureText = plan.preview ? message.replace(/[(（]\s*(?:仅预览|只预览|预览|preview(?: only)?|dry[ -]?run)\s*[)）]\s*$/i,'').trim() : message;
     const captures = plan.onlyAction || (isRead(message,plan) && !plan.preview) || (plan.preview && state?.draft)
       ? [] : capture?.(captureText) || [];
     if (captures.length) {
-      const review = plan.preview || captures.length>1 || captures.some(a=>a.review);
+      const review = state?.reviewFirst || plan.preview || captures.length>1 || captures.some(a=>a.review);
       return {plan,captures,decision:local('capture',review?'draft':'write',captureSources(captures),!!review)};
     }
     if (plan.preview) return {plan,decision:stop('preview_only')};
@@ -235,7 +246,21 @@
       return matches.length===1;
     });
   }
-  const api = {classifiedRead,classifyLocal,permits,inspect,isRead,decide,decideTool,record,complexTask,externalRead,captureSources,
+  // Use only from a live human control. Reading the review queue on its own
+  // grants no write, and no MCP tool is allowed to produce this decision.
+  function confirmedProject(d) {
+    if (!d?.allowedSources.includes('planner')) return;
+    const review=d.route==='local_rule' && d.intent.kind==='review_deliveries';
+    const create=d.intent.access==='draft' && (d.intent.kind==='project_card' || d.route==='cloud_llm');
+    if (!review && !create) return;
+    return decision(d.requestId,'local_rule',review?'accept_delivery':'create_card','write','human_confirmed',['planner']);
+  }
+  function confirmedTask(d) {
+    if (d?.route!=='local_rule' || !d.requiresConfirmation || d.intent.access!=='draft' ||
+        !d.allowedSources.includes('todo') || !['complete','add_task','task_action'].includes(d.intent.kind)) return;
+    return decision(d.requestId,'local_rule',d.intent.kind,'write','human_confirmed',['todo']);
+  }
+  const api = {confirmedTask,confirmedProject,classifiedRead,classifyLocal,permits,inspect,isRead,decide,decideTool,record,complexTask,externalRead,captureSources,
     evidence:()=>JSON.parse(JSON.stringify(events)),clear:()=>{events.length=0;}};
   if (root) root.GhostlyRouter = Object.freeze(api);
   else module.exports = api;

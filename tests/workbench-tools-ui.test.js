@@ -25,7 +25,7 @@ test('toolbox routes expose real tools and preserve the original records', { tim
     await page.goto(`${base}/${file}`, { waitUntil: 'load' }); await page.waitForFunction(() => window.DailySpaceWorkbenchPreferences.ready()); return page;
   }
   for (const width of [320, 390, 1280, 1440]) await t.test(`${width}px navigation leads to the toolbox with named, reachable entries`, async () => {
-    const page = await pageFor(width, width < 820 ? 'todo-m.html' : 'todo.html');
+    const page = await pageFor(width, width < 820 ? 'todo-m.html?view=tasks' : 'todo.html?view=tasks');
     assert.equal(await page.locator('[data-workbench-tools-trigger]').count(), 0);
     const first = page.locator('#todo-list .todo-item').first();
     if (width < 820) {
@@ -43,21 +43,24 @@ test('toolbox routes expose real tools and preserve the original records', { tim
     } else {
       assert.ok((await first.boundingBox()).y < 800);
       const link = page.locator('.bento-rail [data-rail-page=tools]');
-      assert.equal(await link.locator('.bento-rail-sr').textContent(), 'Toolbox');
+      assert.equal(await link.locator('.bento-rail-sr').textContent(), 'Connections & MCP');
       await link.click();
     }
-    await page.waitForURL('**/tools.html'); await page.locator('[data-tool=notes]').waitFor();
+    await page.waitForURL(width<820?'**/tools.html':'**/tools.html#connections'); await page.locator('[data-tool=notes]').waitFor();
     const tools = await page.locator('.toolbox-card').evaluateAll(cards => cards.map(card => card.dataset.tool));
     if (width < 820) assert.ok(await page.getByRole('link',{name:'Projects · Personal & team'}).isVisible());
-    assert.deepEqual(tools, ['notes', 'focus', 'templates', 'mail', 'travel', 'history', 'backup']);
+    const rest=['calendar','tally','notes','focus','templates','mail','travel','history','backup'];
+    assert.deepEqual(tools, width<820?[...rest,'projectAccess']:['projectAccess',...rest]);
+    assert.equal(await page.locator('#connections [data-tool=projectAccess]').getAttribute('href'),'planner.html?connect=1');
+    assert.equal(await page.locator('#connections [data-tool=backup]').count(),0);
     assert.equal(await page.locator('.notes-launch').count(), 0);
     assert.equal(await page.locator('.bento-rail [data-rail-page=tools]').getAttribute('aria-current'), 'page');
     for (const el of await page.locator('.toolbox-card').all()) { const box = await el.boundingBox(); assert.ok(box.width >= 44 && box.height >= 44); }
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   });
   await t.test('desktop destinations, filter categories, spending and Notes Inbox use their live records', async () => {
-    const page = await pageFor(1600,'todo.html');
-    assert.deepEqual(await page.locator('.bento-rail-nav a').evaluateAll(items => items.map(item=>item.dataset.railPage)), ['todo','calendar','planner','mail','tally','notes','tools']);
+    const page = await pageFor(1600,'todo.html?view=tasks');
+    assert.deepEqual(await page.locator('.bento-rail-nav a').evaluateAll(items => items.map(item=>item.dataset.railPage)), ['todo','tasks','calendar','planner','tally','tools']);
     assert.equal(await page.locator('#bento-menu-toggle').count(),0);
     await page.locator('.rail-account').click();
     await page.locator('.auth-modal').waitFor({state:'visible'}); await page.keyboard.press('Escape');
@@ -80,7 +83,7 @@ test('toolbox routes expose real tools and preserve the original records', { tim
     assert.deepEqual(await page.locator('[data-card-id]').evaluateAll(cards=>cards.map(card=>card.dataset.cardId)),['capture']);
   });
   await t.test('active Focus persists across workspace pages and controls the same stored session', async () => {
-    const page = await pageFor(1280,'todo.html');
+    const page = await pageFor(1280,'todo.html?view=tasks');
     const started = await page.evaluate(() => {
       const core = window.DailySpaceFocusCore;
       const session = core.start(null,{id:'unfinished',text:'Prepare project update'},1500000,Date.now()-64000);
@@ -173,9 +176,29 @@ test('toolbox routes expose real tools and preserve the original records', { tim
     await card.getByRole('button', { name: 'Verify link again' }).click();
     await card.getByText('Verified', { exact: true }).waitFor();
     assert.equal(attempts, 2);
+    await page.evaluate(()=>{
+      localStorage.setItem('dayfly-notes-v1',JSON.stringify({version:1,notes:[],categories:['Ideas']}));
+      window.dispatchEvent(new Event('daily-space-notes-updated'));
+    });
+    assert.equal(await card.locator('dialog:modal').count(), 1);
+    assert.equal(await card.locator('input').last().inputValue(),pathEndpoint);
+    await page.keyboard.press('Escape');
+    await card.locator('summary:focus').waitFor();
+    await page.waitForFunction(() => !document.querySelector('[data-connect] input').value);
+    assert.equal(await card.locator('input').last().inputValue(), '');
+    await card.locator('summary').press('Enter');
     await card.getByRole('button', { name: 'Turn off', exact: true }).click();
     await card.getByText('No key is registered.').waitFor();
     assert.equal(await card.locator('input').last().inputValue(), '');
+    await card.getByRole('button',{name:'Create key',exact:true}).click();
+    await card.getByText('Verified',{exact:true}).waitFor();
+    assert.equal(await card.locator('input').last().inputValue(),pathEndpoint);
+    await page.evaluate(()=>{
+      document.documentElement.dataset.workspaceOwner='other@example.test';
+      window.dispatchEvent(new Event('daily-space-user-sync-updated'));
+    });
+    await card.locator('dialog').waitFor({state:'hidden'});
+    assert.equal(await card.locator('input').last().inputValue(),'');
   });
   await t.test('a phone with an unresolved sync conflict can connect Codex to cloud tasks', async () => {
     const page = await pageFor();
@@ -272,7 +295,7 @@ test('toolbox routes expose real tools and preserve the original records', { tim
     assert.equal(await page.evaluate(()=>window.DailySpaceFocus.read().active), null, 'Reading Review does not start a focus timer');
   });
   await t.test('personal and assigned open work share a date-sorted view with distinct source links', async () => {
-    const page = await pageFor(1280,'todo.html');
+    const page = await pageFor(1280,'todo.html?view=tasks');
     const user = { provider:'Google',label:'Tester',email:'fixture@example.com' };
     const payload = await page.evaluate(user => {
       localStorage.setItem('daily-space-auth-v1',JSON.stringify(user));

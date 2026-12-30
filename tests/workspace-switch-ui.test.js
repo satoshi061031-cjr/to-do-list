@@ -36,7 +36,7 @@ test('device and cloud workspaces isolate edits, require a reviewed copy and bin
   async function capture(name) {
     if(process.env.UI_CAPTURE_DIR) await page.screenshot({path:process.env.UI_CAPTURE_DIR+'/'+name+'.png',animations:'disabled'});
   }
-  await page.goto(f.base+'/todo-m.html');
+  await page.goto(f.base+'/todo-m.html?view=tasks');
   await page.waitForFunction(()=>document.documentElement.dataset.workspaceOwner==='preview@example.test' && document.querySelector('.workspace-location')?.textContent.includes('云端'));
   // Install the real app shell before disconnecting the network.
   await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));
@@ -49,7 +49,7 @@ test('device and cloud workspaces isolate edits, require a reviewed copy and bin
   assert.equal(await page.evaluate(()=>localStorage.getItem('daily-space-auth-v1')),null);
   assert.equal(await page.evaluate(async()=> (await fetch('/api/user/snapshot')).status),403);
   const sibling = await ctx.newPage();
-  await sibling.goto(f.base+'/todo-m.html');
+  await sibling.goto(f.base+'/todo-m.html?view=tasks');
   await sibling.waitForFunction(()=>document.documentElement.dataset.workspaceOwner==='preview@example.test' &&
     JSON.parse(localStorage.getItem('todo-app-v2') || '{}').todos?.some(task=>task.id==='report'));
   assert.equal(await sibling.evaluate(()=>Boolean(window.DayflyWorkspace.local)),false);

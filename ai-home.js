@@ -118,6 +118,105 @@
     return reset;
   }
 
+  function conversation() {
+    const root=document.getElementById('conversation-home');
+    const glance=root.querySelector('nav'), form=root.querySelector('form'), field=form.querySelector('input');
+    const send=form.querySelector('button'), hints=root.querySelector('#chat-suggestions');
+    const greeting=document.querySelector('.app .home-greeting');
+    const projects=window.GhostlyProjects;
+    root.querySelector('.chat-mark').innerHTML=window.DayflyGhost.outline;
+    if (greeting) root.querySelector('h1').append(greeting);
+    root.hidden=false;
+    let ticket=0, identity=window.DailySpaceView.owner();
+    const update=()=>{ send.disabled=!field.value.trim() || !window.DailySpaceWorkbenchPreferences.ready(); };
+    function link(text,href) {
+      const a=element('a','',text); a.href=href;
+      if (glance.childElementCount) glance.append(' · ');
+      glance.append(a);
+    }
+    function seed(label,message) {
+      const btn=element('button','',label);
+      btn.type='button';
+      btn.onclick=()=>{
+        if (!field.value.trim()) field.value=message;
+        field.focus({preventScroll:true}); update();
+      };
+      hints.append(btn);
+    }
+    function labels() {
+      field.placeholder=t('What’s on your mind?','今天想做些什么？');
+      field.setAttribute('aria-label',t('Message ghostly','告诉 ghostly'));
+      send.setAttribute('aria-label',t('Send','发送'));
+      glance.setAttribute('aria-label',t('Today','今天'));
+      hints.replaceChildren();
+      seed(t('Plan my day','理清今天优先顺序'),t('Help me prioritize my tasks today','帮我理清今天的任务优先顺序'));
+      seed(t('Log an expense','记一笔开销'),t('Lunch ','午饭花了 '));
+      const review=element('button','',t('Review deliveries','查看待验收交付'));
+      review.onclick=()=>{ if (!field.value.trim()) {field.value=t('Review deliveries','查看待验收交付'); update(); form.requestSubmit();} else field.focus(); };
+      hints.append(review);
+    }
+    async function refresh() {
+      const turn=++ticket;
+      update();
+      if (identity!==window.DailySpaceView.owner() || !window.DailySpaceWorkbenchPreferences.ready()) {
+        field.value=''; identity=window.DailySpaceView.owner(); update();
+      }
+      glance.replaceChildren();
+      if (!window.DailySpaceWorkbenchPreferences.ready()) return;
+      const stats=window.DailySpaceLoop.getTodayStats(), n=stats.remainingOpen;
+      const date=new Date(), time=[date.getHours(),date.getMinutes()].map(v=>String(v).padStart(2,'0')).join(':');
+      const next=stats.remindersToday.find(r=>r.startTime>=time && r.text);
+      const render=count=>{
+        glance.replaceChildren();
+        link(t(n+(n===1?' task':' tasks'),n+' 项待办'),'?view=tasks');
+        if(count) link(t(count+' to review',count+' 项待复查'),'planner.html?lane=review');
+        link(next?next.startTime+' '+next.text:t('Calendar','日历'),'calendar.html#today');
+      };
+      render(0);
+      const ctx=projects.current();
+      if (!ctx) return;
+      try {
+        const state=await projects.request(ctx,'key?view=summary');
+        if(turn===ticket) render(projects.select(ctx,state).length);
+      } catch { /* A disconnected space never claims it is up to date. */ }
+    }
+    window.addEventListener('hashchange',()=>{
+      if (['#today','#assigned','#related','#inbox'].includes(location.hash)) {
+        const url=new URL(location.href);url.searchParams.set('view','tasks');location.replace(url);
+      }
+    });
+    field.oninput=update;
+    form.onsubmit=e=>{
+      e.preventDefault(); update();
+      const input=document.querySelector('#todo-agent-panel .todo-agent-input');
+      if(send.disabled || !input || window.DailySpaceAgentUi.setOpen(true)===false) return;
+      input.focus({preventScroll:true});
+      if (input.value.trim() || input.form.querySelector('.todo-agent-send:disabled')) {
+        const log=document.getElementById('todo-agent-messages');
+        log.querySelector('.chat-unsent')?.remove();
+        const notice=element('small','chat-unsent',t('Finish the previous message first. Your new text is still on Home.','请先处理上一条消息。新输入已保留在首页。'));
+        notice.setAttribute('role','status');
+        log.append(notice);log.scrollTop=log.scrollHeight;
+        input.addEventListener('input',()=>notice.remove(),{once:true});
+        return;
+      }
+      input.value=field.value.trim(); field.value=''; update();
+      input.dispatchEvent(new Event('input',{bubbles:true}));
+      input.form.requestSubmit();
+    };
+    document.addEventListener('daily-space-agent-open',event=>{
+      root.hidden=event.detail.open;
+      if (!root.hidden) {refresh(); if(!matchMedia('(pointer:coarse)').matches) field.focus({preventScroll:true});}
+    });
+    for(const event of ['pageshow','storage','daily-space-user-sync-updated','daily-space-auth-updated',
+      'daily-space-todo-view-updated','daily-space-agent-data-updated','dayfly-device-account-changed'])
+      window.addEventListener(event,refresh);
+    window.addEventListener('daily-space-locale-changed',()=>{labels();refresh();});
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden) refresh();});
+    window.setInterval(()=>{if(!document.hidden && !root.hidden) refresh();},60000);
+    labels(); refresh();
+  }
+
   function boot() {
     const planning = document.querySelector('.task-planning');
     const api = window.DailySpaceTodo;
@@ -125,6 +224,7 @@
     const hero = document.querySelector(mobile ? '.editorial-hero' : '.today-hero-copy');
     if (!planning || !hero || !api) return;
     const body = document.body;
+    if (body.classList.contains('conversation-home')) { conversation(); return; }
     body.classList.add('ai-home');
     const hills = element('div','home-hills');
     hills.setAttribute('aria-hidden','true');

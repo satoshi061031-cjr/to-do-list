@@ -165,3 +165,79 @@ body.todo-mobile.ai-home {
   body.todo-mobile.ai-home .editorial-hero .home-greeting {font-size:calc(var(--type-title-size) - 3px)}
   body.todo-mobile.ai-home:lang(en) .editorial-hero .home-greeting:has(bdi) {font-size:var(--type-body-size);line-height:calc((var(--type-title-size) - 3px) * 1.35)}
 }
+
+/* Conversation and Tasks share account and editor infrastructure, not two
+   competing first screens. Only the original message form writes replies. */
+body.conversation-home .main-area > .app,
+body.conversation-home .main-area::after,
+body.conversation-home .main-area::before,
+body.conversation-home :is(#m-add-task,#home-chat,.todo-agent-fab),
+body.conversation-home #todo-agent-panel :is(.agent-connection:not(:has(.agent-service-link)),.workspace-sheet-handle),
+body.conversation-home .todo-agent-backdrop {display:none !important}
+body.conversation-home.has-bento-rail .layout main.main-area {
+  padding:0 var(--space-md);display:grid;place-items:center;min-height:100dvh;height:100dvh;
+  background:var(--bg);overflow-y:auto;box-sizing:border-box;
+}
+body.conversation-home #conversation-home:not([hidden]) {
+  margin:auto;display:flex;flex-direction:column;align-items:center;width:min(100%,42rem);min-width:0;
+  padding-block:var(--space-xl) max(12dvh,var(--space-xl));text-align:center;
+}
+#conversation-home .workspace-save-status:not([hidden]) {margin-top:var(--space-md);justify-content:center;max-width:100%}
+#conversation-home .chat-mark {width:var(--touch-target);color:var(--text);margin-bottom:var(--space-md)}
+#conversation-home h1,body.conversation-home #chat-greeting .home-greeting {
+  display:block;max-width:100%;margin:0;font:500 var(--type-display-size)/var(--type-display-lh) var(--font-ui);
+  color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+#conversation-home #chat-glance {
+  display:flex;max-width:100%;align-items:center;gap:var(--space-sm);margin:var(--space-xs) 0 var(--space-lg);
+  color:var(--ink-secondary);font:var(--type-meta-size)/var(--type-meta-lh) var(--font-ui);white-space:nowrap;
+}
+#chat-glance a {color:inherit;text-decoration:none;min-width:0;line-height:var(--touch-target);white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#chat-glance a:not(:last-child) {flex:none}
+#chat-glance a:hover {color:var(--text)}
+#conversation-home #chat-start {
+  display:flex;align-items:center;gap:var(--space-sm);width:100%;margin:0;padding:var(--space-sm);
+  background:var(--surface);border:0;border-radius:var(--radius-lg);box-shadow:none;
+}
+#chat-start:focus-within {background:var(--panel-fill) !important;outline:2px solid var(--text-muted);outline-offset:2px}
+body.conversation-home #chat-start input {
+  flex:1;min-width:0;height:var(--touch-target);padding:0 var(--space-md);color:var(--text);
+  background:transparent;border:0;outline:0;box-shadow:none;font:400 var(--type-body-size)/1.4 var(--font-ui);
+}
+#conversation-home button {
+  border:0;border-radius:var(--radius-pill);box-shadow:none;min-height:var(--touch-target);
+  background:var(--surface);color:var(--ink-secondary);cursor:pointer;font:400 var(--type-meta-size)/1.4 var(--font-ui);
+}
+#conversation-home #chat-start button {width:var(--touch-target);display:grid;place-items:center;background:var(--text);color:var(--bg)}
+#conversation-home #chat-start button:disabled {background:var(--bg);color:var(--text-muted);opacity:1;cursor:default}
+#chat-suggestions {display:flex;justify-content:center;flex-wrap:wrap;gap:var(--space-sm);margin-top:var(--space-md)}
+#chat-suggestions button {padding:0 var(--space-md)}
+#chat-suggestions button:hover {color:var(--text);background:var(--hover)}
+#conversation-home :is(button,a):focus-visible {outline:2px solid var(--text);outline-offset:2px}
+body.conversation-home #todo-agent-overlay {background:var(--bg);padding:0;backdrop-filter:none}
+body.conversation-home #todo-agent-overlay #todo-agent-panel {
+  background:var(--bg);border:0;border-radius:0;box-shadow:none;backdrop-filter:none;
+}
+body.conversation-home #todo-agent-messages {flex:1;max-height:none}
+body.conversation-home #todo-agent-panel :is(.home-plan,.todo-agent-form,.chat-proposal) {
+  border:0;background:var(--surface);border-radius:var(--radius-md);box-shadow:none;
+}
+body.conversation-home .chat-proposal {display:grid;gap:var(--space-sm);padding:var(--space-md);overflow-wrap:anywhere}
+.chat-unsent {display:block;color:var(--ink-secondary);padding-block:var(--space-sm)}
+.chat-proposal small {color:var(--ink-secondary);white-space:pre-wrap}
+.chat-proposal footer {display:flex;gap:var(--space-sm);justify-content:flex-end}
+.chat-proposal button {background:none;color:var(--text);min-height:var(--touch-target);border:none;border-radius:var(--radius-pill);padding:0 var(--space-md)}
+.chat-proposal button:last-child {color:var(--bg);background:var(--text)}
+@media(min-width:820px) {
+  body.conversation-home:not(.has-mobile-dock) #todo-agent-overlay {left:64px}
+  body.conversation-home:not(.has-mobile-dock) #todo-agent-overlay #todo-agent-panel {
+    width:min(100%,46rem);height:100dvh;max-height:100dvh;padding:var(--space-lg);gap:var(--space-md);
+  }
+}
+@media(max-width:819px) {
+  body.conversation-home.has-bento-rail .layout main.main-area {height:auto;min-height:100dvh;grid-template-columns:minmax(0,1fr)}
+  body.conversation-home #conversation-home:not([hidden]) {padding-bottom:calc(var(--safe-bottom,0px) + 14dvh)}
+  body.conversation-home #chat-greeting .home-greeting {font-size:var(--type-title-size)}
+  #chat-suggestions {gap:var(--space-xs)}
+  #chat-suggestions button {padding:0 var(--space-sm)}
+}

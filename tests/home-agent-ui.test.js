@@ -22,7 +22,7 @@ test('Home Agent stages, revises, commits and undoes real workspace records', {t
     localStorage.setItem('calendar-app-v1',JSON.stringify({reminders:[{id:'old',date:'2026-01-01',text:'Existing'}]}));
     localStorage.setItem('dayfly-notes-v1',JSON.stringify({version:1,categories:['Keep'],notes:[]}));
   });
-  const go = route=>page.goto(base+'/'+route+'.html');
+  const go = route=>page.goto(base+'/'+route+'.html'+(route.startsWith('todo')?'?view=tasks':''));
   const get = ()=>page.evaluate(()=>['tally-book-v1','calendar-app-v1','dayfly-notes-v1'].map(k=>JSON.parse(localStorage.getItem(k))));
   const send = async (s,selector='.todo-agent-input')=>{
     if(await page.isVisible('.home-chat-open')) await page.tap('.home-chat-open');
@@ -157,7 +157,7 @@ test('Home Agent draft boundaries', async t=>{
       localStorage.setItem('daily-space-language-v1','zh');
     });
     if (setup) await setup(page);
-    await page.goto(base+'/todo-m.html');
+    await page.goto(base+'/todo-m.html?view=tasks');
     await page.tap('.home-chat-open');
     if (prepare) await prepare(page);
     await page.fill('.todo-agent-input',message);
@@ -356,7 +356,7 @@ test('mobile Agent handles explicit completion and fits the visible keyboard vie
       localStorage.setItem('daily-space-language-v1','zh');
       localStorage.setItem('todo-app-v2',JSON.stringify({categories:[],todos:names.map((text,i)=>({id:'t'+i,text,completed:false}))}));
     },names);
-    await page.goto(base+'/todo-m.html');
+    await page.goto(base+'/todo-m.html?view=tasks');
     return {page,calls:()=>calls};
   }
   for(const [label,names,done] of [['unique',['C30','C3'],true],['duplicate',['C3','c3'],false],['partial',['C30'],false]]) {
@@ -511,7 +511,7 @@ test('Quick capture and correction across desktop pages, safe form shortcuts', {
     localStorage.setItem('daily-space-language-v1','zh');
   });
   const go=async path=>{
-    await page.goto(base+'/'+path+'.html');
+    await page.goto(base+'/'+path+'.html'+(path.startsWith('todo')?'?view=tasks':path==='planner'?'?view=board':''));
     await page.locator('[data-workspace-agent]').first().click();
     await page.waitForSelector('.todo-agent-input');
   };
@@ -565,7 +565,7 @@ test('Home command bar separates tasks, explicit questions and personal capture,
       localStorage.setItem('daily-space-language-v1','zh');
       localStorage.setItem('tally-book-v1',JSON.stringify({baseCurrency:'CNY',records:[]}));
     });
-    await page.goto(base+(mobile?'/todo-m.html':'/todo.html'));
+    await page.goto(base+(mobile?'/todo-m.html?view=tasks':'/todo.html?view=tasks'));
     if(mobile){
       assert.equal(await page.locator('.page-action-cluster [data-workspace-agent]').count(),0);
       const a=await page.locator('.home-chat-open').boundingBox(),b=await page.locator('#m-add-task').boundingBox();
@@ -637,7 +637,7 @@ test('AI workbench keeps manual capture separate and never requests Planner acti
       localStorage.setItem('planner-app-v1',JSON.stringify({selectedPlannerId:'guest-board',planners:[{id:'guest-board'}],
         boards:{'guest-board':{columns:[{id:'open'}],entries:[{id:'secret',title:'Guest-only title',columnId:'open'}]}}}));
     });
-    await page.goto(base+(phone?'/todo-m.html':'/todo.html'));
+    await page.goto(base+(phone?'/todo-m.html?view=tasks':'/todo.html?view=tasks'));
     const today=page.locator('.home-today');
     assert.equal(await today.innerText(),'今日安排');
     assert.equal(await page.locator('.task-planning-bar').isVisible(),false);
@@ -704,6 +704,122 @@ test('AI workbench keeps manual capture separate and never requests Planner acti
     assert.ok(await field.evaluate(input=>input===document.activeElement));
     assert.equal(await page.locator('.todo-agent-messages > *').count(),0);
     assert.deepEqual(calls,[]);
+    await page.close();
+  }
+});
+
+test('Conversation home has one prompt, projected links and explicit, reversible paper proposals', {timeout:45000}, async t=>{
+  const {base}=await startTestServer(t);
+  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',
+    args:process.env.CHROMIUM_NO_SANDBOX==='1'?['--no-sandbox']:[]});
+  t.after(()=>browser.close());
+  for (const width of [390,1440]) {
+    const phone=width===390;
+    const page=await browser.newPage({viewport:{width,height:phone?844:860},isMobile:phone,hasTouch:phone,serviceWorkers:'block'});
+    const errors=[],cloud=[];
+    page.on('pageerror',error=>errors.push(error.message));
+    page.setDefaultTimeout(5000);
+    await page.route('https://**/*',route=>route.abort());
+    await page.route(/\/api\/agent(?:\/.*)?$/,route=>{
+      if(route.request().method()==='POST') cloud.push('model');
+      return route.fulfill({json:{configured:false}});
+    });
+    await page.addInitScript(()=>{
+      if (sessionStorage.homeSeed) return;
+      sessionStorage.homeSeed='1';
+      localStorage.setItem('daily-space-language-v1','zh');
+      localStorage.setItem('tally-book-v1',JSON.stringify({baseCurrency:'CNY',records:[]}));
+      localStorage.setItem('calendar-app-v1',JSON.stringify({reminders:[]}));
+      localStorage.setItem('planner-app-v1',JSON.stringify({selectedPlannerId:'project',planners:[{id:'project',name:'Studio'}],
+        boards:{project:{columns:[{id:'planned',title:'Queue',status:'planned'}],entries:[]}}}));
+    });
+    await page.goto(base+(phone?'/todo-m.html':'/todo.html'));
+    const input=page.locator('#chat-start input');
+    await input.waitFor();
+    await page.locator('#chat-greeting .home-greeting').waitFor();
+    const rail=page.locator('.bento-rail-nav [data-rail-page]');
+    assert.deepEqual(await rail.evaluateAll(list=>list.map(x=>x.dataset.railPage)),
+      phone?['todo','tasks','planner','tools']:['todo','tasks','calendar','planner','tally','tools']);
+    assert.equal(await page.locator('main input:visible').count(),1);
+    assert.equal(await page.locator('#chat-suggestions button:visible').count(),3);
+    assert.equal(await page.locator('#chat-glance a').first().getAttribute('href'),'?view=tasks');
+    assert.equal(await page.locator('#chat-glance a').last().getAttribute('href'),'calendar.html#today');
+    const box=await page.locator('#chat-start').boundingBox();
+    assert.ok(Math.abs(box.x+box.width/2-(phone?width/2:width/2+30))<8);
+    const read=key=>page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+    const say=async (message,field=page.locator('.todo-agent-input'))=>{await field.fill(message);await field.press('Enter');};
+    await say('午饭花了 38 元',input);
+    await page.waitForSelector('.home-commit');
+    assert.ok(!await page.isVisible('#chat-greeting'));
+    assert.equal((await read('tally-book-v1')).records.length,0);
+    await page.click('.home-commit');
+    assert.equal((await read('tally-book-v1')).records[0].amount,38);
+    await page.click('.home-undo');
+    assert.equal((await read('tally-book-v1')).records.length,0);
+    await say('明天下午三点提醒我交作业');
+    await page.waitForSelector('.home-commit');
+    assert.equal((await read('calendar-app-v1')).reminders.length,0);
+    await page.click('.home-commit');
+    assert.equal((await read('calendar-app-v1')).reminders[0].startTime,'15:00');
+    await page.click('.home-undo');
+    assert.equal((await read('calendar-app-v1')).reminders.length,0);
+    const projectCards=async()=>(await read('planner-app-v1')).boards.project.entries;
+    await say('新建项目卡：核对印刷清单');
+    const pendingCard=page.getByText('新项目卡 · 尚未保存',{exact:true});
+    await pendingCard.waitFor();
+    await page.click('.chat-proposal footer button:first-child');
+    assert.equal(await pendingCard.count(),0);
+    assert.equal((await projectCards()).length,0);
+    await say('新建项目卡：核对印刷清单');
+    await page.locator('.chat-proposal footer button:last-child').evaluate(button=>{button.click();button.click();});
+    await page.getByText('已新建卡片 · 核对印刷清单',{exact:true}).waitFor();
+    assert.equal(await pendingCard.count(),0);
+    assert.deepEqual((await projectCards()).map(c=>c.title),['核对印刷清单']);
+    const recorded=await page.evaluate(()=>window.GhostlyRouter.evidence().at(-1));
+    assert.equal(recorded.intent.kind,'create_card');
+    assert.equal(recorded.reason,'human_confirmed');
+    const confirm=page.locator('.chat-proposal footer button:last-child');
+    await say('新建项目卡：非空看板');
+    await confirm.click();
+    assert.equal((await projectCards()).length,2);
+    await page.evaluate(()=>localStorage.setItem('planner-app-v1','{'));
+    await say('新建项目卡：异常存储');
+    await page.getByText(/请先打开有效的个人项目/).waitFor();
+    assert.equal(await confirm.count(),0);
+    assert.equal(await page.evaluate(()=>localStorage.getItem('planner-app-v1')),'{');
+    await page.evaluate(()=>localStorage.removeItem('planner-app-v1'));
+    await say('新建项目卡：第一张');
+    await page.getByText('新建个人看板',{exact:true}).waitFor();
+    assert.equal(await read('planner-app-v1'),null);
+    await confirm.click();
+    const fresh=await read('planner-app-v1');
+    assert.equal(fresh.boards[fresh.selectedPlannerId].entries[0].title,'第一张');
+    await page.evaluate(()=>localStorage.setItem('todo-app-v2',JSON.stringify({todos:[{id:'unique',text:'c3',completed:false}]})));
+    await say('c3标记完成');
+    await confirm.waitFor();
+    assert.equal((await read('todo-app-v2')).todos[0].completed,false);
+    await confirm.click();
+    assert.equal((await read('todo-app-v2')).todos[0].completed,true);
+    assert.equal(await page.getByText('任务建议 · 尚未保存',{exact:true}).count(),0);
+    await say('删除任务 c3');
+    await confirm.waitFor();
+    await page.click('.chat-proposal footer button:first-child');
+    assert.equal((await read('todo-app-v2')).todos.length,1);
+    await page.fill('.todo-agent-input','尚未发送');
+    await page.click('.todo-agent-close');
+    await input.waitFor();
+    await say('保留第二条',input);
+    await page.waitForSelector('.chat-unsent');
+    assert.equal(await page.inputValue('.todo-agent-input'),'尚未发送');
+    assert.equal(await input.inputValue(),'保留第二条');
+    await page.click('.todo-agent-close');
+    await input.waitFor();
+    if(phone) await page.evaluate(()=>{location.hash='today';});
+    else await page.click('#chat-glance a:first-child');
+    await page.locator('[data-rail-page=tasks][aria-current=page]').waitFor();
+    assert.ok(!await input.isVisible());
+    assert.deepEqual(cloud,[]);
+    assert.deepEqual(errors,[]);
     await page.close();
   }
 });

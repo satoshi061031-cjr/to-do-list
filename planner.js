@@ -17,10 +17,11 @@
   function privacyOf(row) {
     return {
       ...(row?.localOnly ? { localOnly:true } : {}),
-      ...(row?.visibility === "local-only" ? { visibility:"local-only" } : {}),
+      ...(row?.private ? { private:true } : {}),
+      ...(['private','local-only'].includes(row?.visibility) ? { visibility:row.visibility } : {}),
     };
   }
-  function localOnly(row) { return row?.localOnly || row?.visibility === "local-only"; }
+  function localOnly(row) { return row?.localOnly || row?.private || ["local-only","private"].includes(row?.visibility); }
   function preserveColumnPrivacy(entry) {
     if (!isTeamMode() && plannerColumns.some(c => c.id === entry.columnId && localOnly(c))) entry.localOnly = true;
   }
@@ -60,8 +61,7 @@
       try { preferred = sessionStorage.getItem(teamBoardKey()); } catch (_) {}
       selectTeamBoard(teamBoards.find(board => board.id === preferred)?.id || teamBoards[0].id);
     }
-    renderModeControls();
-    cardAgent.sync();
+    renderPlanner();
     if (team) window.dispatchEvent(new Event('dayfly-team-open'));
   }
   function teamBoardKey() { return 'dayfly-team-board:' + plannerOwner() + ':' + selectedWorkspaceId; }
@@ -204,7 +204,7 @@
 
   /** Dialog text never passes through the DOM translator, so pick it here. */
   function t(en, zh) {
-    return isZhLocale() ? zh : en;
+    return window.DailySpaceI18n?.t(en, zh) || (isZhLocale() ? zh : en);
   }
   const plannerTeamStatusEl = document.createElement("p");
   plannerTeamStatusEl.className = "planner-team-status";
@@ -2072,9 +2072,7 @@
     });
   }
 
-  const cardAgent = window.mountPlannerAgent({
-    boardEl: plannerBoardEl, t,
-    scope: () => {
+  const projectScope = () => {
       const owner = plannerOwner();
       if (!personalReady || isTeamMode() || teamRequested() || !selectedPlannerId ||
           localOnly(plannerPrivacy) || localOnly(boards) || localOnly(boards[selectedPlannerId]) ||
@@ -2083,7 +2081,9 @@
           window.DayflyWorkspace?.local || window.DayflyWorkspace?.departing ||
           !window.DailySpaceWorkbenchPreferences?.ready()) return null;
       return { owner, board: selectedPlannerId, generation: identityGeneration };
-    },
+    };
+  const cardAgent = window.mountPlannerAgent({
+    boardEl:plannerBoardEl,t,scope:projectScope,
     // Confirm against the persisted card, including edits made in another tab.
     title: id => {
       const entry = plannerEntries.find(item => item.id === id);
@@ -2094,6 +2094,18 @@
       } catch (_) { /* Do not send an unverified title. */ }
       return null;
     },
+  });
+
+  const collab=window.mountProjectCollaboration({
+    scope:projectScope, t, openAgent:card=>cardAgent.open(card),
+    add(title) {
+      if(!personalReady || isTeamMode() || teamRequested() || !title.trim()) return;
+      if (!plannerColumns.length) plannerColumns=defaultKanbanColumns();
+      const column=findPlannedColumn()||plannerColumns[0];
+      plannerEntries.unshift({id:id(),title:title.trim(),columnId:column.id,note:'',tags:[],completed:false});
+      savePlannerState();renderPlannerSidebar();renderPlanner();
+    },
+    complete:togglePlannerEntry
   });
 
   function renderPlanner() {
@@ -2158,6 +2170,8 @@
     plannerBoardEl.innerHTML = "";
     ensureSelectedColumn();
     renderStatusStrip();
+    collab.sync({enabled:personalReady && !isTeamMode() && !teamRequested(),board:selectedPlannerId,
+      entries:plannerEntries.filter(entryMatchesSearch),columns:plannerColumns});
     if (isEmpty) { cardAgent.sync(); return; }
     plannerColumns.forEach((col) => {
       const colEl = buildPlannerColumnEl(col);
@@ -2300,7 +2314,11 @@
     const detail = event.detail || {};
     if (detail.workspaceReady === true && detail.workspaceOwner === plannerOwner()) {
       if (!personalReady) reloadPersonalPlanner();
-      else cardAgent.sync();
+      else {
+        collab.sync({enabled:!isTeamMode() && !teamRequested(),board:selectedPlannerId,
+          entries:plannerEntries.filter(entryMatchesSearch),columns:plannerColumns});
+        cardAgent.sync();
+      }
     } else if (detail.workspaceReady === false && personalReady) {
       clearPersonalPlannerMemory(); renderPlannerSidebar(); renderPlanner();
     }

@@ -25,7 +25,7 @@ test('private notes capture, relations and explicit Agent context on phone', { t
     localStorage.setItem('travel-book-v1', JSON.stringify({ version: 5, trips: [{ id: 'trip-existing', name: 'Kyoto', startDate: '2026-12-01', endDate: '2026-12-02', stops: [], reservations: [] }] }));
   });
   async function load() {
-    await page.goto(`${base}/todo-m.html`, { waitUntil: 'load' });
+    await page.goto(`${base}/todo-m.html?view=tasks`, { waitUntil: 'load' });
     if (!await page.evaluate(() => Boolean(window.DailySpaceNotesCore))) await page.addScriptTag({ url: `${base}/notes-core.js` });
     if (!await page.evaluate(() => Boolean(window.DailySpaceNotes))) { await page.addStyleTag({ url: `${base}/notes-workbench.css` }); await page.addScriptTag({ url: `${base}/notes-workbench.js` }); }
   }
@@ -125,7 +125,7 @@ test('private notes capture, relations and explicit Agent context on phone', { t
     const view = await desktop.newPage(); view.setDefaultTimeout(6000); view.on('pageerror', error => errors.push(error.message));
     await view.route('https://**/*', route => route.abort());
     await view.addInitScript(() => { localStorage.setItem('daily-space-language-v1', 'en'); sessionStorage.setItem('daily-space-guest-save-dismissed-v1', '1'); });
-    await view.goto(`${base}/todo.html`, { waitUntil: 'load' });
+    await view.goto(`${base}/todo.html?view=tasks`, { waitUntil: 'load' });
     if (!await view.evaluate(() => Boolean(window.DailySpaceNotesCore))) await view.addScriptTag({ url: `${base}/notes-core.js` });
     if (!await view.evaluate(() => Boolean(window.DailySpaceNotes))) { await view.addStyleTag({ url: `${base}/notes-workbench.css` }); await view.addScriptTag({ url: `${base}/notes-workbench.js` }); }
     await view.evaluate(() => {
@@ -324,13 +324,13 @@ test('private notes capture, relations and explicit Agent context on phone', { t
     await view.locator('.note-capture [type=submit]').click();
     assert.ok(await view.evaluate(() => window.DailySpaceNotes.list().some(n => n.body === '纸张样本' && n.sourceUrl === 'https://example.com/art')));
   });
-  await t.test('quick capture, inline filing, empty categories, pins and the desktop Notes link',async () => {
+  await t.test('quick capture, inline filing, empty categories, pins and the desktop connections link',async () => {
     const ctx = await browser.newContext({viewport:{width:1440,height:900},serviceWorkers:'block'});
     t.after(()=>ctx.close());
     const view = await ctx.newPage(); view.setDefaultTimeout(6500);
     await view.route('https://**/*',route=>route.abort());
     await view.goto(base+'/notes.html');
-    await view.locator('[data-rail-page=notes][aria-current=page]').waitFor();
+    await view.locator('[data-rail-page=tools][aria-current=page]').waitFor();
     const body=view.locator('.note-capture textarea');
     const compactHeight = (await body.boundingBox()).height;
     await body.fill(Array.from({length: 20}, () => 'Quick capture').join('\n'));

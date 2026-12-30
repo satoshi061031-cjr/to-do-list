@@ -80,7 +80,7 @@ test("browser interactions on desktop and touch screens", async t => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await page.route("https://**/*", route => route.abort());
     await page.addInitScript(() => sessionStorage.setItem("daily-space-guest-save-dismissed-v1", "1"));
-    await page.goto(`${base}/todo-m.html`, { waitUntil: "load" });
+    await page.goto(`${base}/todo-m.html?view=tasks`, { waitUntil: "load" });
     await page.evaluate(() => document.fonts.ready);
     const before = await page.locator('#todo-list [data-id="b"]').boundingBox();
     await page.evaluate(() => { const task = window.DailySpaceTodo.getTasks().find(item => item.id === "a"); window.DailySpaceTodo.saveTask(task, task.id); });
@@ -155,7 +155,7 @@ test("browser interactions on desktop and touch screens", async t => {
   await browserCase("phone More theme control responds to touch and keyboard and persists across pages and reloads", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await page.route("https://**/*", route => route.abort());
-    await page.goto(`${base}/todo-m.html`, { waitUntil: "load" });
+    await page.goto(`${base}/todo-m.html?view=tasks`, { waitUntil: "load" });
     const verifyInk = async (ink, surface) => {
       assert.equal(await page.locator('meta[name="theme-color"]').getAttribute("content"), surface);
       const icons = await page.locator(".bento-rail-brand svg, [data-workspace-agent] svg:not(.home-up), .todo-agent-portrait").evaluateAll(nodes =>
@@ -199,7 +199,7 @@ test("browser interactions on desktop and touch screens", async t => {
     assert.equal(await toggle.textContent(), "Appearance · Dark");
     await page.keyboard.press("Escape");
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto(`${base}/todo.html?device=desktop`, { waitUntil: "load" });
+    await page.goto(`${base}/todo.html?view=tasks&device=desktop`, { waitUntil: "load" });
     const desktopToggle = page.locator(".bento-rail #theme-toggle");
     assert.equal(await desktopToggle.getAttribute("aria-pressed"), "true");
     await darkInk();
@@ -214,7 +214,7 @@ test("browser interactions on desktop and touch screens", async t => {
 
   await browserCase("quick capture previews dates explicitly, persists time, and exposes future tasks in the next seven days", async () => {
     const page=await pageFor({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
-    await page.goto(`${base}/todo-m.html`,{waitUntil:'load'});
+    await page.goto(`${base}/todo-m.html?view=tasks`,{waitUntil:'load'});
     await page.locator('#m-add-task').click();await page.locator('#m-task-title').fill('明天下午三点取快递');
     assert.equal(await page.locator('#m-task-title').inputValue(),'明天下午三点取快递');
     await page.locator('.quick-task-suggestion:visible').click();
@@ -232,7 +232,7 @@ test("browser interactions on desktop and touch screens", async t => {
     await page.evaluate(()=>document.documentElement.dataset.theme='dark');await captureMail(page,'upcoming-390-dark.png');await page.evaluate(()=>document.documentElement.dataset.theme='light');
     await page.setViewportSize({width:320,height:568});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await captureMail(page,'upcoming-320-light.png');
-    await page.setViewportSize({width:1280,height:900});await page.goto(`${base}/todo.html?device=desktop`,{waitUntil:'load'});
+    await page.setViewportSize({width:1280,height:900});await page.goto(`${base}/todo.html?view=tasks&device=desktop`,{waitUntil:'load'});
     await page.locator('#todo-input').fill('tomorrow 9:10 Review');await page.locator('.quick-task-suggestion:visible').click();
     assert.equal(await page.locator('#quick-task-time').inputValue(),'09:10');await page.locator('#add-form button[type=submit]').click();
     assert.equal(await page.evaluate(()=>window.DailySpaceTodo.getTasks().find(task=>task.text==='Review').dueTime),'09:10');
@@ -240,7 +240,7 @@ test("browser interactions on desktop and touch screens", async t => {
   });
 
   await browserCase("phone task swipes reveal explicit actions, complete with Undo, and cancel vertical and interrupted gestures",async()=>{
-    const page=await pageFor({viewport:{width:390,height:844},isMobile:true,hasTouch:true});await page.goto(`${base}/todo-m.html`,{waitUntil:'load'});
+    const page=await pageFor({viewport:{width:390,height:844},isMobile:true,hasTouch:true});await page.goto(`${base}/todo-m.html?view=tasks`,{waitUntil:'load'});
     await page.locator('#todo-list [data-id=a] .todo-main').scrollIntoViewIfNeeded();
     async function swipe(dx,dy=0,cancel=false){await page.locator('#todo-list [data-id=a] .todo-main').evaluate((target,{dx,dy,cancel})=>{const r=target.getBoundingClientRect(),x=r.left+80,y=r.top+15;const touch=(cx,cy)=>new Touch({identifier:91,target,clientX:cx,clientY:cy});const fire=(type,cx,cy,end=false)=>target.dispatchEvent(new TouchEvent(type,{bubbles:true,cancelable:true,touches:end?[]:[touch(cx,cy)],changedTouches:[touch(cx,cy)]}));fire('touchstart',x,y);fire('touchmove',x+dx,y+dy);fire(cancel?'touchcancel':'touchend',x+dx,y+dy,true);},{dx,dy,cancel});}
     await swipe(5,80);assert.equal(await page.locator('.task-swipe-actions').count(),0);
@@ -265,7 +265,7 @@ test("browser interactions on desktop and touch screens", async t => {
   await browserCase("phone capture follows the viewed day, ignores blank drafts, and preserves a real draft's date", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await page.route("https://**/*", route => route.abort());
-    await page.goto(`${base}/todo-m.html`, { waitUntil: "load" });
+    await page.goto(`${base}/todo-m.html?view=tasks`, { waitUntil: "load" });
     const days = await page.evaluate(() => [0, 2, 4, 6].map(offset => {
       const day = new Date(); day.setDate(day.getDate() + offset);
       return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
@@ -312,7 +312,7 @@ test("browser interactions on desktop and touch screens", async t => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await page.route("https://**/*", route => route.abort());
     await page.addInitScript(() => sessionStorage.setItem("daily-space-guest-save-dismissed-v1", "1"));
-    await page.goto(`${base}/todo-m.html`, { waitUntil: "load" });
+    await page.goto(`${base}/todo-m.html?view=tasks`, { waitUntil: "load" });
     const future = await page.evaluate(() => {
       const day = new Date(); day.setDate(day.getDate() + 3);
       return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
@@ -322,26 +322,26 @@ test("browser interactions on desktop and touch screens", async t => {
       window.DailySpaceTodo.createTasks(Array.from({ length: 24 }, (_, index) => ({ text: `Reading position ${index}`, dueDate: today })));
     });
     await selectTaskRange(page, "week"); await page.evaluate(() => scrollTo(0, 650));
-    await page.locator('[data-rail-page="calendar"]').click(); await page.waitForURL("**/calendar.html");
-    await page.locator('[data-rail-page="todo"]').click(); await page.waitForURL("**/todo-m.html*");
+    await page.locator('[data-rail-page="planner"]').click(); await page.waitForURL("**/planner.html");
+    await page.locator('[data-rail-page="tasks"]').click(); await page.waitForURL("**/todo-m.html*");
     await page.waitForFunction(() => window.DailySpaceTodo?.getView().range === "week");
     await page.waitForFunction(() => Math.abs(scrollY - 650) <= 1);
     await page.evaluate(day => { window.DailySpaceTodo.selectDueDay(day); window.DailySpaceTodo.setFilter("completed"); }, future);
-    await page.locator('[data-rail-page="calendar"]').click(); await page.waitForURL("**/calendar.html");
-    await page.locator('[data-rail-page="todo"]').click(); await page.waitForURL("**/todo-m.html*");
+    await page.locator('[data-rail-page="planner"]').click(); await page.waitForURL("**/planner.html");
+    await page.locator('[data-rail-page="tasks"]').click(); await page.waitForURL("**/todo-m.html*");
     assert.deepEqual(await page.evaluate(() => { const { range, day, filter } = window.DailySpaceTodo.getView(); return { range, day, filter }; }), { range: "day", day: future, filter: "completed" });
     await page.goto(`${base}/todo-m.html?focus=todo&id=a`, { waitUntil: "load" });
     await page.locator("#m-task-editor").waitFor({ state: "visible" });
     const target = await page.evaluate(() => ({ view: window.DailySpaceTodo.getView(), task: window.DailySpaceTodo.getTasks().find(task => task.id === "a") }));
     assert.equal(target.view.day, target.task.dueDate); assert.equal(target.view.range, "day"); assert.equal(target.view.filter, "active");
     await page.locator("#m-task-close").click(); await page.locator("#m-task-editor").waitFor({ state: "hidden" });
-    await page.setViewportSize({ width: 1280, height: 900 }); await page.goto(`${base}/todo.html?device=desktop`, { waitUntil: "load" });
+    await page.setViewportSize({ width: 1280, height: 900 }); await page.goto(`${base}/todo.html?view=tasks&device=desktop`, { waitUntil: "load" });
     await selectTaskRange(page, "week"); await page.evaluate(() => window.DailySpaceTodo.setFilter("completed"));
     await page.reload();
     assert.equal(await page.evaluate(() => window.DailySpaceTodo.getView().range), "week");
     assert.equal(await page.evaluate(() => window.DailySpaceTodo.getView().filter), "completed");
     await page.evaluate(() => window.DailySpaceTodo.setFilter("today"));
-    await page.setViewportSize({ width: 390, height: 844 }); await page.goto(`${base}/todo-m.html`, { waitUntil: "load" });
+    await page.setViewportSize({ width: 390, height: 844 }); await page.goto(`${base}/todo-m.html?view=tasks`, { waitUntil: "load" });
     assert.equal(await page.evaluate(() => window.DailySpaceTodo.getView().filter), "active", "Desktop Today/All maps to the phone's To do scope");
     assert.equal(await page.evaluate(() => window.DailySpaceTodo.getVisibleTasks().some(task => task.completed)), false);
   });
@@ -353,7 +353,7 @@ test("browser interactions on desktop and touch screens", async t => {
     let sessionUser = null;
     await page.route("**/api/auth/me", route => route.fulfill({ contentType: "application/json", body: JSON.stringify({ user: sessionUser }) }));
     await page.route("**/api/user/snapshot", route => route.fulfill({ contentType: "application/json", body: JSON.stringify({ payload: {}, revision: 0 }) }));
-    await page.goto(`${base}/todo-m.html`, { waitUntil: "load" });
+    await page.goto(`${base}/todo-m.html?view=tasks`, { waitUntil: "load" });
     await selectTaskRange(page, "week"); await clickTaskFilter(page,"#m-filter-completed");
     assert.equal(await page.evaluate(() => window.DailySpaceTodo.getView().range), "week", "Changing status and closing Filter preserves the date range");
     assert.equal(await page.evaluate(() => window.DailySpaceTodo.getView().filter), "completed");
@@ -402,7 +402,7 @@ test("browser interactions on desktop and touch screens", async t => {
       payload=route.request().postDataJSON().payload; updatedAt=new Date().toISOString();
       return route.fulfill({contentType:'application/json',body:JSON.stringify({ok:true,revision:++revision,updatedAt})});
     });
-    await page.goto(`${base}/todo-m.html`,{waitUntil:'load'});await page.waitForFunction(()=>document.querySelector('.workspace-save-status')?.textContent.includes('Synced to cloud'));
+    await page.goto(`${base}/todo-m.html?view=tasks`,{waitUntil:'load'});await page.waitForFunction(()=>document.querySelector('.workspace-save-status')?.textContent.includes('Synced to cloud'));
     fail=true;await page.evaluate(()=>window.DailySpaceTodo.createTasks([{text:'Keep this local edit'}]));
     await page.waitForFunction(()=>document.querySelector('.workspace-save-status')?.textContent.includes('cloud sync failed'));
     assert.ok(await page.evaluate(()=>window.DailySpaceTodo.getTasks().some(task=>task.text==='Keep this local edit')));
@@ -434,7 +434,7 @@ test("browser interactions on desktop and touch screens", async t => {
 
   await browserCase('desktop sync pulls cloud edits in place, protects open drafts and exposes conflict choices in Account', async () => {
     const page=await pageFor(); const fixture=await liveSnapshotFixture(page);
-    await page.goto(`${base}/todo.html?device=desktop`,{waitUntil:'load'});
+    await page.goto(`${base}/todo.html?view=tasks&device=desktop`,{waitUntil:'load'});
     await page.waitForFunction(()=>document.querySelector('.workspace-save-status')?.textContent.includes('Synced to cloud'));
     fixture.update('Phone edit visible on desktop');
     await page.evaluate(()=>{document.activeElement?.blur();window.dispatchEvent(new Event('focus'));});
@@ -473,7 +473,7 @@ test("browser interactions on desktop and touch screens", async t => {
 
   await browserCase('expired sync sessions retain local data and offer usable reconnect controls on phone and desktop', async () => {
     const page=await pageFor({viewport:{width:390,height:844},isMobile:true,hasTouch:true}); const fixture=await liveSnapshotFixture(page);
-    await page.goto(`${base}/todo-m.html`,{waitUntil:'load'});
+    await page.goto(`${base}/todo-m.html?view=tasks`,{waitUntil:'load'});
     await page.waitForFunction(()=>document.querySelector('.workspace-save-status')?.textContent.includes('Synced to cloud'));
     fixture.fail(401);
     await page.evaluate(()=>window.DailySpaceTodo.createTasks([{text:'Offline desktop note survives expiry'}]));
@@ -610,7 +610,7 @@ test("browser interactions on desktop and touch screens", async t => {
       window.Capacitor = { Plugins: {}, isNativePlatform: () => true, getPlatform: () => "ios",
         isPluginAvailable: name => name === "DailySpaceWidget", registerPlugin: () => plugin };
     });
-    await page.goto(`${base}/planner.html`, { waitUntil: "commit" });
+    await page.goto(`${base}/planner.html?view=board`, { waitUntil: "commit" });
     await page.waitForURL("**/todo-m.html#today");
     await page.waitForFunction(() => window.widgetSnapshots?.some(snapshot => snapshot.ready && snapshot.days[0].total === 3));
     await page.evaluate(() => {
@@ -618,7 +618,8 @@ test("browser interactions on desktop and touch screens", async t => {
     });
     await page.waitForFunction(() => window.widgetSnapshots.at(-1).days[0].total === 4);
     assert.doesNotMatch(await page.evaluate(() => JSON.stringify(window.widgetSnapshots.at(-1))), /Private note excluded/);
-    await page.locator('[data-rail-page="calendar"]').click();
+    await page.locator('#bento-menu-toggle').click();
+    await page.locator('[data-tool=calendar]').click();
     await page.waitForURL("**/calendar.html");
     await page.waitForFunction(() => typeof window.widgetRouteListener === "function");
     await page.evaluate(() => { sessionStorage.setItem("widget-test-route", "today"); window.widgetRouteListener(); });
@@ -670,7 +671,7 @@ test("browser interactions on desktop and touch screens", async t => {
     assert.ok(await page.evaluate(() => matchMedia("(prefers-reduced-transparency: reduce)").matches));
     const solid = await paint();
     assert.equal(solid.paintBlur, "none"); assert.equal(solid.wallpaper, "none");
-    assert.equal(solid.background, "rgb(27, 30, 39)"); // DESIGN.md colors.panel-dark
+    assert.equal(solid.background, "rgb(24, 27, 34)"); // DESIGN.md colors.panel-dark
     await session.detach();
   });
 
@@ -784,7 +785,7 @@ test("browser interactions on desktop and touch screens", async t => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await page.route('**/api/agent/status', route => route.fulfill({contentType:'application/json',body:JSON.stringify({configured:true})}));
     await page.route('**/api/agent', route => route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Simulated outage'})}));
-    await page.goto(`${base}/todo-m.html`, {waitUntil:'load'});
+    await page.goto(`${base}/todo-m.html?view=tasks`, {waitUntil:'load'});
     await page.locator('[data-workspace-agent]').tap();
     await page.waitForFunction(() => document.body.dataset.agentConfigured === '1');
     assert.match(await page.locator('.todo-agent-hint').textContent(), /not been verified/);
@@ -820,7 +821,7 @@ test("browser interactions on desktop and touch screens", async t => {
       const realFetch = window.fetch.bind(window); window.pendingAgentResponses = [];
       window.fetch = (url, options) => String(url) === '/api/agent' ? new Promise(resolve => window.pendingAgentResponses.push(resolve)) : realFetch(url, options);
     });
-    await page.goto(`${base}/todo-m.html`, {waitUntil:'load'});
+    await page.goto(`${base}/todo-m.html?view=tasks`, {waitUntil:'load'});
     for (const failure of [false,true]) {
       await page.locator('[data-workspace-agent]').tap();
       await page.waitForFunction(() => document.body.dataset.agentConfigured === '1');
@@ -857,7 +858,7 @@ test("browser interactions on desktop and touch screens", async t => {
       const realFetch = window.fetch.bind(window); window.pendingAgentStatus = [];
       window.fetch = (url, options) => String(url) === '/api/agent/status' ? new Promise(resolve => window.pendingAgentStatus.push(resolve)) : realFetch(url, options);
     });
-    await page.goto(`${base}/todo-m.html`, {waitUntil:'load'}); await page.locator('[data-workspace-agent]').tap();
+    await page.goto(`${base}/todo-m.html?view=tasks`, {waitUntil:'load'}); await page.locator('[data-workspace-agent]').tap();
     await page.waitForFunction(() => window.pendingAgentStatus.length === 1);
     await page.locator('.todo-agent-input').fill('Add one diagnostic task');
     await page.locator('.todo-agent-form').evaluate(form => { form.requestSubmit(); form.requestSubmit(); });
@@ -1030,7 +1031,7 @@ test("browser interactions on desktop and touch screens", async t => {
 
   await browserCase("completion and addition preserve unrelated rows and focus", async () => {
     const page = await pageFor();
-    await page.goto(`${base}/todo.html`, { waitUntil: "load" });
+    await page.goto(`${base}/todo.html?view=tasks`, { waitUntil: "load" });
     assert.equal(await page.evaluate(() => scrollY), 0, "Opening Today keeps the page title in view");
     assert.equal(await page.locator("#todo-input").evaluate(node => node === document.activeElement), false, "The composer only takes focus after user action");
     await clickTaskFilter(page,'.filter-btn[data-filter="active"]');
@@ -1053,7 +1054,7 @@ test("browser interactions on desktop and touch screens", async t => {
 
   await browserCase("editing drafts survive an update to another task", async () => {
     const page = await pageFor();
-    await page.goto(`${base}/todo.html`, { waitUntil: "load" });
+    await page.goto(`${base}/todo.html?view=tasks`, { waitUntil: "load" });
     const label = page.locator('#todo-list [data-id="b"] .todo-label');
     await label.fill("Draft still typing");
     await label.evaluate(node => { window.editingNode = node; window.editingOffset = getSelection().anchorOffset; });
@@ -1072,7 +1073,7 @@ test("browser interactions on desktop and touch screens", async t => {
 
   await browserCase("Agent traps focus, isolates background, and restores its trigger", async () => {
     const page = await pageFor();
-    await page.goto(`${base}/todo.html`, { waitUntil: "load" });
+    await page.goto(`${base}/todo.html?view=tasks`, { waitUntil: "load" });
     await page.locator("#daily-loop-focus").click();
     await page.locator("#todo-agent-overlay").waitFor({ state: "visible" });
     assert.ok(await page.locator("#add-form").evaluate(node => !!node.closest("[inert]")));
@@ -1127,7 +1128,7 @@ test("browser interactions on desktop and touch screens", async t => {
 
   await browserCase("phone capture preserves drafts, supports consecutive entry, and respects IME composition", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-    await page.goto(`${base}/todo-m.html`, { waitUntil: "load" });
+    await page.goto(`${base}/todo-m.html?view=tasks`, { waitUntil: "load" });
     await page.locator("#m-add-task").click();
     await page.locator("#m-task-title").fill("中文输入中的草稿");
     await page.locator("#m-task-title").dispatchEvent("compositionstart");
@@ -1155,7 +1156,7 @@ test("browser interactions on desktop and touch screens", async t => {
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => !history.state?.mobileTaskSheet);
     const reopened = await page.context().newPage();
-    await reopened.goto(`${base}/todo-m.html`, { waitUntil: "load" });
+    await reopened.goto(`${base}/todo-m.html?view=tasks`, { waitUntil: "load" });
     await reopened.locator("#m-add-task").click();
     assert.equal(await reopened.locator("#m-task-title").inputValue(), "Remember this draft");
     await reopened.close();
@@ -1163,7 +1164,7 @@ test("browser interactions on desktop and touch screens", async t => {
 
   await browserCase("phone task details save dates and repeat, delete with Undo, and remember the completed tab", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-    await page.goto(`${base}/todo-m.html`, { waitUntil: "load" });
+    await page.goto(`${base}/todo-m.html?view=tasks`, { waitUntil: "load" });
     await page.locator('#todo-list [data-id="b"] .todo-main').click();
     assert.equal(await page.locator("#m-task-title").inputValue(), "Task b");
     await page.locator("#m-task-title").fill("Updated on phone");
@@ -1193,7 +1194,7 @@ test("browser interactions on desktop and touch screens", async t => {
     await closeTaskFilters(page);
     assert.equal(await page.locator('#todo-list [data-id="b"]').count(), 1);
     await page.goto(`${base}/calendar.html`, { waitUntil: "load" });
-    await page.goto(`${base}/todo-m.html`, { waitUntil: "load" });
+    await page.goto(`${base}/todo-m.html?view=tasks`, { waitUntil: "load" });
     assert.equal(await page.locator("#m-filter-completed").getAttribute("aria-selected"), "true");
   });
 
@@ -1215,11 +1216,11 @@ test("browser interactions on desktop and touch screens", async t => {
 
   await browserCase("native touch alone drags from the whole dock and ignores duplicate pointer cancellation", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-    await page.goto(`${base}/todo-m.html`, { waitUntil: "load" });
+    await page.goto(`${base}/todo-m.html?view=tasks`, { waitUntil: "load" });
     await page.locator(".bento-rail-nav.dock-ready").waitFor();
     const before = await page.evaluate(() => history.length);
     const rail = await page.locator(".bento-rail").boundingBox();
-    const to = await dockCenter(page, '[data-rail-page="calendar"]');
+    const to = await dockCenter(page, '[data-rail-page="planner"]');
     async function send(type, point) {
       await page.evaluate(({ type, point }) => {
         const target = document.querySelector(".bento-rail");
@@ -1239,49 +1240,49 @@ test("browser interactions on desktop and touch screens", async t => {
     await page.locator(".bento-rail").dispatchEvent("pointercancel", { pointerType: "touch", pointerId: 71 });
     assert.ok(await page.locator(".bento-rail-nav").evaluate(node => node.classList.contains("is-dragging")));
     await send("touchend", to);
-    await page.waitForURL(`${base}/calendar.html`);
+    await page.waitForURL(`${base}/planner.html`);
     assert.equal(await page.evaluate(() => history.length), before + 1, "one release creates one navigation");
   });
 
   await browserCase("dock padding accepts precise dragging and horizontal outside release cancels", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-    await page.goto(`${base}/todo-m.html`, { waitUntil: "load" });
+    await page.goto(`${base}/todo-m.html?view=tasks`, { waitUntil: "load" });
     await page.locator(".bento-rail-nav.dock-ready").waitFor();
     const rail = await page.locator(".bento-rail").boundingBox();
-    const to = await dockCenter(page, '[data-rail-page="calendar"]');
+    const to = await dockCenter(page, '[data-rail-page="planner"]');
     await page.mouse.move(rail.x + rail.width / 2, rail.y + 1);
     await page.mouse.down();
     await page.mouse.move(to.x, to.y, { steps: 6 });
     assert.ok(await page.locator(".bento-rail-nav").evaluate(node => node.classList.contains("is-dragging")));
     await page.mouse.up();
-    await page.waitForURL(`${base}/calendar.html`);
-    const from = await dockCenter(page, '[data-rail-page="calendar"]');
+    await page.waitForURL(`${base}/planner.html`);
+    const from = await dockCenter(page, '[data-rail-page="planner"]');
     assert.ok(await page.evaluate(({ x, y }) =>
-      !!document.elementFromPoint(x, y)?.closest('[data-rail-page="calendar"]'), from),
-    "Calendar must receive touches immediately after navigation");
+      !!document.elementFromPoint(x, y)?.closest('[data-rail-page="planner"]'), from),
+    "Projects must receive touches immediately after navigation");
     await touchDock(page, from, { x: 450, y: from.y });
-    assert.ok(page.url().endsWith("/calendar.html"));
-    await page.waitForFunction(() => document.querySelector('[data-rail-page="calendar"]').hasAttribute("data-dock-active"));
+    assert.ok(page.url().endsWith("/planner.html"));
+    await page.waitForFunction(() => document.querySelector('[data-rail-page="planner"]').hasAttribute("data-dock-active"));
   });
 
   await browserCase("vertical touch starting on the dock keeps page scrolling available", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-    await page.goto(`${base}/todo-m.html`, { waitUntil: "load" });
+    await page.goto(`${base}/todo-m.html?view=tasks`, { waitUntil: "load" });
     await page.locator(".bento-rail-nav.dock-ready").waitFor();
     await page.evaluate(() => {
       const spacer = document.createElement("div"); spacer.style.height = "1800px";
       document.querySelector(".m-shell").appendChild(spacer);
     });
-    const from = await dockCenter(page, '[data-rail-page="todo"]');
+    const from = await dockCenter(page, '[data-rail-page="tasks"]');
     await touchDock(page, from, { x: from.x, y: from.y - 120 });
     await page.waitForFunction(() => scrollY > 0);
     assert.ok(page.url().includes("todo-m.html"));
-    assert.ok(await page.locator('[data-rail-page="todo"]').evaluate(node => node.hasAttribute("data-dock-active")));
+    assert.ok(await page.locator('[data-rail-page="tasks"]').evaluate(node => node.hasAttribute("data-dock-active")));
   });
 
   await browserCase("desktop Workbench to Calendar honors reduced motion enabled during navigation", async () => {
     const page = await pageFor();
-    await page.goto(base + "/todo.html?device=desktop");
+    await page.goto(base + "/todo.html?view=tasks&device=desktop");
     // The outgoing page has already committed to navigation when Calendar requests its CSS.
     await page.route("**/m-dock.css*", async route => {
       await page.emulateMedia({ reducedMotion: "reduce" });
@@ -1360,10 +1361,10 @@ test("browser interactions on desktop and touch screens", async t => {
       const home = phone ? "/todo-m.html#today" : "/todo.html#today";
       await page.goto(base + home);
       await assertNoSectionSlide(page);
-      const calendar = page.locator('[data-rail-page="calendar"]');
+      const calendar = page.locator(phone?'[data-rail-page="planner"]':'[data-rail-page="calendar"]');
       if (phone) await calendar.tap();
       else { await calendar.focus(); await page.keyboard.press("Enter"); }
-      await page.waitForURL("**/calendar.html");
+      await page.waitForURL(phone?"**/planner.html":"**/calendar.html");
       await assertSectionSlide(page, "down");
       await page.goBack({ waitUntil: "commit" });
       await page.waitForURL(base + home);
@@ -1372,13 +1373,13 @@ test("browser interactions on desktop and touch screens", async t => {
       await assertNoSectionSlide(page);
       await page.emulateMedia({ reducedMotion: "reduce" });
       await calendar.click();
-      await page.waitForURL("**/calendar.html");
+      await page.waitForURL(phone?"**/planner.html":"**/calendar.html");
       await assertNoSectionSlide(page);
     }
   });
 
   for (const mode of ["native", "without navigation", "without navigation or pagereveal"]) {
-    await browserCase("section history restores Calendar from Tally with the dock fixed: " + mode, async () => {
+    await browserCase("section history restores Projects from Toolbox with the dock fixed: " + mode, async () => {
       const historyBrowser = await chromium.launch({ ...launchOptions, ignoreDefaultArgs: ["--disable-back-forward-cache"] });
       try {
         const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, historyBrowser);
@@ -1388,20 +1389,20 @@ test("browser interactions on desktop and touch screens", async t => {
         }, mode);
         await holdSectionAnimation(page);
         await page.goto(base + "/todo-m.html#today");
-        await page.locator('[data-rail-page="calendar"]').tap();
-        await page.waitForURL("**/calendar.html");
-        const calendarRail = await assertSectionSlide(page, "down");
+        await page.locator('[data-rail-page="planner"]').tap();
+        await page.waitForURL("**/planner.html");
+        const plannerRail = await assertSectionSlide(page, "down");
         // A restored document can retain the timing entry of its previous reload.
         await page.reload();
         await assertNoSectionSlide(page);
-        await page.locator('[data-rail-page="tally"]').tap();
-        await page.waitForURL("**/tally.html");
+        await page.locator('[data-rail-page="tools"]').tap();
+        await page.waitForURL("**/tools.html");
         await assertSectionSlide(page, "down");
         await page.goBack({ waitUntil: "commit" });
-        await page.waitForFunction(() => location.pathname === "/calendar.html" && window.sectionPageShown === "restored");
-        assert.deepEqual(await assertSectionSlide(page, "up"), calendarRail, "return restores the same dock geometry");
+        await page.waitForFunction(() => location.pathname === "/planner.html" && window.sectionPageShown === "restored");
+        assert.deepEqual(await assertSectionSlide(page, "up"), plannerRail, "return restores the same dock geometry");
         await page.goForward({ waitUntil: "commit" });
-        await page.waitForFunction(() => location.pathname === "/tally.html" && window.sectionPageShown === "restored");
+        await page.waitForFunction(() => location.pathname === "/tools.html" && window.sectionPageShown === "restored");
         await assertSectionSlide(page, "down");
       } finally { await historyBrowser.close(); }
     });
@@ -1424,22 +1425,22 @@ test("browser interactions on desktop and touch screens", async t => {
       }, path === "denied");
       await holdSectionAnimation(page);
       await page.goto(base + "/todo-m.html#today");
-      await page.locator('[data-rail-page="calendar"]').tap();
+      await page.locator('[data-rail-page="planner"]').tap();
       await assertSectionSlide(page, "down");
       if (path === "external") {
         const other = "http://outside.test/visit";
-        await page.route(other, route => route.fulfill({ contentType: "text/html", body: '<a href="' + base + '/tally.html">Tally</a>' }));
+        await page.route(other, route => route.fulfill({ contentType: "text/html", body: '<a href="' + base + '/tools.html">Toolbox</a>' }));
         await page.goto(other);
-        await page.getByRole("link", { name: "Tally" }).click();
+        await page.getByRole("link", { name: "Toolbox" }).click();
         await assertNoSectionSlide(page);
         await page.goBack();
         assert.equal(page.url(), other);
       } else {
-        await page.locator('[data-rail-page="tally"]').tap();
+        await page.locator('[data-rail-page="tools"]').tap();
         await assertSectionSlide(page, "down");
       }
       await page.goBack();
-      assert.equal(new URL(page.url()).pathname, "/calendar.html");
+      assert.equal(new URL(page.url()).pathname, "/planner.html");
       assert.equal(await page.evaluate(() => performance.getEntriesByType("navigation")[0].type), "back_forward");
       if (path === "known") await assertSectionSlide(page, "up");
       else await assertNoSectionSlide(page);
@@ -1450,7 +1451,7 @@ test("browser interactions on desktop and touch screens", async t => {
   await browserCase("running section animation cancels when reduced motion is enabled", async () => {
     const page = await pageFor();
     await holdSectionAnimation(page);
-    await page.goto(base + "/todo.html?device=desktop");
+    await page.goto(base + "/todo.html?view=tasks&device=desktop");
     await page.locator('[data-rail-page="calendar"]').click();
     await page.waitForURL("**/calendar.html");
     await page.waitForFunction(() => document.querySelector(".main-area")?.getAnimations().some(a => a.animationName === "section-arrive"));
@@ -1477,10 +1478,10 @@ test("browser interactions on desktop and touch screens", async t => {
 
   await browserCase("phone dock follows touch and navigates once on release", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-    await page.goto(`${base}/todo-m.html`, { waitUntil: "load" });
+    await page.goto(`${base}/todo-m.html?view=tasks`, { waitUntil: "load" });
     await page.locator(".bento-rail-nav.dock-ready").waitFor();
-    const from = await dockCenter(page, '[data-rail-page="todo"]');
-    const to = await dockCenter(page, '[data-rail-page="calendar"]');
+    const from = await dockCenter(page, '[data-rail-page="tasks"]');
+    const to = await dockCenter(page, '[data-rail-page="planner"]');
     const position = { x: to.x - 10, y: to.y };
     const cdp = await touchDock(page, from, position, null);
     assert.ok(page.url().includes("todo-m.html"), "preview must not navigate");
@@ -1491,24 +1492,24 @@ test("browser interactions on desktop and touch screens", async t => {
     const capsule = await page.locator(".bento-rail-lens").boundingBox();
     assert.ok(Math.abs(capsule.x + capsule.width / 2 - position.x) < 2, "capsule follows the finger");
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    await page.waitForURL(`${base}/calendar.html`);
-    assert.equal(await page.locator('[data-rail-page="calendar"]').getAttribute("aria-current"), "page");
-    await page.locator('[data-rail-page="tally"]').click();
-    await page.waitForURL(`${base}/tally.html`);
-    assert.equal(await page.locator('[data-rail-page="tally"]').getAttribute("aria-current"), "page");
+    await page.waitForURL(`${base}/planner.html`);
+    assert.equal(await page.locator('[data-rail-page="planner"]').getAttribute("aria-current"), "page");
+    await page.locator('[data-rail-page="tools"]').click();
+    await page.waitForURL(`${base}/tools.html`);
+    assert.equal(await page.locator('[data-rail-page="tools"]').getAttribute("aria-current"), "page");
     assert.equal(await page.evaluate(() => sessionStorage.getItem("daily-space-dock-transition-v1")), null);
     assert.ok(await page.evaluate(() => history.length < 6), "a gesture must not create duplicate navigation");
   });
 
   await browserCase("dock cancellation restores selection and More opens once", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-    await page.goto(`${base}/todo-m.html`, { waitUntil: "load" });
+    await page.goto(`${base}/todo-m.html?view=tasks`, { waitUntil: "load" });
     await page.locator(".bento-rail-nav.dock-ready").waitFor();
-    const from = await dockCenter(page, '[data-rail-page="todo"]');
-    const to = await dockCenter(page, '[data-rail-page="calendar"]');
+    const from = await dockCenter(page, '[data-rail-page="tasks"]');
+    const to = await dockCenter(page, '[data-rail-page="planner"]');
     await touchDock(page, from, to, "touchCancel");
     assert.ok(page.url().includes("todo-m.html"));
-    await page.waitForFunction(() => document.querySelector('[data-rail-page="todo"]').hasAttribute("data-dock-active"));
+    await page.waitForFunction(() => document.querySelector('[data-rail-page="tasks"]').hasAttribute("data-dock-active"));
     await touchDock(page, from, { x: from.x + 2, y: from.y - 50 });
     assert.ok(page.url().includes("todo-m.html"), "vertical movement must not change page");
     const more = await dockCenter(page, "#bento-menu-toggle");
@@ -1516,7 +1517,7 @@ test("browser interactions on desktop and touch screens", async t => {
     await page.waitForURL("**/tools.html");
     assert.equal(await page.locator("#bento-menu-toggle").getAttribute("aria-current"), "page");
     await page.goBack();
-    await page.waitForFunction(() => document.querySelector('[data-rail-page="todo"]').hasAttribute("data-dock-active"));
+    await page.waitForFunction(() => document.querySelector('[data-rail-page="tasks"]').hasAttribute("data-dock-active"));
     await page.locator("#bento-menu-toggle").focus();
     await page.keyboard.press("Enter");
     await page.waitForURL("**/tools.html");
@@ -1525,11 +1526,11 @@ test("browser interactions on desktop and touch screens", async t => {
 
   await browserCase("dock gestures work with reduced motion and after resizing", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
-    await page.goto(`${base}/calendar.html`, { waitUntil: "load" });
+    await page.goto(`${base}/planner.html`, { waitUntil: "load" });
     await page.locator(".bento-rail-nav.dock-ready").waitFor();
     assert.equal(await page.locator(".bento-rail-lens").evaluate(node => getComputedStyle(node).transitionDuration), "0s");
-    await touchDock(page, await dockCenter(page, '[data-rail-page="calendar"]'), await dockCenter(page, '[data-rail-page="tally"]'));
-    await page.waitForURL(`${base}/tally.html`);
+    await touchDock(page, await dockCenter(page, '[data-rail-page="planner"]'), await dockCenter(page, '[data-rail-page="tools"]'));
+    await page.waitForURL(`${base}/tools.html`);
     assert.equal(await page.locator(".main-area").evaluate(node => node.getAnimations().length), 0);
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.waitForFunction(() => !document.body.classList.contains("has-mobile-dock"));
@@ -1538,14 +1539,14 @@ test("browser interactions on desktop and touch screens", async t => {
     await page.waitForFunction(() => document.body.classList.contains("has-mobile-dock"));
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
     await page.locator(".bento-rail-nav.dock-ready").waitFor();
-    await touchDock(page, await dockCenter(page, '[data-rail-page="tally"]'), await dockCenter(page, '[data-rail-page="calendar"]'));
-    await page.waitForURL(`${base}/calendar.html`);
+    await touchDock(page, await dockCenter(page, '[data-rail-page="tools"]'), await dockCenter(page, '[data-rail-page="planner"]'));
+    await page.waitForURL(`${base}/planner.html`);
   });
 
   await browserCase("phone layouts expose 44px task controls without horizontal overflow", async () => {
     for (const width of [360, 390, 768]) {
       const page = await pageFor({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true });
-      await page.goto(`${base}/todo-m.html`, { waitUntil: "load" });
+      await page.goto(`${base}/todo-m.html?view=tasks`, { waitUntil: "load" });
       for (const selector of ["#todo-list .todo-check-target", "#m-add-task"]) {
         const rect = await page.locator(selector).first().boundingBox();
         assert.ok(rect.width >= 44 && rect.height >= 44, `${selector} at ${width}px`);
@@ -1583,7 +1584,7 @@ test("browser interactions on desktop and touch screens", async t => {
 
   await browserCase("reduced-motion preference removes task entry and completion animations", async () => {
     const page = await pageFor({ reducedMotion: "reduce" });
-    await page.goto(`${base}/todo.html`, { waitUntil: "load" });
+    await page.goto(`${base}/todo.html?view=tasks`, { waitUntil: "load" });
     await clickTaskFilter(page,'.filter-btn[data-filter="active"]');
     await page.locator("#todo-input").fill("Quiet task");
     await page.locator("#todo-input").press("Enter");
@@ -1596,7 +1597,7 @@ test("browser interactions on desktop and touch screens", async t => {
 
   await browserCase("nested dialogs restore prior focus and preserve existing inert regions", async () => {
     const page = await pageFor();
-    await page.goto(`${base}/todo.html`, { waitUntil: "load" });
+    await page.goto(`${base}/todo.html?view=tasks`, { waitUntil: "load" });
     await page.evaluate(() => {
       const fixture = document.createElement("div");
       fixture.innerHTML = `<button id="sample-open">Sample dialog</button>
@@ -1889,7 +1890,7 @@ test("browser interactions on desktop and touch screens", async t => {
 
   await browserCase("phone Today dock keeps its height and working controls after rotation and wide resize", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-    await page.goto(`${base}/todo-m.html`, { waitUntil: "load" });
+    await page.goto(`${base}/todo-m.html?view=tasks`, { waitUntil: "load" });
     for (const viewport of [{ width: 844, height: 390 }, { width: 1280, height: 768 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(viewport);
       const dock = await page.locator(".bento-rail").boundingBox();
@@ -1925,9 +1926,11 @@ test("browser interactions on desktop and touch screens", async t => {
         const container = getComputedStyle(main).overflowY === "auto" ? main : document.scrollingElement;
         container.scrollTop = 700;
       });
-      await page.locator('[data-rail-page="calendar"]').click();
+      if (width<820) await page.locator('#bento-menu-toggle').click();
+      await page.locator(width<820?'[data-tool=calendar]':'[data-rail-page="calendar"]').click();
       await page.waitForURL("**/calendar.html");
-      await page.locator('[data-rail-page="tally"]').click();
+      if (width<820) await page.locator('#bento-menu-toggle').click();
+      await page.locator(width<820?'[data-tool=tally]':'[data-rail-page="tally"]').click();
       await page.waitForURL("**/tally.html");
       await page.waitForFunction(() => {
         const main = document.querySelector(".main-area");
@@ -1939,7 +1942,7 @@ test("browser interactions on desktop and touch screens", async t => {
   await browserCase("desktop Today shows tasks once and keeps capture and the list in the first screen", async () => {
     const page = await pageFor({ viewport: { width: 1280, height: 768 } });
     await seedWorkspace(page);
-    await page.goto(`${base}/todo.html`, { waitUntil: "load" });
+    await page.goto(`${base}/todo.html?view=tasks`, { waitUntil: "load" });
     assert.equal(await page.locator('.today-tasks [data-id="design"]').count(), 1);
     assert.equal(await page.locator('.today-tasks [data-id="walk"]').count(), 1);
     assert.equal(await page.locator("#due-day-filter-bar").isVisible(), false);
@@ -1976,7 +1979,7 @@ test("browser interactions on desktop and touch screens", async t => {
   await browserCase("phone project tools filter the board, preserve search on resize, clear done and manage boards", async () => {
     const page = await pageFor({ viewport: { width: 320, height: 844 }, isMobile: true, hasTouch: true });
     await seedWorkspace(page);
-    await page.goto(`${base}/planner.html`, { waitUntil: "load" });
+    await page.goto(`${base}/planner.html?view=board`, { waitUntil: "load" });
     await page.evaluate(() => {
       const state = JSON.parse(localStorage.getItem("planner-app-v1"));
       state.boards["board-a"].entries = [
@@ -2035,7 +2038,7 @@ test("browser interactions on desktop and touch screens", async t => {
     await page.locator(".travel-place-result").first().click();
     assert.equal(await page.evaluate(id => JSON.parse(localStorage.getItem("todo-app-v2")).todos.filter(task => task.sourceTripId === id).length, trip.id), 1);
 
-    await page.goto(`${base}/todo-m.html`, { waitUntil: "load" });
+    await page.goto(`${base}/todo-m.html?view=tasks`, { waitUntil: "load" });
     const row = page.locator(`#todo-list [data-id="${trip.linkedTodoId}"]`);
     assert.equal(await row.locator(".todo-travel-tag").textContent(), "Travel");
     assert.equal(await row.locator(".todo-label").textContent(), "东京秋日旅行");
@@ -2049,14 +2052,14 @@ test("browser interactions on desktop and touch screens", async t => {
     await page.locator(".task-source-link").click();
     await page.waitForURL("**/travel.html?focus=trip&*");
     assert.equal(await page.locator("#travel-side-title").textContent(), "东京秋日旅行");
-    await page.goto(`${base}/todo-m.html`, { waitUntil: "load" });
+    await page.goto(`${base}/todo-m.html?view=tasks`, { waitUntil: "load" });
     await row.locator(".todo-check").click();
     await page.goto(`${base}/travel.html`, { waitUntil: "load" });
     await page.reload();
     assert.equal(await page.evaluate(id => JSON.parse(localStorage.getItem("todo-app-v2")).todos.find(task => task.id === id).completed, trip.linkedTodoId), true);
 
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto(`${base}/todo.html`, { waitUntil: "load" });
+    await page.goto(`${base}/todo.html?view=tasks`, { waitUntil: "load" });
     await page.evaluate(() => window.DailySpaceTodo.setFilter("completed"));
     assert.ok(await row.locator(".todo-travel-tag").isVisible());
     await captureMail(page, "travel-task-desktop-dark.png");
@@ -2069,7 +2072,7 @@ test("browser interactions on desktop and touch screens", async t => {
     assert.equal(await page.evaluate(() => window.DailySpaceTodo.getTasks().filter(task => task.sourceTripId).length), 0);
     await page.goto(`${base}/travel.html`, { waitUntil: "load" });
     assert.equal(await page.locator("#travel-side-title").textContent(), "东京秋日旅行");
-    await page.goto(`${base}/todo.html`, { waitUntil: "load" });
+    await page.goto(`${base}/todo.html?view=tasks`, { waitUntil: "load" });
     assert.equal(await page.evaluate(() => window.DailySpaceTodo.getTasks().filter(task => task.sourceTripId).length), 0);
     await page.goto(`${base}/travel.html`, { waitUntil: "load" });
     await page.locator("#travel-new-open").click();
@@ -2119,7 +2122,7 @@ test("browser interactions on desktop and touch screens", async t => {
     await mockMail(page);
     for (const route of ["todo-m.html", "todo.html", "calendar.html", "tally.html", "mail.html", "planner.html", "teamwork.html", "travel.html"]) {
       await page.setViewportSize({ width: 390, height: 844 });
-      await page.goto(`${base}/${route}`, { waitUntil: "load" });
+      await page.goto(`${base}/${route}${route.startsWith('todo')?'?view=tasks':route==='planner.html'?'?view=board':''}`, { waitUntil: "load" });
       const header = page.locator("[data-page-header]").first();
       await header.locator("[data-workspace-search]").waitFor({state:"attached"});
       assert.equal(await page.locator("[data-workspace-agent]").count(), 1, route);
@@ -2310,8 +2313,10 @@ test("browser interactions on desktop and touch screens", async t => {
     await page.reload({ waitUntil: "load" });
     assert.equal(await page.locator('[data-tally-layout="month"]').getAttribute("aria-pressed"), "true");
     assert.equal(await page.locator('[data-tally-day="2024-02-29"]').getAttribute("aria-pressed"), "true");
-    await page.locator('[data-rail-page="calendar"]').tap(); await page.waitForURL("**/calendar.html");
-    await page.locator('[data-rail-page="tally"]').tap(); await page.waitForURL("**/tally.html");
+    await page.locator('#bento-menu-toggle').click();
+    await page.locator('[data-tool=calendar]').tap(); await page.waitForURL("**/calendar.html");
+    await page.locator('#bento-menu-toggle').click();
+    await page.locator('[data-tool=tally]').tap(); await page.waitForURL("**/tally.html");
     assert.equal(await page.locator('[data-tally-day="2024-02-29"]').getAttribute("aria-pressed"), "true");
   });
 
@@ -2630,7 +2635,7 @@ test("browser interactions on desktop and touch screens", async t => {
   await browserCase("task notes and subtasks preserve drafts, sources, calendar edits and recurrence", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await page.addInitScript(() => { const state = JSON.parse(localStorage.getItem("todo-app-v2")); state.todos[0].sourceMailId = "mail:fixture:a"; state.todos[0].sourceMailUrl = "https://mail.google.com/mail/?authuser=fixture%40example.test#all/a"; localStorage.setItem("todo-app-v2", JSON.stringify(state)); });
-    await page.goto(`${base}/todo-m.html`, { waitUntil: "load" });
+    await page.goto(`${base}/todo-m.html?view=tasks`, { waitUntil: "load" });
     await page.locator('#todo-list [data-id="a"] .todo-main').click();
     await page.locator('.task-detail-fields summary').click();
     await page.locator('[data-task-notes]').fill("设计评审：先整理交互问题，再确认移动端方案。");
@@ -2654,7 +2659,7 @@ test("browser interactions on desktop and touch screens", async t => {
     await page.locator('#calendar-capture').click(); await page.locator('[data-calendar-kind=task]').click();
     await page.locator('#day-task-input').fill('Calendar compatibility fixture'); await page.locator('#calendar-editor-save').click();
     await page.locator('#calendar-editor-sheet').waitFor({ state: 'hidden' });
-    await page.goto(`${base}/todo-m.html`, { waitUntil: "load" });
+    await page.goto(`${base}/todo-m.html?view=tasks`, { waitUntil: "load" });
     await page.locator('#todo-list [data-id="a"] .todo-check').click();
     const state = await page.evaluate(() => JSON.parse(localStorage.getItem('todo-app-v2')));
     const next = state.todos.find(task => task.repeat === 'weekly' && !task.completed);
@@ -2665,7 +2670,7 @@ test("browser interactions on desktop and touch screens", async t => {
   await browserCase("batch selection is scoped, reschedules and categorises tasks with reversible recurrence", async () => {
     const page = await pageFor({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await page.addInitScript(() => { const state = JSON.parse(localStorage.getItem('todo-app-v2')); state.categories = [{ id: 'work', name: '工作' }]; state.todos[0].repeat = 'weekly'; state.todos.push({ id: 'hidden-future', text: 'Future', dueDate: '2027-02-01', completed: false }); localStorage.setItem('todo-app-v2', JSON.stringify(state)); });
-    await page.goto(`${base}/todo-m.html`, { waitUntil: 'load' });
+    await page.goto(`${base}/todo-m.html?view=tasks`, { waitUntil: 'load' });
     await openHomeTools(page); await page.locator('[data-task-filters-open]').click(); await page.locator('#task-select-mode').click(); await page.locator('#task-select-all').click();
     assert.equal(await page.locator('.task-batch-check input:checked').count(), 3);
     await page.locator('.task-batch-options summary').click(); await page.locator('.task-batch-bar select').selectOption('work');
@@ -2692,7 +2697,7 @@ test("browser interactions on desktop and touch screens", async t => {
 
   await browserCase("desktop details trap focus and Guest snooze stays local", async () => {
     const page = await pageFor(); const remote = []; page.on('request', request => { if (request.url().includes('/api/reminders/')) remote.push(request.url()); });
-    await page.goto(`${base}/todo.html`, { waitUntil: 'load' });
+    await page.goto(`${base}/todo.html?view=tasks`, { waitUntil: 'load' });
     await page.locator('#todo-list [data-id="a"] .task-details-open').click();
     await trapped(page, '.task-desktop-panel');
     await page.locator('.task-desktop-panel .task-detail-fields summary').click();
@@ -2733,7 +2738,7 @@ test("browser interactions on desktop and touch screens", async t => {
       else { active = true; schedules.push(request.postDataJSON().jobs); response = { ok: true }; }
       await route.fulfill({ contentType: 'application/json', body: JSON.stringify(response) });
     });
-    await page.goto(`${base}/todo-m.html`, { waitUntil: 'load' });
+    await page.goto(`${base}/todo-m.html?view=tasks`, { waitUntil: 'load' });
     await openHomeTools(page); await page.locator('.reminder-settings summary').click(); await page.locator('.reminder-settings button').click();
     await page.waitForFunction(() => document.querySelector('.reminder-settings [role=status]').textContent.includes('Background reminders on'));
     assert.ok(schedules.length > 0); assert.ok(schedules[0].some(job => job.source === 'todo:design'));
@@ -2752,7 +2757,7 @@ test("browser interactions on desktop and touch screens", async t => {
 
   await browserCase("templates apply fresh checklists on a chosen date, save selections and undo creation", async () => {
     const page=await pageFor({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
-    await page.goto(`${base}/todo-m.html`,{waitUntil:'load'});
+    await page.goto(`${base}/todo-m.html?view=tasks`,{waitUntil:'load'});
     assert.equal(await page.locator('.task-selection-head .workspace-task-shortcuts').count(),0);
     assert.equal(await page.locator('.m-add-bar .workspace-task-shortcuts button').count(),0,'Templates is secondary inside Tools');
     const newTask = page.locator('#m-add-task');
@@ -2796,7 +2801,7 @@ test("browser interactions on desktop and touch screens", async t => {
 
   await browserCase("file preview merges CSV safely, re-imports once and rejects stale or malformed data", async () => {
     const page=await pageFor({viewport:{width:390,height:844},isMobile:true,hasTouch:true});const remote=[];page.on('request',request=>{if(request.url().includes('/api/user/snapshot')&&request.method()==='PUT')remote.push(request.url());});
-    await page.goto(`${base}/todo-m.html`,{waitUntil:'load'});
+    await page.goto(`${base}/todo-m.html?view=tasks`,{waitUntil:'load'});
     await page.evaluate(()=>window.DailySpaceWorkspaceTools.open());
     await page.locator('#workspace-import-format').selectOption('todo');
     const file={name:'tasks.csv',mimeType:'text/csv',buffer:Buffer.from('text,dueDate,dueTime,category,notes\n"A new, useful task",2026-10-14,14:00,Work,"Two lines\nwith detail"')};

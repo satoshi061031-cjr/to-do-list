@@ -92,8 +92,11 @@ window.mountPlannerAgent = function({boardEl, t, scope, title}) {
     if (!same(view,scope()) || !boardEl.querySelector('.planner-ask')) return;
     const ticket = boardToken = {};
     try {
-      const {cards}=await post('planboard',{},view);
+      const {cards}=await post('planboard',{summaries:document.body.classList.contains('project-mode')},view);
       if (boardToken!==ticket) return;
+      if (document.body.classList.contains('project-mode')) {
+        window.dispatchEvent(new CustomEvent('ghostly-bridge-cards',{detail:{owner:view.owner,board:view.board,cards}}));
+      }
       const byId=new Map(cards.map(row=>[row.card,row]));
       for (const node of boardEl.querySelectorAll('.planner-ask')) {
         mark(node,byId.get(node.closest('article').dataset.entryId));
@@ -351,5 +354,5 @@ window.mountPlannerAgent = function({boardEl, t, scope, title}) {
       else refreshBoard();
     }
   });
-  return {sync};
+  return {sync,open};
 };

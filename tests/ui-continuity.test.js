@@ -50,7 +50,7 @@ test('continuity preserves editing, focus and usable opaque surfaces', { timeout
       await page.waitForFunction(() => !document.querySelector('.continuity-title, .continuity-title-target'));
     });
     await t.test(`${width}px ${theme} card toggles retain the card, editor input and keyboard path`, async () => {
-      const page = await pageFor(width, theme); await load(page, 'planner.html');
+      const page = await pageFor(width, theme); await load(page, 'planner.html?view=board');
       const card = page.locator('[data-entry-id=first]');
       await card.locator('.planner-card-face').focus(); await page.keyboard.press('Enter');
       assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Collapse card');
@@ -66,7 +66,7 @@ test('continuity preserves editing, focus and usable opaque surfaces', { timeout
       assert.equal(await page.locator('[data-entry-id=last] .planner-card-face-title').textContent(), 'Card last');
     });
     await t.test(`${width}px ${theme} task panels stay opaque during entry and return drafts`, async () => {
-      const page = await pageFor(width, theme); await load(page, width < 820 ? 'todo-m.html' : 'todo.html');
+      const page = await pageFor(width, theme); await load(page, width < 820 ? 'todo-m.html?view=tasks' : 'todo.html?view=tasks');
       const row = page.locator('#todo-list [data-id=task]');
       const trigger = row.locator(width < 820 ? '.todo-main' : '.task-details-open');
       const panel = page.locator(width < 820 ? '#m-task-editor [role=dialog]' : '.task-desktop-panel');
@@ -88,7 +88,7 @@ test('continuity preserves editing, focus and usable opaque surfaces', { timeout
     });
   }
   await t.test('search and filters preserve click, keyboard and reduced-motion paths', async () => {
-    const page = await pageFor(1280, 'light', 'reduce'); await load(page, 'todo.html');
+    const page = await pageFor(1280, 'light', 'reduce'); await load(page, 'todo.html?view=tasks');
     await page.keyboard.press('ControlOrMeta+k'); const search = page.locator('.workspace-command [role=dialog]');
     await search.waitFor({ state: 'visible' }); assert.ok(await search.locator('input').evaluate(node => node === document.activeElement));
     assert.equal(await search.evaluate(node => node.getAnimations({ subtree: true }).length), 0);
@@ -115,7 +115,7 @@ test('continuity preserves editing, focus and usable opaque surfaces', { timeout
     });
   }
   await t.test('changing reduced-motion preference completes an active container without losing editor focus', async () => {
-    const page = await pageFor(390); await load(page, 'todo-m.html');
+    const page = await pageFor(390); await load(page, 'todo-m.html?view=tasks');
     await page.locator('#todo-list [data-id=task] .todo-main').click();
     await page.locator('#m-task-editor > .continuity-surface').waitFor({ state: 'visible' });
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -124,7 +124,7 @@ test('continuity preserves editing, focus and usable opaque surfaces', { timeout
     await page.keyboard.press('Escape'); await page.locator('#m-task-editor').waitFor({ state: 'hidden' });
   });
   await t.test('phone height changes during return retain the shrinking frame and latest entry position', async () => {
-    const page = await pageFor(390); await load(page, 'todo-m.html');
+    const page = await pageFor(390); await load(page, 'todo-m.html?view=tasks');
     const row = page.locator('#todo-list [data-id=task]');
     await row.locator('.todo-main').click(); await page.waitForFunction(() => !document.querySelector('.continuity-surface'));
     await page.locator('#m-task-close').click();
@@ -137,7 +137,7 @@ test('continuity preserves editing, focus and usable opaque surfaces', { timeout
     await page.locator('#m-task-editor').waitFor({ state: 'hidden' });
   });
   await t.test('returning before entry finishes continues the painted frame, title and scrim without flashing', async () => {
-    const page = await pageFor(390); await load(page, 'todo-m.html');
+    const page = await pageFor(390); await load(page, 'todo-m.html?view=tasks');
     await page.locator('#todo-list [data-id=task] .todo-main').click();
     const before = await page.evaluate(() => {
       const root = document.querySelector('#m-task-editor');
@@ -158,7 +158,7 @@ test('continuity preserves editing, focus and usable opaque surfaces', { timeout
     await page.locator('#m-task-editor').waitFor({ state: 'hidden' });
   });
   await t.test('a removed return entry cannot leave a floating container or hidden title behind', async () => {
-    const page = await pageFor(1280); await load(page, 'todo.html');
+    const page = await pageFor(1280); await load(page, 'todo.html?view=tasks');
     await page.locator('#todo-list [data-id=task] .task-details-open').click(); await page.waitForFunction(() => !document.querySelector('.continuity-surface'));
     await page.keyboard.press('Escape'); await page.locator('.task-desktop-editor > .continuity-surface').waitFor({ state: 'visible' });
     await page.evaluate(() => window.DailySpaceTodo.removeTask('task'));
@@ -170,7 +170,7 @@ test('continuity preserves editing, focus and usable opaque surfaces', { timeout
   }
   for (const width of [390, 1280]) {
     await t.test(`${width}px task button, Back and drag return the full frame to its original row`, async () => {
-      const page = await pageFor(width); await load(page, width < 820 ? 'todo-m.html' : 'todo.html');
+      const page = await pageFor(width); await load(page, width < 820 ? 'todo-m.html?view=tasks' : 'todo.html?view=tasks');
       const row = page.locator('#todo-list [data-id=task]'), trigger = row.locator(width < 820 ? '.todo-main' : '.task-details-open');
       const root = page.locator(width < 820 ? '#m-task-editor' : '.task-desktop-editor'), panel = root.locator('[role=dialog]');
       async function open() { await trigger.click(); await page.waitForFunction(() => !document.querySelector('.continuity-surface, .continuity-title')); }
@@ -199,7 +199,7 @@ test('continuity preserves editing, focus and usable opaque surfaces', { timeout
       let frames = await frameEndpoints(page, '#notes-sheet > .continuity-surface');
       sameBox(frames.first, expanded); sameBox(frames.last, await page.locator('[data-note-id=note-0]').boundingBox());
       await page.waitForFunction(() => !document.querySelector('.continuity-surface, .continuity-retiring'));
-      await load(page, 'planner.html'); const card = page.locator('[data-entry-id=first]');
+      await load(page, 'planner.html?view=board'); const card = page.locator('[data-entry-id=first]');
       await card.locator('.planner-card-face').click(); await page.waitForFunction(() => !document.querySelector('.continuity-surface'));
       const cardExpanded = await card.boundingBox(); await card.locator('.planner-card-toggle').click();
       frames = await frameEndpoints(page, '.planner-cards > .continuity-surface');
@@ -207,7 +207,7 @@ test('continuity preserves editing, focus and usable opaque surfaces', { timeout
       await page.waitForFunction(() => !document.querySelector('.continuity-surface')); assert.ok(await card.locator('.planner-card-face').evaluate(node => getComputedStyle(node).opacity === '1'));
     });
     await t.test(`${width}px filter returns to its actual trigger`, async () => {
-      const page = await pageFor(width); await load(page, width < 820 ? 'todo-m.html' : 'todo.html');
+      const page = await pageFor(width); await load(page, width < 820 ? 'todo-m.html?view=tasks' : 'todo.html?view=tasks');
       await openHomeTools(page); const trigger = page.locator('[data-task-filters-open]'); await trigger.click();
       await page.waitForFunction(() => !document.querySelector('.continuity-surface'));
       const root = page.locator('#surface-task-filters'), expanded = await root.locator('[role=dialog]').boundingBox();

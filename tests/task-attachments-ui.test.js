@@ -37,7 +37,7 @@ test('task attachments: guests cannot upload; signed-in uploads save with the ta
       const now = new Date(), today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
       localStorage.setItem('todo-app-v2', JSON.stringify({ categories: [], todos: [{ id: 'a', text: 'File the tax return', completed: false, dueDate: today, dueTime: null, createdAt: 1 }] }));
     }, { signedIn, language });
-    await page.goto(`${base}/todo.html`, { waitUntil: 'load' });
+    await page.goto(`${base}/todo.html?view=tasks`, { waitUntil: 'load' });
     await page.locator('#todo-list [data-id="a"] .task-details-open').click();
     return { page, errors, panel: page.locator('.task-desktop-panel') };
   }

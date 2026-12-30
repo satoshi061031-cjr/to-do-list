@@ -96,7 +96,7 @@
     }
 
     async function change(method) {
-      if (owner() === 'guest') { document.querySelector('.sidebar-auth-entry')?.click(); return; }
+      if (owner() === 'guest') { root.querySelector('dialog[open]')?.close(); document.querySelector('.sidebar-auth-entry')?.click(); return; }
       if (busy || !usable() || !loaded) return;
       const seq = ++generation;
       busy = true; notice = ''; clearReveal(); render();
@@ -171,7 +171,7 @@
       root.querySelectorAll('[data-connect-label-en]').forEach(el => el.setAttribute('aria-label', t(el.dataset.connectLabelEn, el.dataset.connectLabelZh)));
       const member = owner() !== 'guest';
       state.textContent = !member ? t('Sign in to use', '登录后可用') : shown?.verification === 'ok' ? t('Verified', '已生效')
-        : loaded && keyId ? t('Registered', '已登记') : loaded ? t('Off', '未开启') : '';
+        : loaded && keyId ? t('Registered', '已登记') : loaded ? t('Off', '未开启') : t('Tasks, expenses and reminders', '待办、记账与日程提醒');
       create.disabled = busy || !ready() || (member && !loaded);
       create.textContent = !member ? t('Sign in', '登录') : keyId ? t('Replace key', '更换密钥') : t('Create key', '生成密钥');
       revoke.hidden = !loaded || !keyId; revoke.disabled = busy || !usable();
@@ -180,7 +180,12 @@
       status.classList.toggle('is-error', notice === 'error' || shown?.verification === 'failed');
     };
 
-    root.addEventListener('toggle', () => { if (root.open) void load(); });
+    function conceal() {
+      ++generation; busy = false; loaded = false; notice = '';
+      clearReveal(); render();
+    }
+    root.addEventListener('toggle', () => { if (root.open) void load(); else conceal(); });
+    window.addEventListener('pagehide', conceal);
     window.addEventListener('focus', load);
     for (const event of ['daily-space-auth-updated', 'daily-space-user-sync-updated', 'daily-space-locale-changed']) {
       window.addEventListener(event, render);

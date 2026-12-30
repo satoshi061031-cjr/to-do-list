@@ -1,7 +1,8 @@
 // Horizontal paging between adjacent phone dock sections. Only the active page runs.
 (() => {
-  const routes = ['todo-m.html', 'calendar.html', 'tally.html', 'tools.html'];
-  const source = location.pathname.split('/').pop();
+  const routes = ['todo-m.html', 'todo-m.html?view=tasks', 'planner.html', 'tools.html'];
+  const file = location.pathname.split('/').pop();
+  const source=file==='todo-m.html' && !document.body.classList.contains('conversation-home') ? routes[1] : file;
   const index = routes.indexOf(source);
   if (index === -1) return;
   const phone = matchMedia('(max-width: 819px)');
@@ -18,7 +19,7 @@
   window.addEventListener('load', () => {
     function warm() {
       const network = navigator.connection;
-      if (!phone.matches || document.hidden || !navigator.onLine || network?.saveData ||
+      if (index === 0 || !phone.matches || document.hidden || !navigator.onLine || network?.saveData ||
           /2g$/.test(network?.effectiveType) || !/^https?:$/.test(location.protocol)) return;
       const template = document.getElementById('phone-neighbors');
       if (!template) return;
@@ -79,72 +80,46 @@
   function previewPane(route, initialX = 0) {
     const pane = document.createElement('div');
     pane.className = 'phone-swipe-preview';
-    const showCalendar = route === 'calendar.html';
-    if (route === 'todo-m.html') pane.classList.add('phone-swipe-home');
-    pane.dataset.previewPage = route.split('.')[0];
+
+    if (route === routes[1]) pane.classList.add('phone-swipe-home');
+    pane.dataset.previewPage = route===routes[1]?'tasks':route.split('.')[0];
     if (initialX) pane.dataset.leadingEdge = initialX > 0 ? 'left' : 'right';
     pane.style.translate = initialX + 'px';
     pane.inert = true;
     pane.setAttribute('aria-hidden', 'true');
     const t = (en, zh) => window.DailySpaceI18n.t(en, zh);
-    const locale = window.DailySpaceI18n.localeTag();
+
     function line(tag, value) {
       const el = document.createElement(tag);
       el.textContent = value;
       pane.append(el);
       return el;
     }
-    if (route === 'tally.html') {
-      line('h1', t('Tally', '记账'));
-      line('div', '').className = 'phone-swipe-period';
-      line('div', '').className = 'phone-swipe-ledger-switch';
-      line('div', '').className = 'phone-swipe-ledger-total';
-      line('h2', t('Transactions', '交易记录'));
-      for (let i = 0; i < 3; i++) line('div', '').className = 'phone-swipe-record';
-    } else if (route === 'tools.html') {
-      line('h1', t('Toolbox', '工具箱'));
-      line('h2', t('Tools', '工具'));
-      for (const label of [t('Notes', '笔记'), t('Focus', '专注'), t('Task templates', '任务模板')]) {
-        line('div', label).className = 'phone-swipe-tool';
-      }
+    if (route===routes[0]) {
+      const center=line('div','');
+      center.className='phone-swipe-chat';
+      center.innerHTML=window.DayflyGhost.outline;
+      center.append('ghostly');
+    } else if (route===routes[1]) {
+      const locale=window.DailySpaceI18n.localeTag();
+      const brand=line('header','');
+      brand.className='phone-daily-brand';
+      const wordmark=document.createElement('strong');
+      wordmark.textContent=t('Tasks','任务');
+      brand.append(wordmark);
+      const hero=line('div','');
+      hero.className='editorial-hero';
+      const date=document.createElement('time'), caption=document.createElement('span');
+      date.textContent=new Date().toLocaleDateString(locale,{month:'long',day:'numeric'});
+      caption.textContent=new Date().toLocaleDateString(locale,{weekday:'short'});
+      hero.append(date,caption);
+      for(let i=0;i<3;i++) line('div','').className='phone-swipe-record';
     } else {
-      if (showCalendar) line('h1', t('Calendar', '日历'));
-      else {
-        const brand = line('header', '');
-        brand.className = 'phone-daily-brand';
-        const wordmark = document.createElement('strong');
-        wordmark.textContent = 'ghostly';
-        brand.append(wordmark);
-      }
-      if (showCalendar) line('time', new Intl.DateTimeFormat(locale, { weekday: showCalendar ? 'long' : 'short', month: 'long', day: 'numeric' }).format(new Date()));
-      if (showCalendar) {
-        const strip = line('div', '');
-        strip.className = 'phone-swipe-week';
-        const now = new Date();
-        const monday = now.getDate() - (now.getDay() + 6) % 7;
-        const format = new Intl.DateTimeFormat(locale, { weekday: 'narrow' });
-        for (let i = 0; i < 7; i++) {
-          const date = new Date(now.getFullYear(), now.getMonth(), monday + i);
-          const cell = document.createElement('span');
-          const day = document.createElement('b');
-          day.textContent = date.getDate();
-          cell.append(format.format(date), day);
-          if (i === (now.getDay() + 6) % 7) cell.className = 'is-today';
-          strip.append(cell);
-        }
-        line('h2', t('Today', '今天'));
-        line('p', t('Tasks', '待办') + ' · ' + window.DailySpaceLoop.getTodayStats().dueTodayTotal);
-        for (let i = 0; i < 2; i++) line('div', '').className = 'phone-swipe-record';
-      } else {
-        const hero = line('div', '');
-        hero.className = 'editorial-hero';
-        const date = document.createElement('time');
-        date.textContent = new Date().toLocaleDateString(locale,{month:'long',day:'numeric'});
-        const caption = document.createElement('span');
-        caption.textContent = new Date().toLocaleDateString(locale,{weekday:'short'});
-        hero.append(date, caption);
-
-      }
+      const projects=route===routes[2];
+      line('h1',projects?t('Projects','项目'):t('More','更多'));
+      const labels=projects ? [t('In progress','协作中'),t('Queue','待认领'),t('Accepted','已验收')] :
+        [t('Calendar','日历'),t('Tally','记账'),t('Notes','笔记')];
+      for(const label of labels) line('div',label).className='phone-swipe-tool';
     }
     const frame = document.createElement('div');
     frame.className = 'phone-swipe-window';
@@ -163,7 +138,7 @@
   if (arrivalOwner && !reduced.matches) {
     try { cover = previewPane(source).parentElement; } catch { clearCover(); }
   }
-  // Stagger initialization behind the Home or Calendar cover. Keep the
+  // Stagger initialization behind the Home or Tasks cover. Keep the
   // dashboard and its planning controls together, before peripheral tools.
   const stages = cover && index <= 1 && phone.matches
     ? { dashboard: 'dayfly-arrival-dashboard', tools: 'dayfly-arrival-tools' } : null;

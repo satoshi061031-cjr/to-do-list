@@ -1522,6 +1522,7 @@
   }
 
   function syncTodoHash() {
+    if (document.body.classList.contains("conversation-home")) return;
     // A temporary surface owns its own history entry. Changing that entry's
     // fragment would turn closing it into a second navigation action.
     const sheet = history.state?.workspaceSheet;
@@ -2649,7 +2650,7 @@
   applyTodoView(restoringView);
   renderCategorySidebar();
   viewReady = true;
-  bootBatch = isMobileTodoPage() && !restoringView?.scroll && !location.search &&
+  bootBatch = isMobileTodoPage() && !restoringView?.scroll && (!location.search || location.search === "?view=tasks") &&
     (!location.hash || location.hash === "#today");
   if (!bootBatch || restoringView) render();
   refreshAssignedForLoop();

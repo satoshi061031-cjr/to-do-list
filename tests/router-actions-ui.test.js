@@ -43,7 +43,7 @@ test('Router binds consent to one unchanged task, in device and cloud modes', { 
         { id: 'E', text: '还书', completed: true, completedAt: Date.now() },
       ] }));
     }, device);
-    await page.goto(fx.base + '/todo-m.html');
+    await page.goto(fx.base + '/todo-m.html?view=tasks');
     await page.tap('.home-chat-open');
     if (device) await page.getByRole('button', { name: '开启 Groq' }).waitFor();
     else await page.getByText('Groq · 待验证').waitFor();

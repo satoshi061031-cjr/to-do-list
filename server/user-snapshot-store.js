@@ -10,6 +10,7 @@ const {
 
 const MAX_SNAPSHOT_BYTES = 1024 * 1024;
 const ALLOWED_SNAPSHOT_KEYS = new Set([
+  require("./project-mcp").KEY,
   require("./day-plan").KEY,
   require("./travel-plan").KEY,
   "todo-app-v2",

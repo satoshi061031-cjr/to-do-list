@@ -64,6 +64,14 @@ function createPlannerBridge(db,{now,invalid,uuid,online}) {
     if(op==='planboard' && typeof board==='string' && /^[\w.:-]{1,128}$/.test(board)){
       const cards=db.prepare(`SELECT card,state,runId FROM planner_runs WHERE rowid IN
         (SELECT max(rowid) FROM planner_runs WHERE owner=? AND board=? AND state!='forgotten' GROUP BY card)`).all(owner,board);
+      if (b.summaries===true) {
+        const find=db.prepare('SELECT started,finished,reply,files,tests FROM planner_runs WHERE owner=? AND board=? AND card=? AND runId=?');
+        for(const card of cards) {
+          const row=find.get(owner,board,card.card,card.runId);
+          Object.assign(card,{started:row.started,finished:row.finished,reply:row.reply?.slice(0,240),
+            files:JSON.parse(row.files||'[]'),tests:JSON.parse(row.tests||'[]')});
+        }
+      }
       return {owner,cards};
     }
     if(![board,card].every(s=>typeof s==='string'&&/^[\w.:-]{1,128}$/.test(s))) invalid();

@@ -32,7 +32,7 @@ test('task focus and recorded weekly review on phone and desktop', { timeout: 12
         { id: 'legacy-task', text: 'Legacy completion', dueDate: day(0), completed: true },
       ] }));
     });
-    await page.goto(`${base}/${viewport.width < 820 ? 'todo-m.html' : 'todo.html'}`, { waitUntil: 'load' });
+    await page.goto(`${base}/${viewport.width < 820 ? 'todo-m.html?view=tasks' : 'todo.html?view=tasks'}`, { waitUntil: 'load' });
     await page.waitForFunction(() => Boolean(window.DailySpaceFocus));
     return page;
   }

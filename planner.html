@@ -51,9 +51,17 @@
     <link rel="stylesheet" href="interaction-feedback.css" />
     <link rel="stylesheet" href="quiet-editorial.css" />
     <link rel="stylesheet" href="pure-paper.css" />
+    <link rel="stylesheet" href="project-collab.css" />
   </head>
   <body class="planner-page planner-kanban">
     <script>/* Apply the page-shell classes bento-rail.js will add, before first paint, so nothing jumps. */(function(b){b.classList.add("has-bento-rail");b.classList.toggle("has-mobile-dock",b.classList.contains("todo-mobile")||matchMedia("(max-width: 819px)").matches)})(document.body)</script>
+    <template id="phone-neighbors">
+      <link rel="prefetch" as="script" href="app.js" />
+      <link rel="prefetch" as="style" href="todo-mobile.css" />
+      <link rel="prefetch" as="script" href="toolbox-page.js" />
+      <link rel="prefetch" as="style" href="toolbox-page.css" />
+    </template>
+    <script src="phone-page-swipe.js"></script>
     <button type="button" class="sidebar-trigger" id="sidebar-trigger" aria-controls="sidebar" aria-expanded="false">
       Menu
     </button>
@@ -81,7 +89,8 @@
           <div class="planner-shell">
             <header class="planner-header">
               <div class="planner-heading-row workspace-page-header" data-page-header>
-                <div><h1 class="workspace-page-title">Projects</h1></div>
+                <div><h1 class="workspace-page-title">Projects</h1><p id="project-intro" data-i18n-ignore></p></div>
+                <button id="project-access" type="button" hidden data-i18n-ignore></button>
                 <div class="planner-heading-actions page-action-cluster">
                   <details class="workspace-page-menu" id="planner-tools" data-page-menu>
                     <summary class="workspace-icon-button" aria-label="More options">
@@ -283,6 +292,7 @@
               <nav class="planner-status-strip" id="planner-status-strip" aria-label="Board columns" hidden></nav>
             </header>
 
+            <div id="collaboration" hidden data-i18n-ignore></div>
             <div class="planner-board-scroll">
               <div class="planner-board-empty" id="planner-board-empty" hidden>
                 <p class="planner-board-empty-title" id="planner-board-empty-title">No columns yet</p>
@@ -307,11 +317,13 @@
     <script src="agent-router.js"></script>
     <script src="quick-task.js"></script>
     <script src="home-agent.js"></script>
+    <script src="project-access.js"></script>
     <script src="agent-ui.js"></script>
     <script src="workspace-tools.js"></script>
     <script src="teamwork.js"></script>
     <script src="bridge-intent.js"></script>
     <script src="planner-agent.js"></script>
+    <script src="project-collab.js"></script>
     <script src="planner.js"></script>
     <script src="toolbox-tasks.js"></script>
     <script src="focus-workbench.js"></script>

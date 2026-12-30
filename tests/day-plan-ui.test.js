@@ -13,7 +13,7 @@ test('MCP draft reaches the signed-in phone; discuss, revise, confirm, see calen
   }, f.user);
   const page = await context.newPage(); page.setDefaultTimeout(10000);
   await page.route('https://**/*', route => route.abort());
-  await page.goto(f.base + '/todo-m.html');
+  await page.goto(f.base + '/todo-m.html?view=tasks');
   await page.waitForFunction(() => document.documentElement.dataset.workspaceOwner === 'preview@example.test');
   const request = { request_id: 'phone-demo', task_ids: ['report'], earliest: '13:00', duration_minutes: 45 };
   const plan = await f.call('propose_day_plan', request);
@@ -34,7 +34,7 @@ test('MCP draft reaches the signed-in phone; discuss, revise, confirm, see calen
   assert.equal((await f.call('list_events', { from: f.date, to: f.date })).events.filter(e => e.id === 'report' && e.start_time === '16:00').length, 1);
   await page.goto(f.base + '/calendar.html');
   await page.waitForFunction(() => JSON.parse(localStorage.getItem('todo-app-v2')).todos.find(t => t.id === 'report').plannedTime === '16:00');
-  await page.goto(f.base + '/todo-m.html');
+  await page.goto(f.base + '/todo-m.html?view=tasks');
   await card.locator('summary').click(); await action.click();
   await page.waitForFunction(() => document.querySelector('.phone-day-plan summary strong')?.textContent.includes('已撤销'));
   assert.ok(!(await f.call('list_events', { from: f.date, to: f.date })).events.some(e => e.id === 'report'));
@@ -66,7 +66,7 @@ test('MCP draft reaches the signed-in phone; discuss, revise, confirm, see calen
   const guest = await browser.newContext({ serviceWorkers:'block', viewport:{width:390,height:844} });
   const guestPage = await guest.newPage(); let requests = 0;
   guestPage.on('request', r => { if (r.url().endsWith('/api/user/day-plan')) requests++; });
-  await guestPage.goto(f.base + '/todo-m.html'); await guestPage.locator('.phone-daily-brand').waitFor();
+  await guestPage.goto(f.base + '/todo-m.html?view=tasks'); await guestPage.locator('.phone-daily-brand').waitFor();
   assert.equal(await guestPage.locator('.phone-day-plan').isVisible(), false); assert.equal(requests, 0);
   await guest.close();
   const url = f.base + '/api/user/day-plan';

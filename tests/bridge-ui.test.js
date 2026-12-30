@@ -100,14 +100,18 @@ test('Home routes personal commands and Mac tasks separately on desktop and phon
     await page.route('https://**/*',r=>r.abort());
     await page.route('**/api/agent/status',r=>r.fulfill({json:{configured:false}}));
     await page.route('**/api/agent',r=>{errors.push('unexpected provider fallback');return r.abort();});
-    await page.goto(f.base+(mobile?'/todo-m.html':'/todo.html'));
+    await page.goto(f.base+(mobile?'/todo-m.html':'/todo.html')+(id==='c'?'':'?view=tasks'));
     const say=async text=>{
       await page.fill('.todo-agent-input',text);
       await page.click('.todo-agent-send');
       await page.waitForFunction(()=>!document.querySelector('.todo-agent-send').disabled);
     };
     const prompt='Codex 帮我整理 '+id;
-    if(mobile){
+    if(id==='c'){
+      await page.fill('#chat-start input',prompt);
+      await page.locator('#conversation-home .home-mac-destination').waitFor();
+      await page.press('#chat-start input','Enter');
+    }else if(mobile){
       await page.tap('.home-chat-open');
       await page.fill('.todo-agent-input',prompt);
       await page.locator('.home-mac-destination').waitFor();
@@ -124,6 +128,11 @@ test('Home routes personal commands and Mac tasks separately on desktop and phon
     const text=await page.locator('#todo-agent-messages').innerText();
     assert.doesNotMatch(text,new RegExp((id==='a'?'b':'a')+'-private-reply'));
     assert.equal(await page.locator('[data-mac-turn] strong').evaluate(el=>el.getBoundingClientRect().bottom<=el.nextElementSibling.getBoundingClientRect().top),true);
+    if(id==='c'){
+      assert.equal((await post('state')).jobs.length,1);
+      assert.doesNotMatch(await page.evaluate(()=>JSON.stringify(sessionStorage)),/private-reply|Codex 帮我整理/);
+      return;
+    }
     await say('明天 15:00 提醒我跑测试');
     await page.click('.home-commit');
     await page.locator('.home-undo').waitFor();
@@ -148,6 +157,7 @@ test('Home routes personal commands and Mac tasks separately on desktop and phon
     assert.equal(await page.inputValue('.todo-agent-input'),'');
   }
   await Promise.all([exercise(true,'a'),exercise(false,'b')]);
+  await exercise(true,'c');
   assert.deepEqual(errors,[]);
 });
 
@@ -188,7 +198,7 @@ test('Home separates project and text chat, refuses ambiguous continuation and k
   page.on('request',req=>{if(req.url().endsWith('/api/bridge/phone/send')) sends.push(req.postDataJSON());});
   await page.route('https://**/*',r=>r.abort());
   await page.route('**/api/agent/status',r=>r.fulfill({json:{configured:false}}));
-  await page.goto(f.base+'/todo-m.html');
+  await page.goto(f.base+'/todo-m.html?view=tasks');
   await page.tap('.home-chat-open');
   async function submit(message){
     await page.fill('.todo-agent-input',message);
@@ -216,7 +226,7 @@ test('Home separates project and text chat, refuses ambiguous continuation and k
   second.setDefaultTimeout(9000);
   await second.route('**/*',r=>new URL(r.request().url()).origin===f.base?r.continue():r.abort());
   await second.route('**/api/agent/status',r=>r.fulfill({json:{configured:false}}));
-  await second.goto(f.base+'/todo-m.html');
+  await second.goto(f.base+'/todo-m.html?view=tasks');
   await second.tap('.home-chat-open');
   await second.fill('.todo-agent-input','Codex 整理另一份方案');
   await second.tap('.todo-agent-send');

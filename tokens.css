@@ -8,10 +8,10 @@
   --palette-on-tertiary: #171717;
   --palette-tertiary-deep: #c9a91c;
   --palette-neutral: #faf9f6;
-  --palette-surface: #f1efea;
+  --palette-surface: #f3f1ec;
   --palette-panel: #ffffff;
-  --palette-surface-dark: #1b1e27;
-  --palette-panel-dark: #1b1e27;
+  --palette-surface-dark: #181b22;
+  --palette-panel-dark: #181b22;
   --palette-command-dark: #191c24;
   --palette-neutral-dark: #111318;
   --palette-overlay-ink: #000000;
@@ -24,7 +24,7 @@
   --palette-text-dark: #eceff6;
   --palette-muted-dark: #7c8292;
   --palette-text: #1b1e26;
-  --palette-accent-soft: #f1efea;
+  --palette-accent-soft: #f3f1ec;
   --palette-danger: #b85245;
   --palette-success: #5a6b58;
   --palette-dock-dark: #14171f;

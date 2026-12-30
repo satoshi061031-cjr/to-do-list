@@ -174,3 +174,31 @@
   & .bridge-log > div:nth-child(odd) {margin-left:auto;width:fit-content;background:var(--surface-soft);border-radius:var(--radius-sm)}
   & [role=alert]:empty {display:none}
 }
+
+/* Credentials and device pairing are shown only on demand. */
+#connections [data-tool=projectAccess] {grid-column:1/-1}
+.toolbox-shell :is(.toolbox-card,.toolbox-connect) {
+  background:var(--surface); border:0; box-shadow:none;
+}
+.toolbox-shell .toolbox-card:hover,.toolbox-shell .toolbox-connect > summary:hover {background:var(--hover)}
+.toolbox-shell .toolbox-connect-reveal {border:0}
+dialog.connection-sheet {
+  position:fixed; inset:0 0 0 auto; margin:0; width:min(420px,100vw); height:100dvh;
+  max-width:100vw; max-height:100dvh; box-sizing:border-box; border:0; border-radius:0;
+  background:var(--surface); color:var(--text); box-shadow:none; overflow-y:auto;
+  overscroll-behavior:contain; padding:0 0 var(--safe-bottom,0px);
+}
+dialog.connection-sheet::backdrop {background:color-mix(in srgb,var(--overlay-ink) 12%,transparent)}
+dialog.connection-sheet header {
+  display:flex; align-items:center; justify-content:space-between; gap:var(--space-sm);
+  padding:calc(var(--safe-top,0px) + var(--space-md)) var(--space-md) var(--space-lg);
+}
+dialog.connection-sheet h2 {font:550 var(--type-title-size)/1.35 var(--font-ui); margin:0}
+dialog.connection-sheet header button {flex:none; padding:0; font-size:var(--type-title-size)}
+dialog.connection-sheet button:not([data-connect-primary]),dialog.connection-sheet :is(input,textarea,select) {background:var(--bg);border:0}
+dialog.connection-sheet .toolbox-connect-body {grid-template-columns:minmax(0,1fr)}
+@media (prefers-reduced-motion:no-preference) {
+  dialog.connection-sheet[open] {animation:connection-in var(--motion-slow) ease-out}
+  @keyframes connection-in {from {translate:100% 0} to {translate:0 0}}
+}
+#connections {scroll-margin-block-start:14rem}

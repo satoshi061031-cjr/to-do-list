@@ -26,7 +26,7 @@ test('record recovery on phone preserves newer data, catches conflicts and close
     const today = new Date(), day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
     localStorage.setItem('todo-app-v2', JSON.stringify({ todos: [{ id: 'history-task', text: 'Original title', completed: false, dueDate: day, dueTime: null, categoryId: null }, { id: 'other-task', text: 'Keep this task', completed: false, dueDate: day, dueTime: null, categoryId: null }], categories: [] }));
   });
-  await page.goto(`${base}/todo-m.html`, { waitUntil: 'load' });
+  await page.goto(`${base}/todo-m.html?view=tasks`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.DailySpaceHistory?.ready());
   const state = () => page.evaluate(() => JSON.parse(localStorage.getItem('todo-app-v2')));
   const edit = text => page.evaluate(text => { const item = window.DailySpaceTodo.getTasks().find(task => task.id === 'history-task'); return window.DailySpaceTodo.saveTask({ ...item, text }, item.id); }, text);

@@ -29,7 +29,19 @@ for (const device of [true,false]) test('Local first, Groq for ambiguous input �
     localStorage.setItem(prefix+'tally-book-v1',JSON.stringify({baseCurrency:'CNY',records:[]}));
     localStorage.setItem(prefix+'todo-app-v2',JSON.stringify({categories:[],todos:[{id:'secret',text:'private item'}]}));
   },device);
-  await page.goto(fx.base+(device?'/todo-m.html':'/todo.html'));
+  if (device) {
+    await page.goto(fx.base+'/todo-m.html');
+    await page.fill('#chat-start input','今天有什么安排');
+    await page.tap('#chat-start button');
+    const consent=page.getByRole('button',{name:'开启 Groq'});
+    await consent.waitFor();
+    assert.ok((await consent.boundingBox()).height>=44);
+    page.once('dialog',d=>d.dismiss());
+    await consent.click();
+    assert.equal(requests.length,0);
+    assert.equal(fx.callCount(),0);
+  }
+  await page.goto(fx.base+(device?'/todo-m.html?view=tasks':'/todo.html?view=tasks'));
   const open=()=>page.locator(device?'.home-chat-open':'[data-workspace-agent]').first().click();
   await open();
   const button=page.locator('.agent-service-link');
@@ -184,7 +196,7 @@ test('Home scopes requests before POST, preserves retries and never executes a f
     ]}));
     localStorage.setItem('tally-book-v1',JSON.stringify({baseCurrency:'CNY',records:[{id:'hidden',date:'2026-12-16',amount:2}]}));
   });
-  await page.goto(fx.base+'/todo-m.html');
+  await page.goto(fx.base+'/todo-m.html?view=tasks');
   await page.tap('.home-chat-open');
   await page.getByText('Groq · 待验证').waitFor();
   const send = async text => {
@@ -272,7 +284,7 @@ test('desktop command bar blocks unsafe fallthrough and checks Groq candidates b
       {id:'shared',date:'2026-12-15',category:'餐饮',currency:'CNY',amount:200,scope:'shared'},
     ]}));
   });
-  await page.goto(fx.base+'/todo.html');
+  await page.goto(fx.base+'/todo.html?view=tasks');
   const read=()=>page.evaluate(()=>['calendar-app-v1','todo-app-v2','tally-book-v1','dayfly-notes-v1'].map(k=>localStorage.getItem(k)));
   const before=await read();
   await page.fill('#todo-input','明天25点半提醒我开会');

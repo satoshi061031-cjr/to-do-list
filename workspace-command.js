@@ -20,7 +20,7 @@
     if (command === 'notes') { if (page() !== 'notes.html' || !window.DailySpaceNotes?.open) return false; const opened = window.DailySpaceNotes.open(null, { list: true });
       if (opened) document.querySelector('.note-capture textarea')?.focus({preventScroll:true});
       return opened !== false; }
-    if (!onTodo() || !window.DailySpaceTodo) return false;
+    if (document.body.classList.contains("conversation-home") || !onTodo() || !window.DailySpaceTodo) return false;
     if (command === 'templates') { if (!window.DailySpaceWorkspaceTools?.openTemplates) return false; window.DailySpaceWorkspaceTools.openTemplates(); return true; }
     if (command === 'new-task') {
       if (document.body.classList.contains('todo-mobile')) {

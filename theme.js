@@ -438,7 +438,7 @@
     if (locked && areas.some(area => area.contains(document.activeElement))) gate.querySelector('[data-workspace-gate-retry]').focus({ preventScroll: true });
   }
 
-  const DEFAULT_APP_PATH = "/todo.html#today";
+  const DEFAULT_APP_PATH = "/todo.html";
 
   function isWelcomePath(pathname) {
     return /\/(?:index\.html)?$/.test(pathname || "/");
@@ -2831,7 +2831,9 @@
     const row = document.createElement('div'); row.className = 'workspace-save-status'; row.dataset.i18nIgnore = '';
     const label = document.createElement('span'); label.setAttribute('role','status'); label.setAttribute('aria-live','polite');
     const retry = document.createElement('button'); retry.type = 'button'; retry.hidden = true; row.append(label,retry); header.after(row);
-    if (header.matches('.m-top, .today-hero')) {
+    const home = document.querySelector('body.conversation-home #conversation-home');
+    if (home) home.append(row);
+    else if (header.matches('.m-top, .today-hero')) {
       const heading = document.createElement('div'); heading.className = 'today-heading';
       header.before(heading); heading.append(header, row);
     }
@@ -2842,7 +2844,7 @@
       retry.hidden = true; row.hidden = !user && !localSave && userSnapshotStatus !== 'storage-error'; row.inert = row.hidden;
       // Keep the short device acknowledgement in the phone masthead. Errors,
       // reconnect and other cloud status messages need a full line for actions.
-      if (header.matches('.m-top')) {
+      if (!home && header.matches('.m-top')) {
         const inline = !user && localSave && userSnapshotStatus !== 'storage-error';
         if (inline && row.parentNode !== header) header.querySelector('.page-action-cluster')?.before(row);
         if (!inline && row.parentNode === header) header.parentNode.append(row);
@@ -2864,6 +2866,11 @@
       else if (userSnapshotStatus === 'syncing') label.textContent=t('Saved locally · syncing…','已保存到本机 · 正在同步…');
       else if (dirty) { label.textContent=t('Saved locally · waiting to sync','已保存到本机 · 等待同步'); if(userSnapshotStatus==='ok')schedule(); }
       else label.textContent=t('Synced to cloud','已同步到云端');
+      if (home) {
+        row.hidden = retry.hidden && !(user && (userSnapshotStatus === 'offline' || !isBrowserOnline()));
+        row.inert = row.hidden;
+      }
+      row.toggleAttribute('data-settled', !dirty && isBrowserOnline() && userSnapshotStatus === 'ok');
     }
     retry.addEventListener('click',()=>{if(['conflict','too-large'].includes(userSnapshotStatus))document.querySelector('.sidebar-auth-entry')?.click();else if(userSnapshotStatus==='storage-error'&&!currentUserId()){stopUserSnapshotSync();render();}else if(userSnapshotStatus==='auth-required')window.DailySpaceAuth.startGoogleSignIn().catch(()=>{label.textContent=t('Could not open sign-in. Please try again.','暂时无法打开登录，请重试。');});else { userSnapshotTick(true).then(render); }});
     window.addEventListener('daily-space-agent-data-updated',event=>{if(event.detail?.source==='cloud-sync')return;localSave=true;render();schedule();});

@@ -24,7 +24,7 @@ test('Inbox, daily priorities and named views use the existing task records on p
         { id: 'legacy-done', text: 'Old completed task', completed: true, dueDate: today },
       ] }));
     });
-    await page.goto(`${base}/${mobile ? 'todo-m.html' : 'todo.html'}`, { waitUntil: 'load' });
+    await page.goto(`${base}/${mobile ? 'todo-m.html?view=tasks' : 'todo.html?view=tasks'}`, { waitUntil: 'load' });
     await openHomeTools(page); return page;
   }
 
@@ -113,7 +113,7 @@ test('Inbox, daily priorities and named views use the existing task records on p
   for (const mobile of [true, false]) await t.test(`${mobile ? 'phone' : 'desktop'} Guest tabs refresh live records and preserve drafts with explicit same-field conflict choices`, async () => {
     const page = await pageFor(mobile), other = await page.context().newPage(); other.setDefaultTimeout(6000);
     other.on('pageerror', error => errors.push(error.message)); await other.route('https://**/*', route => route.abort());
-    await other.goto(`${base}/${mobile ? 'todo-m.html' : 'todo.html'}`, { waitUntil: 'load' });
+    await other.goto(`${base}/${mobile ? 'todo-m.html?view=tasks' : 'todo.html?view=tasks'}`, { waitUntil: 'load' });
     // The second tab simulates background writes. Interact with the visible editing tab.
     await page.bringToFront();
     const openTask = async id => {

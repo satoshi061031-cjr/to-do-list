@@ -8,7 +8,7 @@ test('router V1 isolates device capture and scopes cloud analysis at both networ
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/usr/bin/chromium',
     args:process.env.CHROMIUM_NO_SANDBOX==='1'?['--no-sandbox']:[]});
   t.after(()=>browser.close());
-  async function workspace(device,account,path='/todo-m.html') {
+  async function workspace(device,account,path='/todo-m.html?view=tasks') {
     const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
     page.setDefaultTimeout(6000);
     await page.clock.setFixedTime(new Date(2026,11,16,11,12,56));
@@ -222,7 +222,7 @@ test('router V1 isolates device capture and scopes cloud analysis at both networ
   await t.test('MCP checks the signed-in owner and discards a pending reply on account change',async()=>{
     const a='a@example.test',b='b@example.test';
     for (const account of [undefined,b,a]) {
-      const {page,send,errors}=await workspace(false,account,account===b?'/calendar.html':'/todo-m.html');
+      const {page,send,errors}=await workspace(false,account,account===b?'/calendar.html':'/todo-m.html?view=tasks');
       if (account===b) {
         const total=await send('今天花了多少钱');
         assert.equal(total.result,'answered');

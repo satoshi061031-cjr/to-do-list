@@ -59,10 +59,15 @@
     <link rel="stylesheet" href="ai-home.css" />
   </head>
   <body class="todo-mobile todo-loop todo-agent-page">
+    <script>
+      if (!new URLSearchParams(location.search).has('focus') && !new URLSearchParams(location.search).has('command') &&
+          new URLSearchParams(location.search).get('view') !== 'tasks' && !['#today','#assigned','#related','#inbox'].includes(location.hash))
+        document.body.classList.add('conversation-home');
+    </script>
     <script>/* Apply the page-shell classes bento-rail.js will add, before first paint, so nothing jumps. */(function(b){b.classList.add("has-bento-rail");b.classList.toggle("has-mobile-dock",b.classList.contains("todo-mobile")||matchMedia("(max-width: 819px)").matches)})(document.body)</script>
     <template id="phone-neighbors">
-      <link rel="prefetch" as="script" href="calendar.js" />
-      <link rel="prefetch" as="style" href="calendar.css" />
+      <link rel="prefetch" as="script" href="planner.js" />
+      <link rel="prefetch" as="style" href="planner.css" />
     </template>
     <script src="phone-page-swipe.js"></script>
     <button type="button" class="sidebar-trigger" id="sidebar-trigger" aria-controls="sidebar" aria-expanded="false">
@@ -109,6 +114,16 @@
       </aside>
 
       <main class="main-area">
+        <section id="conversation-home" hidden data-i18n-ignore>
+          <div class="chat-mark" aria-hidden="true"></div>
+          <h1 id="chat-greeting"></h1>
+          <nav id="chat-glance"></nav>
+          <form id="chat-start" autocomplete="off">
+            <input maxlength="2000" enterkeyhint="send" required />
+            <button type="submit" disabled><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V4m-6 6 6-6 6 6"/></svg></button>
+          </form>
+          <div id="chat-suggestions"></div>
+        </section>
         <div class="app m-shell">
           <header class="m-top workspace-page-header" id="m-top" data-page-header>
             <div class="m-top-copy">
@@ -379,6 +394,7 @@
     <script src="bridge-intent.js"></script>
     <script src="home-bridge.js"></script>
     <script src="home-agent.js"></script>
+    <script src="project-access.js"></script>
     <script src="agent-ui.js"></script>
     <script src="workspace-tools.js"></script>
     <script src="todo-mobile.js"></script>

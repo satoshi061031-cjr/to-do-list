@@ -57,7 +57,7 @@ test("team Planner isolates board requests and private account views", { timeout
       }
       return json(route, body, status);
     });
-    await page.goto(`${base}/planner.html`, {waitUntil:"load"});
+    await page.goto(`${base}/planner.html?view=board`, {waitUntil:"load"});
     await page.locator('[aria-label="Team board Alpha"]').waitFor({state:"attached"});
     return { page, requests, errors, board,
       hold(method, requestPath) { return new Promise(start => held.push({ method, path:requestPath, start, claimed:false })); },

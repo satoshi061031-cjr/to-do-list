@@ -27,7 +27,7 @@ test('Pure Paper board keeps moves local to the selected workspace', { timeout: 
       localStorage.setItem('planner-app-v1', JSON.stringify({ version: 2, selectedPlannerId: 'demo',
         planners: [{ id: 'demo', name: 'Exhibition' }], boards: { demo: { columns, entries } } }));
     });
-    await page.goto(fx.base + '/planner.html');
+    await page.goto(fx.base + '/planner.html?view=board');
     await page.locator('[data-entry-id=alpha] .planner-card-grip').waitFor();
     await page.waitForFunction(() => window.DailySpaceWorkbenchPreferences.ready());
     return page;
@@ -52,14 +52,14 @@ test('Pure Paper board keeps moves local to the selected workspace', { timeout: 
           await Promise.all(nodes.flatMap(el => el.getAnimations().map(animation => animation.finished)));
           return nodes.map(el => [getComputedStyle(el).borderWidth, getComputedStyle(el).backgroundColor]);
         });
-      assert.deepEqual(surfaces, Array.from({ length: 4 }, () => ['0px', 'rgb(241, 239, 234)']));
+      assert.deepEqual(surfaces, Array.from({ length: 4 }, () => ['0px', 'rgb(243, 241, 236)']));
     };
     const checkCard = async () => {
       const card = page.locator('[data-entry-id=alpha]');
       assert.deepEqual(await card.evaluate(el => {
         const css = getComputedStyle(el);
         return [css.borderWidth, css.borderRadius, css.backgroundColor];
-      }), ['0px', '12px', 'rgb(241, 239, 234)']);
+      }), ['0px', '12px', 'rgb(243, 241, 236)']);
     };
     await checkBar();
     await checkCard();

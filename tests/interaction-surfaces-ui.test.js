@@ -13,7 +13,7 @@ test('responsive surfaces and explicit sheet handles preserve navigation and dra
     const context=await browser.newContext({viewport:{width,height},isMobile:width<820,hasTouch:width<820,reducedMotion,serviceWorkers:'block'});t.after(()=>context.close());
     const page=await context.newPage();page.setDefaultTimeout(6000);page.on('pageerror',error=>errors.push(error.message));await page.route('https://**/*',route=>route.abort());
     await page.addInitScript(()=>{sessionStorage.setItem('daily-space-guest-save-dismissed-v1','1');localStorage.setItem('daily-space-language-v1','en');const now=new Date(),day=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;localStorage.setItem('todo-app-v2',JSON.stringify({categories:[],todos:[{id:'surface-task',text:'Keep reading this task',dueDate:day,completed:false}]}));});
-    await page.goto(`${base}/${width<820?'todo-m.html':'todo.html'}`,{waitUntil:'load'});await page.waitForFunction(()=>window.DailySpaceFocus&&window.DailySpaceWorkbenchPreferences.ready());return page;
+    await page.goto(`${base}/${width<820?'todo-m.html?view=tasks':'todo.html?view=tasks'}`,{waitUntil:'load'});await page.waitForFunction(()=>window.DailySpaceFocus&&window.DailySpaceWorkbenchPreferences.ready());return page;
   }
   const tools=page=>page.locator('[data-surface-key="task-filters"]');
   async function openTools(page){await page.locator('[data-task-filters-open]').click();await tools(page).waitFor({state:'visible'});}

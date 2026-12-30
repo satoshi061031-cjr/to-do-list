@@ -179,7 +179,7 @@ test('data integrity and recovery workflows', { timeout: 120000 }, async t => {
       if(id==='a'&&hold)return new Promise(resolve=>{release=async()=>{await json(route,{board:board('a')}).catch(()=>{});resolve();};arrived();});
       return json(route,{board:board(id)});
     });
-    await page.goto(`${base}/planner.html`,{waitUntil:'load'});
+    await page.goto(`${base}/planner.html?view=board`,{waitUntil:'load'});
     await page.locator('[aria-label="Team board Alpha"]').waitFor({state:'attached'});
     hold=true;await page.locator('[aria-label="Team board Alpha"]').evaluate(button=>button.click());await waiting;
     await page.locator('[aria-label="Team board Beta"]').evaluate(button=>button.click());await page.locator('[data-entry-id="secret-b"]').waitFor({state:'visible'});
@@ -224,7 +224,7 @@ test('data integrity and recovery workflows', { timeout: 120000 }, async t => {
     const remote={'todo-app-v2':JSON.stringify({categories:[],todos:[{id:'cloud',text:'Cloud account task',dueDate:date,completed:false}]})};
     let puts=0;
     await page.route('**/api/user/snapshot',route=>{if(route.request().method()==='PUT')puts++;return json(route,{ok:true,userId:user.email,payload:remote,revision:1,updatedAt:'2026-11-01T10:00:00Z'});});
-    await page.goto(`${base}/todo-m.html`,{waitUntil:'load'});
+    await page.goto(`${base}/todo-m.html?view=tasks`,{waitUntil:'load'});
     assert.ok(await page.locator('#todo-list [data-id="private"]').isVisible());
     await page.evaluate(user=>{localStorage.setItem('daily-space-auth-v1',JSON.stringify(user));window.dispatchEvent(new CustomEvent('daily-space-auth-updated'));},user);
     await page.waitForFunction(()=>document.querySelector('.workspace-save-status')?.textContent.includes('Review sync differences'));
@@ -249,7 +249,7 @@ test('data integrity and recovery workflows', { timeout: 120000 }, async t => {
       if(route.request().method()==='PUT'){puts++;cloud={payload:route.request().postDataJSON().payload,revision:cloud.revision+1,updatedAt:new Date().toISOString()};}
       return json(route,{ok:true,userId:user.email,...cloud});
     });
-    await page.goto(`${base}/todo-m.html`,{waitUntil:'load'});
+    await page.goto(`${base}/todo-m.html?view=tasks`,{waitUntil:'load'});
     await page.waitForFunction(()=>document.querySelector('.workspace-save-status')?.textContent.includes('Synced to cloud'));
     const tasks=require('../server/snapshot-values').readStore(cloud.payload,'todo-app-v2');tasks.todos.find(task=>task.id==='private').text='Updated on another device';
     cloud={payload:{...cloud.payload,'todo-app-v2':JSON.stringify(tasks)},revision:cloud.revision+1,updatedAt:new Date().toISOString()};const writesBefore=puts;
@@ -281,7 +281,7 @@ test('data integrity and recovery workflows', { timeout: 120000 }, async t => {
     let block=false,identity='alice@example.com';const held=[];
     const reply=route=>json(route,{ok:true,userId:identity,revision:1,updatedAt:'2026-11-01T00:00:00Z',payload:{'todo-app-v2':JSON.stringify(identity==='alice@example.com'?alice:bob)}});
     await page.route('**/api/user/snapshot',route=>{if(block){held.push(route);return;}return reply(route);});
-    await page.goto(`${base}/todo.html?device=desktop`,{waitUntil:'load'});
+    await page.goto(`${base}/todo.html?view=tasks&device=desktop`,{waitUntil:'load'});
     await page.locator('#todo-list [data-id="alice-private"]').waitFor();
     await page.waitForFunction(()=>document.querySelector('.workspace-save-status')?.textContent.includes('Synced to cloud'));
     const peer=await page.context().newPage();await peer.goto(`${base}/manifest.json`);
@@ -305,7 +305,7 @@ test('data integrity and recovery workflows', { timeout: 120000 }, async t => {
   await t.test('storage failure during logout hides the previous account and keeps a reachable recovery path',async()=>{
     const page=await pageFor({isMobile:true,hasTouch:true});
     await signedApi(page,{provider:'Google',email:'logout@example.com',label:'Reader'});
-    await page.goto(`${base}/todo-m.html`,{waitUntil:'load'});
+    await page.goto(`${base}/todo-m.html?view=tasks`,{waitUntil:'load'});
     await page.waitForFunction(()=>document.querySelector('.workspace-save-status')?.textContent.includes('Synced to cloud'));
     await page.evaluate(()=>window.DailySpaceI18n.setLocale('zh'));
     await page.evaluate(()=>{
@@ -351,7 +351,7 @@ test('two isolated windows recover both edits after a workspace conflict', { tim
       await ctx.route('https://**/*', route => route.abort());
       const page = await ctx.newPage();
       page.setDefaultTimeout(12000);
-      await page.goto(f.base + '/todo.html');
+      await page.goto(f.base + '/todo.html?view=tasks');
       await synced(page);
       return page;
     }
@@ -378,6 +378,9 @@ test('two isolated windows recover both edits after a workspace conflict', { tim
     assert.equal(await a.locator('.workspace-save-status').innerText(), '查看同步差异');
     assert.equal(await a.locator('.overview-notes-link').innerText(), '写条笔记 →');
     assert.equal(await a.locator('.overview-notes-link').getAttribute('href'), 'notes.html');
+    await a.goto(f.base+'/todo.html');
+    await a.locator('#conversation-home .workspace-save-status button').waitFor();
+    assert.equal(await a.locator('#conversation-home .workspace-save-status').innerText(), '查看同步差异');
     await review.click();
     const explanation = a.locator('.auth-conflict-actions p');
     await a.evaluate(() => window.DailySpaceI18n.setLocale('en'));
@@ -387,6 +390,11 @@ test('two isolated windows recover both edits after a workspace conflict', { tim
     const button = a.locator('[data-sync-choice="' + choice + '"]');
     if (choice === 'cloud') await Promise.all([a.waitForNavigation({ waitUntil: 'load' }), button.click()]);
     else await button.click();
+    // Hiding the action also happens at the start of sync. Wait until the
+    // backup and the chosen snapshot have both been saved before navigation.
+    await a.locator('#conversation-home .workspace-save-status[data-settled]').waitFor({state:'attached'});
+    assert.equal(await review.isVisible(),false);
+    await a.goto(f.base+'/todo.html?view=tasks');
     await synced(a);
     await a.reload();
     await synced(a);

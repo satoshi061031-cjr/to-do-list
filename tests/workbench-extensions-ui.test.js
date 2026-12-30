@@ -13,7 +13,7 @@ test('external websites, context layouts and desktop widget choices work through
     const page=await context.newPage();page.setDefaultTimeout(6000);page.on('pageerror',error=>errors.push(error.stack || error.message));
     await page.route('https://**/*',route=>route.abort());
     await page.addInitScript(()=>{if(sessionStorage.getItem('extension-seeded'))return;sessionStorage.setItem('extension-seeded','1');sessionStorage.setItem('daily-space-guest-save-dismissed-v1','1');localStorage.setItem('daily-space-language-v1','en');localStorage.setItem('todo-app-v2',JSON.stringify({categories:[],todos:[]}));});
-    await page.goto(`${base}/${mobile?'todo-m.html':'todo.html'}`,{waitUntil:'load'});return page;
+    await page.goto(`${base}/${mobile?'todo-m.html?view=tasks':'todo.html?view=tasks'}`,{waitUntil:'load'});return page;
   }
   async function settings(page){const trigger=page.locator('[data-workbench-settings]'); if (!await trigger.isVisible()) await page.locator('.editorial-home-menu summary').click(); await trigger.click();const root=page.locator('#workbench-settings');await root.waitFor({state:'visible'});return root;}
   async function save(root){await root.locator('button[type=submit]').click();await root.waitFor({state:'hidden'});}

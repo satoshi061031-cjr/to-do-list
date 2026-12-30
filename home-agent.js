@@ -596,7 +596,7 @@ window.mountHomeAgent = function ({t, owner, usable, open, panelInput, messages,
     if (!draft.length) box.remove();
   }
   function routingState() {
-    return {draft:!!draft.length,receipt:receipt.length===1,
+    return {reviewFirst:document.body.classList.contains('conversation-home'),draft:!!draft.length,receipt:receipt.length===1,
       sources:router.captureSources(draft.length?draft:receipt)};
   }
   return {reset,restore,follow,propose,local,spendingTotal,forgetReceipt,routingState};

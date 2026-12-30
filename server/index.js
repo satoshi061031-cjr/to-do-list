@@ -95,7 +95,11 @@ const watchSpending = require("./watch-spending").createWatchSpending(getDb(), g
 const receiptScanner = require("./receipt-scan").createReceiptScanner();
 const attachments = require("./attachments").createAttachments({ getSnapshotStore: getUserSnapshotStore });
 const { createMcp, serverOrigins } = require("./mcp");
-const mcp = createMcp({ getSecret: getSessionSecret, getSnapshotStore: getUserSnapshotStore });
+const ProjectMcp = require("./project-mcp");
+const mcp = createMcp({
+  bridgeBusy: (owner,board,card)=>bridge.run("phone",owner,"planboard",{board}).cards.some(
+    row=>row.card===card && ["running","queued","cancelling","unknown","review","accepted"].includes(row.state)),
+  getSecret: getSessionSecret, getSnapshotStore: getUserSnapshotStore });
 const mcpPublicUrl = () => process.env.MCP_PUBLIC_URL || process.env.MAIL_OAUTH_BASE_URL || process.env.RENDER_EXTERNAL_URL || "";
 const mcpOrigins = request => serverOrigins(request, mcpPublicUrl());
 const bridge = require('./ghostly-bridge').createBridge(getDb());
@@ -140,7 +144,7 @@ module.exports = server;
 
 async function handleRequest(request, response) {
   const url = new URL(request.url, `http://${request.headers.host || "localhost"}`);
-  if (url.pathname.startsWith("/api/")) {
+  if (url.pathname.startsWith("/api/") || /^\/mcp(?:\/|$)/.test(url.pathname)) {
     await handleApi(request, response, url);
     return;
   }
@@ -270,6 +274,28 @@ async function handleApi(request, response, url) {
   }
 
   // MCP: an assistant (Claude, ChatGPT, …) reads and changes tasks, expenses and reminders with a personal key.
+  const project = /^\/(?:api\/)?mcp\/p\/([\w.:-]{1,128})(?:\/(key|card))?\/?$/.exec(url.pathname);
+  if (project) {
+    const [,boardId,resource]=project;
+    const origins=mcpOrigins(request);
+    if (!resource) return mcp.handleHttp(request,response,{boardId,allowedOrigins:origins.allowed});
+    enforceGoogleSession(session);
+    if (expectedOwner!==session.userId || request.headers.authorization ||
+        (method!=="GET" && request.headers.origin!==origins.hostOrigin) ||
+        (request.headers.origin && request.headers.origin!==origins.hostOrigin) ||
+        request.headers["sec-fetch-site"]==="cross-site") {
+      return sendJson(response,{error:"Project owner required."},403);
+    }
+    const readView=url.searchParams.get("view");
+    const op=resource==="card" ? (method==="POST"?"card":null)
+      : ({GET:["summary","review"].includes(readView)?readView:"get",POST:"reset",DELETE:"revoke"})[method];
+    if (!op) return sendJson(response,{error:"Invalid method."},405);
+    const input=method==="GET"?{}:await readJson(request,24000);
+    if (!input || Array.isArray(input) || typeof input!=="object") return sendJson(response,{error:"Invalid project operation."},400);
+    response.setHeader("Cache-Control","no-store");
+    return sendJson(response,await mcp.project.manage(session.userId,boardId,op,input));
+  }
+
   if (url.pathname === "/api/mcp/key" || url.pathname === "/api/mcp/key/verify") {
     enforceUserSession(session);
     const origins = mcpOrigins(request);
@@ -320,7 +346,7 @@ async function handleApi(request, response, url) {
       endpoint: `${origins.publicOrigin}/api/mcp`, pathEndpoint: `${origins.publicOrigin}/api/mcp/k/${issued.token}` });
     return;
   }
-  const mcpRoute = /^\/api\/mcp(?:\/k\/([^/]*))?\/?$/.exec(url.pathname);
+  const mcpRoute = /^\/(?:api\/)?mcp(?:\/k\/([^/]*))?\/?$/.exec(url.pathname);
   if (mcpRoute) {
     let pathKey = mcpRoute[1] ?? null;
     try { pathKey = pathKey === null ? null : decodeURIComponent(pathKey); } catch (_) { pathKey = ""; }
@@ -826,7 +852,7 @@ async function handleApi(request, response, url) {
     sendJson(response, {
       ok: true,
       userId: session.userId,
-      payload: Object.fromEntries(Object.entries(snapshot?.payload || {}).filter(([key]) => key !== DayPlan.KEY && key !== TravelPlan.KEY)),
+      payload: Object.fromEntries(Object.entries(snapshot?.payload || {}).filter(([key]) => key !== ProjectMcp.KEY && key !== DayPlan.KEY && key !== TravelPlan.KEY)),
       updatedAt: snapshot?.updatedAt || null,
       revision: snapshot?.revision || 0,
     });
@@ -854,6 +880,7 @@ async function handleApi(request, response, url) {
       throw Object.assign(new Error("Your cloud data changed. Choose which version to keep."), {
         code: "SNAPSHOT_CONFLICT", statusCode: 409, currentRevision: existing?.revision || 0 });
     }
+    ProjectMcp.preserve(payload,existing?.payload);
     for (const key of [DayPlan.KEY, TravelPlan.KEY]) {
       if (existing?.payload?.[key]) payload[key] = existing.payload[key];
     }
@@ -878,7 +905,7 @@ async function handleApi(request, response, url) {
       exportedAt,
       userId: session.userId,
       // Exports are plain JSON even when stores are kept compressed.
-      payload: decodePayload(snapshot?.payload || {}),
+      payload: decodePayload(Object.fromEntries(Object.entries(snapshot?.payload||{}).filter(([k])=>k!==ProjectMcp.KEY))),
       updatedAt: snapshot?.updatedAt || null,
       revision: snapshot?.revision || 0,
     };

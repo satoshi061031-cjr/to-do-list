@@ -62,7 +62,7 @@ test('phone overview and calendar widgets preserve real personal workflows', { t
   }
 
   await t.test('phone overview counts the existing tasks, appointments, projects and converted private spending', async () => {
-    const page = await pageFor(); await page.goto(`${base}/todo-m.html`, { waitUntil: 'load' });
+    const page = await pageFor(); await page.goto(`${base}/todo-m.html?view=tasks`, { waitUntil: 'load' });
     await page.locator('.phone-workbench-overview').waitFor({ state: 'visible' });
     assert.equal(await page.locator('.phone-overview-grid').isVisible(),false,'Phone overview defaults to a compact summary');
     await openHomeTools(page); assert.ok(await page.locator('[data-phone-summary=tasks]').isVisible());
@@ -81,7 +81,7 @@ test('phone overview and calendar widgets preserve real personal workflows', { t
   });
 
   await t.test('the tasks tile returns to today without copying the list, respects hidden sections and keeps full touch targets', async () => {
-    const page = await pageFor(); await page.goto(`${base}/todo-m.html`, { waitUntil: 'load' });
+    const page = await pageFor(); await page.goto(`${base}/todo-m.html?view=tasks`, { waitUntil: 'load' });
     await expandOverview(page);
     await page.evaluate(({ day }) => { window.DailySpaceTodo.selectDueDay(day); window.DailySpaceTodo.setFilter('completed'); window.DailySpaceTodo.setRange('week'); location.hash = '#assigned'; }, { day: NEXT_MONTH });
     await page.waitForFunction(() => window.DailySpaceTodo.getView().source === 'assigned');
@@ -107,9 +107,9 @@ test('phone overview and calendar widgets preserve real personal workflows', { t
 
   await t.test('overview remains a phone surface including explicit wide phone previews', async () => {
     const page = await pageFor({ viewport: { width: 1280, height: 900 }, isMobile: false, hasTouch: false });
-    await page.goto(`${base}/todo.html`, { waitUntil: 'load' });
+    await page.goto(`${base}/todo.html?view=tasks`, { waitUntil: 'load' });
     assert.equal(await page.locator('.phone-workbench-overview').isVisible(), false);
-    await page.goto(`${base}/todo-m.html`, { waitUntil: 'load' });
+    await page.goto(`${base}/todo-m.html?view=tasks`, { waitUntil: 'load' });
     assert.ok(await page.locator('.phone-workbench-overview').isVisible());
     assert.equal(await page.locator('#todo-list [data-id=task-a]').count(), 1);
   });

@@ -191,7 +191,7 @@
 
   window.DailySpaceDialogHistory.attachGesture?.(overlay, sheet);
 
-  let busy = false;
+  let busy = false, savingProposal=null;
   let configured = null;
   const serviceLink = panel.querySelector('.agent-service-link');
   serviceLink?.addEventListener('click', () => {
@@ -360,7 +360,7 @@
   function applyConfiguredUi() {
     const ready = configured === true;
     // Input always works — LLM when ready, local Todo capture otherwise.
-    sendBtn.disabled = busy;
+    sendBtn.disabled = busy || !!savingProposal;
     input.disabled = false;
     if (hintEl) {
       hintEl.textContent = configured == null
@@ -469,11 +469,151 @@
     }
   }
 
+  // Never execute a proposal from a stale page, account, newer turn or changed
+  // workspace. Server-backed acceptance also compares the actual delivery version.
+  let proposalTurn=0;
+  function clearProposalPrompt() {
+    const prompt=messagesEl.querySelector('[data-proposal-prompt]');
+    if (!prompt || messagesEl.querySelector('.chat-proposal footer')) return;
+    prompt.remove();
+  }
+  function proposal(request,title,detail,label,commit,authorize=router.confirmedProject) {
+    const ticket=proposalTurn;
+    const current=()=>ticket===proposalTurn && request.generation===generation && request.owner===owner() &&
+      usable() && save.isConnected;
+    const card=document.createElement('section');
+    card.className='chat-proposal';
+    card.dataset.i18nIgnore='';
+    const heading=document.createElement('strong'), info=document.createElement('small'), bar=document.createElement('footer');
+    heading.textContent=title; info.textContent=detail;
+    const cancel=document.createElement('button'), save=document.createElement('button');
+    cancel.textContent=t('Cancel','取消'); save.textContent=label;
+    // A delivery batch shares a single pending prompt. Keep it only as long
+    // as at least one choice is still actionable.
+    request.bubble.dataset.proposalPrompt='';
+    function finish(text) {
+      card.replaceChildren(text);
+      clearProposalPrompt();
+    }
+    cancel.onclick=()=>{if(!savingProposal && current() && !overlay.hidden) finish(t('Cancelled.','已取消。'));};
+    save.onclick=async()=>{
+      const approval=authorize(request.decision);
+      if (!approval || !current() || overlay.hidden || savingProposal || busy || save.disabled) return;
+      savingProposal=save;
+      for(const button of messagesEl.querySelectorAll('.chat-proposal footer button')) button.disabled=true;
+      applyConfiguredUi();
+      try {
+        const result=await commit();
+        if (current()) finish(result);
+        router.record(approval,{calls:['write'],result:'applied'});
+      } catch {
+        if (current()) finish(approval.allowedSources.includes('todo')
+          ? t('Could not verify this change. Check your tasks.','无法核实改动，请查看任务。')
+          : t('Could not verify this change. Check the project.','无法核实改动，请查看项目。'));
+        router.record(approval,{result:'conflict'});
+      } finally {
+        if (savingProposal===save) {
+          savingProposal=null;
+          for(const button of messagesEl.querySelectorAll('.chat-proposal footer button')) button.disabled=false;
+          applyConfiguredUi();
+        }
+      }
+    };
+    bar.append(cancel,save);card.append(heading,info,bar);
+    messagesEl.append(card);messagesEl.scrollTop=messagesEl.scrollHeight;clearChat.hidden=false;
+    request.result='draft';
+  }
+  function taskProposal(request,action) {
+    const labels={
+      todo_complete:t('Mark complete','标记完成'),todo_uncomplete:t('Reopen task','恢复待办'),
+      todo_delete:t('Delete task','删除待办'),todo_add:t('Create task','新增待办')
+    };
+    const bound=api.bindTodoDeletes([action],deleteTitles(request.message));
+    const change=bound?.actions[0], type=change?.type, title=change?.text || change?.matchText || '';
+    const matches=api.exactTodos(title);
+    const add=type==='todo_add';
+    if (!title || !Object.hasOwn(labels,type) || (!add && (matches.length!==1 || !matches[0].id))) {
+      request.bubble.textContent=t('Check the task title. Nothing changed.','请核对任务标题，未执行修改。');
+      return;
+    }
+    if (!add) change.todoId=matches[0].id;
+    const raw=localStorage.getItem('todo-app-v2');
+    const ids=new Set(matches.map(m=>m.id));
+    request.bubble.textContent=t('Task proposal · not saved','任务建议 · 尚未保存');
+    proposal(request,title,[labels[type],change.dueDate,change.dueTime].filter(Boolean).join(' · '),
+      type==='todo_delete'?t('Confirm delete','确认删除'):t('Confirm & save','确认写入'),()=>{
+        if (raw!==localStorage.getItem('todo-app-v2') || !bound.unchanged()) throw Error('CHANGED');
+        if (!api.applyActions([change])[0]?.ok) throw Error('FAILED');
+        const saved=api.exactTodos(title).find(m=>add?!ids.has(m.id):m.id===change.todoId);
+        if (type==='todo_delete'?saved:!saved || !!saved.completed!==(type==='todo_complete')) throw Error('VERIFY');
+        home?.forgetReceipt();
+        return t('Saved · ','已保存 · ')+labels[type]+' · '+title;
+      },router.confirmedTask);
+  }
+  function newProjectCard(request,action) {
+    const key='planner-app-v1', raw=localStorage.getItem(key);
+    let data;
+    try { data=JSON.parse(raw); } catch { /* Refuse to normalize a damaged snapshot. */ }
+    const selected=data?.selectedPlannerId, board=data?.boards?.[selected];
+    if (raw!==null && (!selected || !Array.isArray(data.planners) || !board || !Object.hasOwn(data.boards,selected) ||
+        data.planners.filter(p=>p?.id===selected).length!==1 || !data.planners.every(p=>p?.id) ||
+        !Array.isArray(board.entries) || !Array.isArray(board.columns) || !board.columns.every(col=>col?.id))) {
+      request.bubble.textContent=t('Open a valid personal project first. Nothing saved.','请先打开有效的个人项目。尚未保存。');
+      return;
+    }
+    const ids=new Set(board?.entries.map(e=>e?.id));
+    const name=raw===null?t('New personal board','新建个人看板'):data.planners.find(row=>row.id===selected).name||t('My board','我的看板');
+    const title=typeof action.title==='string'?action.title.trim():'';
+    const {note='',tags=[],dueDate,columnId,columnTitle}=action;
+    const columns=data?.boards?.[selected]?.columns||[];
+    const column=columnId || columnTitle ? columns.find(c=>columnId?c.id===columnId:c.title===columnTitle) :
+      columns.find(c=>c.status==='planned');
+    if (!title || title.length>200 || (action.workspaceId && action.workspaceId!==selected) ||
+        ((columnId || columnTitle) && !column) || !Array.isArray(tags) || tags.length>16 ||
+        tags.some(tag=>typeof tag!=='string'||tag.length>32) || typeof note!=='string' || note.length>4000 ||
+        (dueDate && !window.DailySpaceTaskFields?.validDate?.(dueDate))) {
+      request.bubble.textContent=t('Check the title and project. Nothing saved.','请核对标题与项目。尚未保存。');return;
+    }
+    request.bubble.textContent=t('New project card · not saved','新项目卡 · 尚未保存');
+    const preview=[name,column?.title,note,dueDate,tags.join(' · ')].filter(Boolean).join('\n');
+    proposal(request,title,preview,t('Confirm & save','确认写入'),()=>{
+      if (localStorage.getItem(key)!==raw) throw Error('CHANGED');
+      const result=api.applyActions([{type:'planner_add_card',title,workspaceId:selected,columnId:column?.id,note,tags,dueDate}]);
+      const after=JSON.parse(localStorage.getItem(key));
+      const entries=after?.boards?.[selected || after.selectedPlannerId]?.entries;
+      if (!result[0]?.ok || !entries?.some(e=>e?.id && !ids.has(e.id) && e.title===title)) throw Error('VERIFY');
+      return t('Card saved · ','已新建卡片 · ')+title;
+    });
+  }
+  async function reviewDeliveries(request) {
+    const projects=window.GhostlyProjects, ctx=projects.current();
+    request.bubble.textContent=t('Open a synced personal project to see deliveries.','请打开已同步的个人项目以查看交付。');
+    if (!ctx) return;
+    const state=await projects.request(ctx,'key?view=review');
+    if (!isCurrent(request)) return;
+    const cards=projects.select(ctx,state);
+    request.bubble.textContent=cards.length?t('Ready to review','待你验收'):t('No deliveries awaiting review.','暂无待验收交付。');
+    request.result='answered';
+    for (const c of cards) {
+      const receipt=c.delivery;
+      proposal(request,c.title,[c.agentName,receipt.summary,...receipt.files,...receipt.tests].join('\n'),
+        t('Accept & complete','验收并完成'),async()=>{
+          if (!projects.select(ctx,state).some(item=>item.id===c.id)) throw Error('CHANGED');
+          const next=await projects.request(ctx,'card',{cardId:c.id,version:c.version,title:c.title,action:'accept'});
+          if(!next.cards.some(row=>row.id===c.id && row.status==='accepted')) throw Error('VERIFY');
+          return t('Accepted · ','已验收 · ')+c.title;
+        });
+    }
+  }
+
   async function sendMessage(raw) {
     const message = String(raw || '').trim();
-    if (!message || busy) return;
+    if (!message || busy || savingProposal) return;
     if (identity !== owner()) { resetForIdentityChange(); return; }
     if (!usable()) return;
+    proposalTurn++;
+    for(const pending of messagesEl.querySelectorAll('.chat-proposal:has(footer)')) pending.remove();
+    clearProposalPrompt();
     const calls=[];
     const requestId=crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint8Array(16)),
       value=>value.toString(16).padStart(2,'0')).join('');
@@ -511,6 +651,8 @@
       appendMessage('user', message);
       thinking = appendMessage('assistant', t('Working…', '处理中…'));
       request.bubble = thinking;
+      if(decision.intent.kind==='project_card') return newProjectCard(request,{title:selected.cardTitle});
+      if(decision.intent.kind==='review_deliveries') {await reviewDeliveries(request);return;}
       if (decision.reason==='too_large') throw Error('AGENT_TOO_LARGE');
       if (decision.reason==='preview_only') {
         clearChat.hidden=false;
@@ -594,6 +736,7 @@
         } else if (task.completed) {
           thinking.textContent = t('Already complete. Nothing changed.', '这条任务已完成，未修改。');
         } else {
+          if (decision.intent.access==='draft') return taskProposal(request,{type:'todo_complete',matchText:title});
           const result = applyConfirmed([{type:'todo_complete',todoId:task.id}], request);
           if (!isCurrent(request)) return;
           if (result?.[0]?.ok && api.exactTodos(title).some(row=>row.id===task.id && row.completed)) {
@@ -630,6 +773,15 @@
           !row.completed && (row.dueDate||null)===(parsed.actions[0].dueDate||null) &&
           (row.dueTime||null)===(parsed.actions[0].dueTime||null))) {
           thinking.textContent=t('An identical task already exists. Nothing changed.','已有同名同时间待办，未重复添加。');
+          return;
+        }
+        if (decision.intent.access==='draft') {
+          if (parsed.actions.length===1) return taskProposal(request,parsed.actions[0]);
+          // A draft without a matching editor must never reach the quick-write path.
+          thinking.textContent=parsed.actions.length
+            ? t('Please send one task at a time. Nothing saved.','请一次发送一条待办。尚未保存。')
+            : parsed.reply;
+          restoreInput(message);
           return;
         }
         const applied = parsed.actions.length ? applyConfirmed(parsed.actions, request) : [];
@@ -685,6 +837,8 @@
           request.result='denied';
           return;
         }
+        if (document.body.classList.contains('conversation-home') && data.actions.length===1 && data.actions[0].type==='planner_add_card')
+          return newProjectCard(request,data.actions[0]);
         if (home?.propose(data.actions,thinking,undefined,decision)) {
           request.result=home.routingState().draft?'draft':'denied';
           return;
@@ -778,7 +932,7 @@
     clearConversation();
     groq = false; identity = owner(); generation++; statusVersion++;
     activeRequest?.controller.abort(); statusController?.abort();
-    activeRequest = null; statusController = null; busy = false; configured = null; connection = 'unknown';
+    activeRequest = null; statusController = null; busy = false; savingProposal=null; configured = null; connection = 'unknown';
     messagesEl.replaceChildren(); input.value = '';
     if (!overlay.hidden) setOpen(false, true);
     applyConfiguredUi();

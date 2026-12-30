@@ -8,7 +8,8 @@ body.has-bento-rail :is(.page-action-cluster :is(button,summary,.workspace-icon-
 body.has-bento-rail :is(.page-action-cluster :is(button,summary,.workspace-icon-button),.rail-account,.bento-rail-brand):hover { background: var(--hover); }
 body.has-bento-rail:not(.has-mobile-dock) .bento-rail { background: var(--bg); }
 body.has-bento-rail:not(.has-mobile-dock) .bento-rail-link svg { stroke-width: 1.5; }
-body.has-bento-rail .bento-rail-brand svg { width:28px; height:28px; }
+body.has-bento-rail:not(.has-mobile-dock) .bento-rail .bento-rail-brand {color:var(--text);transition:none}
+body.has-bento-rail:not(.has-mobile-dock) .bento-rail .bento-rail-brand svg {width:28px;height:28px}
 body.has-bento-rail :is(.btn-primary,.btn-category-submit,.tally-empty-cta),
 .welcome-screen .welcome-provider-google {
   background:var(--text); color:var(--bg); border:0; box-shadow:none;

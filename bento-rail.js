@@ -1,10 +1,12 @@
 /**
  * Persistent left rail / mobile dock.
- * Desktop: six workspace destinations and Toolbox, with separate account and appearance controls.
- * Mobile (≤819px): Workbench / Calendar / Tally / More. Theme & language live in Toolbox.
+ * Desktop: six workspace destinations, with separate account and appearance controls.
+ * Mobile (≤819px): ghostly / Tasks / Projects / More. Theme & language live in Toolbox.
  */
 (function () {
   const ICON = {
+    tasks:
+      '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 6 2 2 4-4M12 6h9M3 13l2 2 4-4m3 2h9M3 20h18"/></svg>',
     todo:
       '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/></svg>',
     calendar:
@@ -32,30 +34,30 @@
   function todoHref() {
     const file = ((location.pathname || "").split("/").pop() || "").toLowerCase();
     const onMobileTodo = file.includes("todo-m");
-    return isNarrow() || onMobileTodo ? "todo-m.html#today" : "todo.html#today";
+    return isNarrow() || onMobileTodo ? "todo-m.html" : "todo.html";
   }
 
+  function taskPage(url) {
+    return /^(todo-m|todo)(\.html)?$/.test(url.pathname.split('/').pop()) &&
+      (url.searchParams.get('view')==='tasks' || url.searchParams.has('focus') || url.searchParams.has('command') ||
+       ['#today','#assigned','#related','#inbox'].includes(url.hash));
+  }
   const DESKTOP_LINKS = [
-    { id: "todo", href: "todo.html#today", title: "Home", icon: ICON.todo },
-    { id: "calendar", href: "calendar.html", title: "Calendar", icon: ICON.calendar },
-    { id: "planner", href: "planner.html", title: "Projects", icon: ICON.planner },
-    { id: "mail", href: "mail.html", title: "Mail", icon: ICON.mail },
-    { id: "tally", href: "tally.html", title: "Tally", icon: ICON.tally },
-    { id: "notes", href: "notes.html", title: "Notes", icon: ICON.notes },
-    { id: "tools", href: "tools.html", title: "Toolbox", icon: ICON.tools },
+    { id:'todo', title:'ghostly', zh:'ghostly', icon:window.DayflyGhost?.outline || ICON.todo },
+    { id:'tasks', title:'Tasks', zh:'任务', icon:ICON.tasks },
+    { id:'calendar', href:'calendar.html', title:'Calendar', zh:'日历', icon:ICON.calendar },
+    { id:'planner', href:'planner.html', title:'Projects', zh:'项目', icon:ICON.planner },
+    { id:'tally', href:'tally.html', title:'Tally', zh:'记账', icon:ICON.tally },
+    { id:'tools', href:'tools.html#connections', title:'Connections & MCP', zh:'连接与 MCP', icon:ICON.tools },
   ];
-
-  const MOBILE_LINKS = [
-    { id: "todo", href: "todo.html#today", title: "Home", icon: ICON.todo },
-    { id: "calendar", href: "calendar.html", title: "Calendar", icon: ICON.calendar },
-    { id: "tally", href: "tally.html", title: "Tally", icon: ICON.tally },
-  ];
+  const MOBILE_LINKS = DESKTOP_LINKS.filter(link=>['todo','tasks','planner'].includes(link.id));
 
   // Use the same section order for links, keyboard navigation and browser history.
   function sectionIndex(href) {
     if (!href) return -1;
     const url = new URL(href);
     if (url.origin !== location.origin) return -1;
+    if (taskPage(url)) return 1;
     const name = url.pathname.split("/").pop().replace(/\.html$/, "");
     return DESKTOP_LINKS.findIndex(link => link.id === (name === "todo-m" ? "todo" : name));
   }
@@ -125,8 +127,9 @@
   function pageId() {
     const path = (location.pathname || "").toLowerCase();
     const file = path.split("/").pop() || "";
-    if (file === "notes.html" && !isNarrow() && !document.body.classList.contains("has-mobile-dock")) return "notes";
-    if (/^(tools|notes|review)\.html$/.test(file)) return "tools";
+    if (taskPage(new URL(location.href))) return "tasks";
+    if (/^(tools|notes|review|mail|travel)\.html$/.test(file) ||
+        (isNarrow() && /^(calendar|tally)\.html$/.test(file))) return "tools";
     if (file.includes("calendar")) return "calendar";
     if (file.includes("planner")) return "planner";
     if (file.includes("mail")) return "mail";
@@ -157,7 +160,7 @@
   }
 
   function syncBrandMark(rail) {
-    const brand = (rail || document).querySelector(".bento-rail-brand");
+    const brand = (rail || document).querySelector(".rail-account");
     if (!brand) return;
     const { letter, title } = readAuthLabel();
     let mark = brand.querySelector("[data-rail-brand-letter]");
@@ -165,12 +168,12 @@
       mark = document.createElement("span");
       mark.setAttribute("data-rail-brand-letter", "");
       mark.setAttribute("aria-hidden", "true");
-      brand.replaceChildren(mark);
+      mark.hidden=true;
+      brand.append(mark);
     }
     mark.textContent = letter;
-    if (window.DayflyGhost && !brand.querySelector("svg")) brand.insertAdjacentHTML("beforeend", window.DayflyGhost.outline);
     brand.title = title;
-    brand.setAttribute("aria-label", title);
+    brand.setAttribute('aria-label', (window.DailySpaceI18n?.t('Account & sync','账户与同步') || 'Account & sync') + (letter?' · '+title:''));
   }
 
   /** Pin EN/中 beside theme on the desktop rail — never inside page links. */
@@ -233,7 +236,7 @@
       if (link.closest(".sidebar-more")) return;
       const href = String(link.getAttribute("href") || "").toLowerCase();
       const inDock =
-        href.includes("todo") || href.includes("calendar.html") || href.includes("tally.html");
+        href.includes("todo") || href.includes("planner.html");
       link.hidden = hideDockDupes && inDock;
     });
     inner.querySelectorAll(".sidebar-heading").forEach((heading) => {
@@ -290,7 +293,7 @@
   }
 
   function markCurrent(rail) {
-    nameNotesLink();
+    labelDestinations();
     const current = pageId();
     rail.querySelectorAll(".bento-rail-link[data-rail-page]").forEach((link) => {
       const active = link.getAttribute("data-rail-page") === current;
@@ -300,22 +303,27 @@
     });
   }
 
-  function nameNotesLink() {
-    const link = document.querySelector('.bento-rail [data-rail-page="notes"]');
-    if (!link) return;
-    const name = window.DailySpaceI18n?.t('Notes', '笔记') || 'Notes';
-    link.setAttribute('aria-label', name);
-    link.querySelector('.bento-rail-sr').textContent = name;
+  function labelDestinations() {
+    for (const item of DESKTOP_LINKS) {
+      const link = document.querySelector('.bento-rail [data-rail-page="'+item.id+'"]');
+      if (!link) continue;
+      const labels = item.id==='tools' && isNarrow()?['More','更多']:[item.title,item.zh];
+      const label = window.DailySpaceI18n?.t(...labels) || labels[0];
+      link.dataset.i18nIgnore='';
+      link.setAttribute('aria-label',label);
+      if (isNarrow()) link.title=label;
+      link.querySelector('.bento-rail-sr').textContent=label;
+    }
   }
-  window.addEventListener('daily-space-locale-changed', nameNotesLink);
+  window.addEventListener('daily-space-locale-changed', labelDestinations);
 
   function buildNavHtml() {
     const mobile = isNarrow();
     const links = navLinks()
       .map((item) => {
-        const href = item.id === "todo" ? todoHref() : item.href;
+        const href = item.id === "todo" ? todoHref() : item.id==="tasks" ? todoHref()+"?view=tasks" : item.href;
         return (
-          `<a href="${href}" class="bento-rail-link" data-rail-page="${item.id}" ${item.id === "notes" ? "data-i18n-ignore" : ""} ${mobile ? "title" : "aria-label"}="${item.title}">` +
+          `<a href="${href}" class="bento-rail-link${item.id==='todo' && !mobile?' bento-rail-brand':''}" data-rail-page="${item.id}" ${item.id === "notes" ? "data-i18n-ignore" : ""} ${mobile ? "title" : "aria-label"}="${item.title}">` +
           item.icon +
           `<span class="bento-rail-sr">${item.title}</span></a>`
         );
@@ -338,7 +346,6 @@
       rail.className = "bento-rail";
       rail.setAttribute("aria-label", "Pages");
       rail.innerHTML =
-        `<a class="bento-rail-brand" href="${todoHref()}" title="ghostly" aria-label="ghostly"><span data-rail-brand-letter aria-hidden="true"></span></a>` +
         `<div class="bento-rail-nav" data-rail-pages="${railPagesKey()}">${buildNavHtml()}</div>`;
       layout.insertBefore(rail, layout.firstChild);
     } else {
@@ -357,7 +364,6 @@
       }
     }
 
-    syncBrandMark(rail);
     let account = rail.querySelector('.rail-account');
     if (isNarrow()) account?.remove();
     else {
@@ -369,7 +375,7 @@
         rail.querySelector('.bento-rail-nav').after(account);
       }
       account.title = window.DailySpaceI18n?.t('Account & sync','账户与同步') || 'Account & sync';
-      account.setAttribute('aria-label',account.title);
+      syncBrandMark(rail);
     }
 
     let toggle = document.getElementById("theme-toggle");
@@ -480,7 +486,7 @@
       try {
         const saved = JSON.parse(sessionStorage.getItem(transitionKey) || "null");
         sessionStorage.removeItem(transitionKey);
-        return saved && saved.to === location.pathname && Date.now() - saved.at < 3000 &&
+        return saved && saved.to === location.pathname + location.search && Date.now() - saved.at < 3000 &&
           Number.isFinite(saved.from) && saved.from >= 0 && saved.from <= 1 ? saved : null;
       } catch (_) { return null; }
     }
@@ -631,10 +637,10 @@
       if (!control) return;
       if (control instanceof HTMLAnchorElement) {
         const next = new URL(control.href, location.href);
-        if (next.pathname !== location.pathname && next.origin === location.origin) {
+        if ((next.pathname !== location.pathname || next.search!==location.search) && next.origin === location.origin) {
           try {
             sessionStorage.setItem(transitionKey, JSON.stringify({
-              from: Math.max(0, Math.min(1, fraction())), to: next.pathname, at: Date.now(),
+              from: Math.max(0, Math.min(1, fraction())), to: next.pathname + next.search, at: Date.now(),
             }));
           } catch (_) {}
         }

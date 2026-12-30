@@ -17,7 +17,7 @@ test('grouped search commands preserve records, safe entry flows and owner bound
    localStorage.setItem('dayfly-notes-v1',JSON.stringify({notes:[{id:'note-command',title:'Garden notes',body:'Quiet afternoon',createdAt:Date.now(),updatedAt:Date.now()}]}));
    localStorage.setItem('tally-book-v1',JSON.stringify({baseCurrency:'CNY',records:[]}));
   });
-  await page.goto(`${base}/${mobile?'todo-m.html':'todo.html'}`,{waitUntil:'load'});await page.waitForFunction(()=>window.DailySpaceSearch?.ready()&&window.DailySpaceSearchUi);return page;
+  await page.goto(`${base}/${mobile?'todo-m.html?view=tasks':'todo.html?view=tasks'}`,{waitUntil:'load'});await page.waitForFunction(()=>window.DailySpaceSearch?.ready()&&window.DailySpaceSearchUi);return page;
  }
  async function search(page,query=''){
   const trigger=page.locator('[data-workspace-search]');
