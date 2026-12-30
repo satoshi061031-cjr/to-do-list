@@ -85,7 +85,7 @@ test("initialize negotiates the protocol version and describes the tools", async
   assert.deepEqual((await rpc("ping")).result, {});
 
   const { tools } = (await rpc("tools/list", {})).result;
-  assert.deepEqual(tools.map(tool => tool.name), ["list_tasks", "add_task", "complete_task", "update_task", "list_expenses", "add_expense", "list_events", "add_reminder", "propose_day_plan"]);
+  assert.deepEqual(tools.map(tool => tool.name), ["list_tasks", "add_task", "complete_task", "update_task", "list_expenses", "add_expense", "list_events", "add_reminder", "propose_day_plan", "propose_travel_plan"]);
   for (const tool of tools) {
     assert.equal(tool.inputSchema.type, "object"); assert.equal(tool.inputSchema.additionalProperties, false);
     assert.ok(tool.description.length > 40 && tool.title, tool.name);
@@ -504,7 +504,7 @@ test("HTTP: key creation needs a same-origin session; the endpoint speaks MCP wi
   const versioned = { ...auth, "mcp-protocol-version": "2025-06-18" };
   const initialized = await rpc({ jsonrpc: "2.0", method: "notifications/initialized" }, versioned);
   assert.equal(initialized.status, 202); assert.equal(await initialized.text(), "");
-  assert.equal((await (await rpc({ jsonrpc: "2.0", id: 2, method: "tools/list" }, versioned)).json()).result.tools.length, 9);
+  assert.equal((await (await rpc({ jsonrpc: "2.0", id: 2, method: "tools/list" }, versioned)).json()).result.tools.length, 10);
   const added = await (await rpc({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "add_task", arguments: { text: "Buy stamps", category: "errands" } } }, versioned)).json();
   assert.match(added.result.content[0].text, /Added task “Buy stamps”/);
   const viaPath = await (await rpc({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "list_tasks", arguments: { view: "all" } } }, {}, `/api/mcp/k/${issued.token}`)).json();
@@ -574,6 +574,21 @@ test("Codex proposes time blocks without changing tasks and retries return the s
   assert.deepEqual(trace(first).calls, ["mcp_tool", "write"]);
   assert.deepEqual(trace(retry).calls, ["mcp_tool"]);
   assert.equal((await call("propose_day_plan", { ...input, duration_minutes: 30 })).isError, true);
+});
+
+test("Travel proposals are scoped to the private inbox and do not replace day plans", async () => {
+  const { call, stored } = fixture();
+  const first = await call("propose_day_plan", { request_id: "day", earliest: "09:30", duration_minutes: 45 });
+  const input = require("./travel-plan-fixture").sample;
+  const sent = await call("propose_travel_plan",input);
+  assert.equal(sent.structuredContent.status,"draft");
+  const trace = require("../agent-router").evidence().find(e => e.requestId === sent._meta["ghostly/requestId"]);
+  assert.equal(trace.intent.access,"draft");
+  assert.deepEqual(trace.allowedSources,["travel_plan"]);
+  assert.deepEqual(trace.calls,["mcp_tool","write"]);
+  assert.equal(stored("dayfly-day-plans-v1").plans[0].id,first.structuredContent.id);
+  assert.equal(stored("travel-book-v1"),null);
+  assert.equal(stored("ghostly-travel-plans-v1").plans.length,1);
 });
 
 test("MCP Router V1 rejects undeclared tools and arguments before reading data, emits only scoped metadata", async () => {

@@ -29,7 +29,8 @@ function planFields(task) {
 }
 function markDraftOnly(next, previous, revision) {
   const old = readStore(previous, KEY)?.privateRevisions;
-  const data = readStore(next, KEY);
+  // The private revision span covers both day and travel proposals.
+  const data = collection(next, KEY, "plans");
   data.privateRevisions = { from: old?.through === revision ? old.from : revision, through: revision + 1 };
   return writeStore(next, KEY, data);
 }

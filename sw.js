@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dayfly-v388-ai-home';
+const CACHE_NAME = 'dayfly-v391-travel-plans';
 const SCOPE_PATH = new URL(self.registration.scope).pathname.replace(/\/$/, '');
 const withScope = (path) => `${SCOPE_PATH}${path}`;
 const urlsToCache = [
@@ -68,6 +68,7 @@ const urlsToCache = [
   '/quick-task.js',
   '/task-actions.js',
   '/travel-tools.js',
+  '/travel-plan.js',
   '/device-route.js',
   '/todo-mobile.js',
   '/daily-loop.js',

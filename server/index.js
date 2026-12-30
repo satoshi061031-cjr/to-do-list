@@ -4,6 +4,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const tls = require("node:tls");
 const DayPlan = require("./day-plan");
+const TravelPlan = require("./travel-plan");
 const PUBLIC_ASSETS = new Set(require("./public-assets"));
 const { createAgentLimiter } = require("./agent-limiter");
 const agentLimiter = createAgentLimiter();
@@ -765,6 +766,32 @@ async function handleApi(request, response, url) {
     return;
   }
 
+  if (url.pathname === "/api/user/travel-plan") {
+    enforceUserSession(session);
+    response.setHeader("Cache-Control", "no-store");
+    const store = getUserSnapshotStore();
+    const owner = session.userId;
+    if (method === "GET") {
+      const row = await store.getSnapshot(owner);
+      sendJson(response, { owner, plans: TravelPlan.visible(row?.payload || {}) });
+      return;
+    }
+    if (method !== "POST") { sendJson(response, { error: "POST required." }, 405); return; }
+    if (request.headers.origin !== mcpOrigins(request).hostOrigin || request.headers["sec-fetch-site"] === "cross-site") {
+      sendJson(response, { error: "Same-origin request required." }, 403); return;
+    }
+    const input = await readJson(request, 4000);
+    const row = await store.getSnapshot(owner);
+    if (input?.owner !== owner || !row || !Number.isSafeInteger(input.revision) || row.revision !== input.revision) {
+      sendJson(response, { code: "SNAPSHOT_CONFLICT", error: "Workspace changed. Review again." }, 409); return;
+    }
+    const outcome = TravelPlan.change(row.payload, input);
+    const next = input.action === "dismiss" ? DayPlan.markDraftOnly(outcome.payload, row.payload, row.revision) : outcome.payload;
+    await store.upsertSnapshot(owner, next, row.revision);
+    sendJson(response, { owner, plan: outcome.plan });
+    return;
+  }
+
   if (url.pathname === "/api/user/day-plan") {
     enforceUserSession(session);
     const store = getUserSnapshotStore();
@@ -799,7 +826,7 @@ async function handleApi(request, response, url) {
     sendJson(response, {
       ok: true,
       userId: session.userId,
-      payload: Object.fromEntries(Object.entries(snapshot?.payload || {}).filter(([key]) => key !== DayPlan.KEY)),
+      payload: Object.fromEntries(Object.entries(snapshot?.payload || {}).filter(([key]) => key !== DayPlan.KEY && key !== TravelPlan.KEY)),
       updatedAt: snapshot?.updatedAt || null,
       revision: snapshot?.revision || 0,
     });
@@ -818,6 +845,7 @@ async function handleApi(request, response, url) {
     }
     // Only the proposal API may replace proposal history. Older clients submit whole workspaces.
     delete payload[DayPlan.KEY];
+    delete payload[TravelPlan.KEY];
     const store = getUserSnapshotStore();
     const existing = await store.getSnapshot(session.userId);
     const revision = existing?.revision || 0;
@@ -826,7 +854,9 @@ async function handleApi(request, response, url) {
       throw Object.assign(new Error("Your cloud data changed. Choose which version to keep."), {
         code: "SNAPSHOT_CONFLICT", statusCode: 409, currentRevision: existing?.revision || 0 });
     }
-    if (existing?.payload?.[DayPlan.KEY]) payload[DayPlan.KEY] = existing.payload[DayPlan.KEY];
+    for (const key of [DayPlan.KEY, TravelPlan.KEY]) {
+      if (existing?.payload?.[key]) payload[key] = existing.payload[key];
+    }
     const saved = await store.upsertSnapshot(session.userId, payload, base);
     // Files no task, note or history entry mentions any more are deleted a few days later.
     attachments.scheduleSweep(session.userId);

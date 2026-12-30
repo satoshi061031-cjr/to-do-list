@@ -482,7 +482,7 @@
     );
     if (next) {
       text(view.next, `${t("Navigate", "导航")} · ${next.title}`);
-      view.next.href = `https://www.google.com/maps/dir/?${new URLSearchParams({ api: "1", destination: `${next.lat},${next.lng}`, travelmode: "transit" })}`;
+      view.next.href = `https://www.google.com/maps/dir/?${new URLSearchParams({ api: "1", destination: api.routePoint(next), travelmode: "transit" })}`;
       if (view.next.nextSibling !== view.list)
         view.list.before(view.next);
     } else view.next.remove();

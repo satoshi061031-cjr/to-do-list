@@ -234,6 +234,12 @@ Guest reminder data stays local and is never uploaded to the push API. Guest and
 
 Pending reminders/device subscriptions use SQLite (mirrored to Supabase when configured, see step 2). Include them in the existing SQLite backup/recovery process. Only the configured public VAPID key is exposed to the client; private credentials and action capabilities are never cached as API responses.
 
+## Import an itinerary from Codex
+
+With the ghostly MCP connector enabled, ask Codex to call `propose_travel_plan` with a stable `request_id`, `name`, `destination` and 1–31 consecutive `days`. Each day has a local `date` (YYYY-MM-DD) and `stops` (up to 120 total). Supply a title, optional HH:MM time and short note, and lat/lng only as a verified pair. Free days can have no stops. For example, ask “Send a three-day trip to Penang to ghostly as a Travel draft.”
+
+Open Travel in the same cloud account. The proposal itself changes no trips. Check each day and confirm in Travel. An exact date range and matching destination identify a personal trip to extend. Repeated stop names on the same day are skipped if times match or one is missing. Overlapping or ambiguous matches and mapped shared trips require review outside this import. New trips include a departure task. Undo removes only the additions. Subsequent edits to those items or new links can block removal. Drafts and receipts are available for 30 days from their last action. Reuse the request ID when retrying. An intentionally new proposal after dismissal or undo needs a fresh ID.
+
 ## Connect an AI assistant (MCP)
 
 Claude, ChatGPT and other assistants that speak the [Model Context Protocol](https://modelcontextprotocol.io) can read and change your tasks, Tally expenses and calendar reminders. Sign in, open **Toolbox → Data management → Connect an AI assistant (MCP)** and choose **Create key**. The key is shown once. Copy the connector link after its MCP check succeeds.
@@ -241,7 +247,7 @@ Claude, ChatGPT and other assistants that speak the [Model Context Protocol](htt
 - **Claude Code:** `claude mcp add --transport http dayfly https://<your-host>/api/mcp --header "Authorization: Bearer <key>"`
 - **Apps that take only a URL** (Claude or ChatGPT custom connectors): `https://<your-host>/api/mcp/k/<key>`. That address contains the key, so treat it like a password.
 
-Tools: `list_tasks`, `add_task`, `complete_task`, `update_task`, `list_expenses`, `add_expense`, `list_events` and `add_reminder`. "Today" uses the time zone recorded when the key was created. The endpoint is stateless Streamable HTTP (POST, JSON answers, protocol versions 2025-06-18, 2025-03-26 and 2024-11-05) and needs `APP_SESSION_SECRET`.
+Tools: `list_tasks`, `add_task`, `complete_task`, `update_task`, `list_expenses`, `add_expense`, `list_events`, `add_reminder`, `propose_day_plan` and `propose_travel_plan`. "Today" uses the time zone recorded when the key was created. The endpoint is stateless Streamable HTTP (POST, JSON answers, protocol versions 2025-06-18, 2025-03-26 and 2024-11-05) and needs `APP_SESSION_SECRET`.
 
 The server stores the active key identifier separately from the workspace. **Replace key** and **Turn off** take effect when the server saves the change. Reading cloud tasks works during a device sync conflict. Supabase deployments must apply `supabase/migrations/008_mcp_keys.sql` before upgrading. SQLite upgrades automatically. The migration preserves previously synced keys. Set `MCP_PUBLIC_URL` to override the advertised origin. Browser requests from other origins are refused, and failed or excessive requests are rate limited. Changes are written into the account snapshot, so a device with unsynced edits may ask which version to keep, exactly as with Tally quick add.
 

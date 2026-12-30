@@ -3,7 +3,7 @@
 (function (root) {
   const sources = root ? root.DailySpaceAgentSources : require('./agent-sources');
   const events = [];
-  const stores = new Set(['todo','calendar','notes','tally','planner','conversation','day_plan','bridge']);
+  const stores = new Set(['todo','calendar','notes','tally','planner','conversation','day_plan','travel_plan','bridge']);
   const outcomes = new Set(['ok','queued','done','denied','cancelled','failed','unknown','error','answered','applied',
     'clarify','draft','edited','undone','conflict','partial','timeout','too_large','unavailable','invalid']);
   function decision(requestId, route, kind, access, reason, allowed = [], confirm = false) {

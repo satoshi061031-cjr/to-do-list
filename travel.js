@@ -7,7 +7,7 @@
   const SHARED_POLL_MS = 2000;
 
   /**
-   * @typedef {{ id: string; day: number; title: string; note: string; lat: number; lng: number }} Stop
+   * @typedef {{ id: string; day: number; title: string; note: string; lat: number | null; lng: number | null }} Stop
    * @typedef {{ id: string; sourceId: string; kind: "flight"|"hotel"|"restaurant"; day: number; title: string; provider: string|null; startDate: string|null; endDate: string|null; startTime: string|null; endTime: string|null; location: string|null; origin: string|null; destination: string|null; confirmationCode: string|null; details: string|null }} Reservation
    * @typedef {{
    *   id: string;
@@ -15,8 +15,8 @@
    *   destination: string;
    *   startDate: string;
    *   endDate: string;
-   *   lat: number;
-   *   lng: number;
+   *   lat: number | null;
+   *   lng: number | null;
    *   zoom: number;
    *   stops: Stop[];
    *   reservations: Reservation[];
@@ -218,16 +218,24 @@
     return value && typeof value === "object" && !Array.isArray(value) ? value : {};
   }
 
+  // Explicit null coordinates preserve a named stop without inventing a map pin.
+  function unlocated(point) { return point.lat === null && point.lng === null; }
+  function routePoint(point) {
+    return unlocated(point) ? [point.title, activeTrip()?.destination].filter(Boolean).join(", ") :
+      String(point.lat) + "," + point.lng;
+  }
+
   function stopFromServer(raw) {
     if (!raw || typeof raw !== "object") return null;
     const data = objectData(raw.data);
+    const coords = data.lat === undefined && data.lng === undefined ? raw : data;
     return {
       id: typeof raw.id === "string" ? raw.id : id(),
       day: Math.max(1, Number(data.day || raw.day) || 1),
       title: String(data.title || data.name || raw.title || "Stop").slice(0, 80),
       note: String(data.note || raw.note || "").slice(0, 160),
-      lat: Number(data.lat ?? raw.lat),
-      lng: Number(data.lng ?? raw.lng),
+      lat: coords.lat == null ? null : Number(coords.lat),
+      lng: coords.lng == null ? null : Number(coords.lng),
     };
   }
 
@@ -249,8 +257,8 @@
       destination: data.destination || raw.destination || "",
       startDate: data.startDate || raw.startDate,
       endDate: data.endDate || raw.endDate,
-      lat: data.lat ?? raw.lat,
-      lng: data.lng ?? raw.lng,
+      lat: unlocated(data) ? null : data.lat ?? raw.lat,
+      lng: unlocated(data) ? null : data.lng ?? raw.lng,
       zoom: data.zoom ?? raw.zoom,
       stops: Array.isArray(raw.stops) ? raw.stops.map(stopFromServer).filter(Boolean) : [],
       reservations: Array.isArray(raw.reservations)
@@ -312,16 +320,15 @@
       destination: String(trip.destination || "").slice(0, 80),
       startDate: trip.startDate || todayIso(),
       endDate: trip.endDate || trip.startDate || todayIso(),
-      lat: Number.isFinite(trip.lat) ? trip.lat : 48.8566,
-      lng: Number.isFinite(trip.lng) ? trip.lng : 2.3522,
+      lat: unlocated(trip) ? null : Number.isFinite(trip.lat) ? trip.lat : 48.8566,
+      lng: unlocated(trip) ? null : Number.isFinite(trip.lng) ? trip.lng : 2.3522,
       zoom: Number.isFinite(trip.zoom) ? trip.zoom : 12,
       stops: Array.isArray(trip.stops)
         ? trip.stops
             .filter(
               (stop) =>
                 stop &&
-                Number.isFinite(stop.lat) &&
-                Number.isFinite(stop.lng) &&
+                (unlocated(stop) || (Number.isFinite(stop.lat) && Number.isFinite(stop.lng))) &&
                 typeof stop.title === "string"
             )
             .map((stop) => ({
@@ -329,8 +336,8 @@
               day: Math.max(1, Number(stop.day) || 1),
               title: String(stop.title).slice(0, 80),
               note: typeof stop.note === "string" ? stop.note.slice(0, 160) : "",
-              lat: Number(stop.lat),
-              lng: Number(stop.lng),
+              lat: stop.lat,
+              lng: stop.lng,
             }))
         : [],
       reservations: Array.isArray(trip.reservations)
@@ -1067,8 +1074,8 @@
   function googleDirectionsUrl(from, to) {
     const params = new URLSearchParams({
       api: "1",
-      origin: `${from.lat},${from.lng}`,
-      destination: `${to.lat},${to.lng}`,
+      origin: routePoint(from),
+      destination: routePoint(to),
       travelmode: "transit",
     });
     return `https://www.google.com/maps/dir/?${params.toString()}`;
@@ -1165,7 +1172,7 @@
     }
 
     activeStopId = stopId;
-    if (pan) map?.panTo([stop.lat, stop.lng]);
+    if (pan && !unlocated(stop)) map?.panTo([stop.lat, stop.lng]);
     updateRouteAction();
     renderStops();
     renderMapLayers();
@@ -1208,6 +1215,7 @@
     const activeLatLngs = [];
 
     ordered.forEach((stop) => {
+      if (unlocated(stop)) return;
       const dayIndex = trip.stops.filter((item) => item.day === stop.day).indexOf(stop);
       const routeIndex = routeStopIds.indexOf(stop.id);
       const selected = routeIndex >= 0 || stop.id === activeStopId;
@@ -1221,7 +1229,7 @@
       const routeLabel =
         routeIndex === 0 ? "A · " : routeIndex === 1 ? "B · " : "";
       marker.bindTooltip(
-        `${routeLabel}${desktop ? `Day ${stop.day} · ` : ""}${dayIndex + 1}. ${stop.title}`,
+        `${routeLabel}${desktop ? `Day ${stop.day} · ` : ""}${dayIndex + 1}. ${escapeHtml(stop.title)}`,
         { direction: "top" }
       );
       marker.on("click", (event) => {
@@ -1283,7 +1291,8 @@
     }
     if (switched || resetView || !lastMapTripId) {
       lastMapTripId = trip.id;
-      map.setView([trip.lat, trip.lng], trip.zoom || 12);
+      if (unlocated(trip)) map.fitWorld();
+      else map.setView([trip.lat, trip.lng], trip.zoom || 12);
     }
     const refreshSize = () => {
       if (!map || !mapIsVisible()) return;
@@ -1797,6 +1806,7 @@
   }
 
   window.DailySpaceTravel = {
+    routePoint,
     state() { const trip = activeTrip(); return { trip: trip ? structuredClone(trip) : null, day: activeDay, shared: isSharedTrip(trip), invitation: Boolean(pendingInviteToken) }; },
     preferredCompanionView,
     setCompanion(on) { companionView = Boolean(on); syncTripView(); const trip = activeTrip(); if (trip && !companionView) ensureMap(trip); },

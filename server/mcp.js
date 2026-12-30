@@ -8,6 +8,7 @@
  * the quick-add compare-and-swap retry when another device syncs in between.
  */
 const DayPlan = require("./day-plan");
+const TravelPlan = require("./travel-plan");
 const Router = require("../agent-router");
 const crypto = require("node:crypto");
 const TaskFields = require("../task-fields.js");
@@ -24,11 +25,12 @@ const CALENDAR_KEY = "calendar-app-v1";
 const PLANNER_KEY = "planner-app-v1";
 // This is the inbound MCP server. A model or caller cannot supply its own
 // permissions. Only linked reminders/boards may follow a task's new date.
-const STORES = { todo: TASKS_KEY, tally: TALLY_KEY, calendar: CALENDAR_KEY, planner: PLANNER_KEY, day_plan: DayPlan.KEY };
+const STORES = { todo: TASKS_KEY, tally: TALLY_KEY, calendar: CALENDAR_KEY, planner: PLANNER_KEY, day_plan: DayPlan.KEY, travel_plan: TravelPlan.KEY };
 const TOOL_SOURCES = {
   list_tasks: ["todo"], add_task: ["todo"], complete_task: ["todo"], update_task: ["todo", "calendar", "planner"],
   list_expenses: ["tally"], add_expense: ["tally"],
   list_events: ["calendar", "todo"], add_reminder: ["calendar", "todo"],
+  propose_travel_plan: ["travel_plan"],
   propose_day_plan: ["todo", "calendar", "day_plan"],
 };
 const PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"];
@@ -374,6 +376,7 @@ const TOOL_DEFINITIONS = [
     }, required: ["request_id"], additionalProperties: false },
     annotations: { ...ADDS, idempotentHint: true }
   },
+  TravelPlan.tool,
 ];
 
 const tools = new Map(TOOL_DEFINITIONS.map(tool => [tool.name, tool]));
@@ -499,8 +502,10 @@ function createMcp({ getSecret, getSnapshotStore, fetchRate = Expenses.defaultFe
       if (!outcome.payload) return outcome;
       const updates = project(outcome.payload);
       if (access === "draft") {
-        if (!Object.hasOwn(updates, DayPlan.KEY)) throw new ToolError("Missing draft.");
-        return { ...outcome, payload: { ...payload, [DayPlan.KEY]: updates[DayPlan.KEY] } };
+        const key = decision.intent.kind === "propose_travel_plan" ? TravelPlan.KEY : DayPlan.KEY;
+        if (!Object.hasOwn(updates, key)) throw new ToolError("Missing draft.");
+        const merged = { ...payload, [key]: updates[key] };
+        return { ...outcome, payload: DayPlan.markDraftOnly(merged, payload, revision) };
       }
       return { ...outcome, payload: { ...payload, ...updates } };
     }, calls);
@@ -535,14 +540,18 @@ function createMcp({ getSecret, getSnapshotStore, fetchRate = Expenses.defaultFe
   }
 
   const runners = {
+    async propose_travel_plan(raw, ctx) {
+      try { return await ctx.write(payload => TravelPlan.propose(payload, raw, now())); }
+      catch (error) { if (error.expose) throw new ToolError(error.message); throw error; }
+    },
     async propose_day_plan(raw, ctx) {
       const args = readArgs(raw, ["request_id", "task_ids", "earliest", "latest", "duration_minutes"]);
       const input = { requestId: args.text("request_id", { required: true, max: 80 }), ids: raw.task_ids,
         start: args.time("earliest"), end: args.time("latest"), duration: args.integer("duration_minutes", 5, 480) };
-      return ctx.write((payload, revision) => {
+      return ctx.write(payload => {
         try {
           const outcome = DayPlan.propose(payload, input, ctx.timeZone, now());
-          return { payload: outcome.payload && DayPlan.markDraftOnly(outcome.payload, payload, revision), result: { text: `Phone workbench proposal (${outcome.plan.status}): ` +
+          return { payload: outcome.payload, result: { text: `Phone workbench proposal (${outcome.plan.status}): ` +
             outcome.plan.items.map(item => `${item.start}–${item.end} ${item.title}`).join(", "), data: outcome.plan } };
         } catch (error) { if (error.expose) throw new ToolError(error.message); throw error; }
       });
@@ -800,7 +809,7 @@ function createMcp({ getSecret, getSnapshotStore, fetchRate = Expenses.defaultFe
   function instructions(ctx) {
     return `ghostly is the owner's personal workbench. These tools read and change their tasks, Tally expenses and calendar reminders. ` +
       `Dates are YYYY-MM-DD and times HH:MM (24-hour) in the owner's time zone, ${ctx.timeZone}; today is ${ctx.today}. ` +
-      `For arranging today's work use propose_day_plan, then let the owner confirm on their phone. Use list_tasks to find a task's id. Changes reach the owner's devices when they next sync.`;
+      `Use propose_travel_plan to send a travel draft for the owner to confirm in Travel. For arranging today's work use propose_day_plan, then let the owner confirm on their phone. Use list_tasks to find a task's id. Changes reach the owner's devices when they next sync.`;
   }
 
   const success = (id, result) => ({ jsonrpc: "2.0", id, result });
@@ -810,7 +819,7 @@ function createMcp({ getSecret, getSnapshotStore, fetchRate = Expenses.defaultFe
     if (typeof params.name !== "string" || !params.name) return failure(id, -32602, "Invalid params: tools/call needs a tool name.");
     const name = params.name;
     const tool = tools.get(name);
-    const access = tool?.annotations.readOnlyHint ? "read" : name === "propose_day_plan" ? "draft" : "write";
+    const access = tool?.annotations.readOnlyHint ? "read" : ["propose_day_plan", "propose_travel_plan"].includes(name) ? "draft" : "write";
     const args = params.arguments === undefined ? {} : params.arguments;
     const authorized = Boolean(tool && Object.hasOwn(runners, name) && Object.hasOwn(TOOL_SOURCES, name));
     const taskOnly = name === "update_task" && args && !Object.hasOwn(args, "due_date") && !Object.hasOwn(args, "due_time");

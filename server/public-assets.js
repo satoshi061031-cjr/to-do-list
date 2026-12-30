@@ -66,6 +66,7 @@ module.exports = [
   "quick-task.js",
   "task-actions.js",
   "travel-tools.js",
+  "travel-plan.js",
   "device-route.js",
   "todo-mobile.js",
   "i18n.js",
