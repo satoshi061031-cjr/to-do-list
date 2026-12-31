@@ -113,5 +113,124 @@ test('mail timeout and cancellation recovery', { timeout: 60000 }, async t => {
     assert.equal(await page.locator('#mail-booking-source').textContent(), 'Fresh booking confirmation');
   });
 
+  async function followPage({status='online',wrongOwner=false}={}) {
+    const page=await pageFor();
+    const example = {id:'interview',receivedAt:new Date().toISOString(),subject:'Design review',snippet:'Please confirm a time by Friday. Unrelated private details.',from:'Alice <private@example.test>'};
+    const followUp = {action:'reply',evidence:'Please confirm a time by Friday.',deadline:'Friday'};
+    const calls=[];
+    await page.route('**/api/mail/accounts/personal/digest?*',route=>json(route,{
+      messages:[example,message], summarized:true, digest:'Other text',
+      important:[{id:example.id,reason:'A reply is due',source:'ai',followUp},{id:message.id,reason:'Recent',source:'rules'}],
+    }));
+    await page.route('**/api/bridge/phone/*',async route=>{
+      const request=route.request(), body=request.postDataJSON();
+      calls.push({body,owner:request.headers()['x-dayfly-workspace-owner'],op:request.url().split('/').pop()});
+      const scope={ok:true,status,owner:wrongOwner?'foreign':user.userId,name:'Test Mac',link:'test-link'};
+      if (body.prompt) return json(route,{...scope,active:'new-chat',jobs:[{chat:'new-chat',id:'job1',state:'queued'}]});
+      return json(route,{...scope,jobs:body.id?[{chat:'new-chat',id:'job1',state:'done',reply:'Friday at 2 pm works for me. Does that suit you?'}]:[]});
+    });
+    await page.goto(base+'/mail.html',{waitUntil:'load'});
+    await page.locator('[data-follow-mail]').waitFor({state:'visible'});
+    return {page,calls};
+  }
+
+  await t.test('one suggested mail, preview and cancel make no write, double approval sends only reviewed text in a new text-only chat', async()=>{
+    const {page,calls}=await followPage();
+    const suggestion=page.locator('[data-follow-mail]');
+    assert.equal(await suggestion.count(),1);
+    assert.equal(calls.length,0);
+    await suggestion.click();
+    const confirm=page.locator('#mail-follow-confirm:enabled');
+    await confirm.waitFor({state:'visible'});
+    const prompt=await page.locator('#mail-follow-prompt').textContent();
+    assert.match(prompt,/Please confirm a time by Friday/);
+    assert.doesNotMatch(prompt,/private|Hotel|Other text|Alice/);
+    assert.deepEqual(calls.map(r=>r.body),[{home:true}]);
+    if(process.env.UI_CAPTURE_DIR) await page.screenshot({path:process.env.UI_CAPTURE_DIR+'/mail-preview.png',animations:'disabled'});
+    await page.locator('#mail-follow-dismiss').click();
+    await page.locator('#mail-detail-close').click();
+    assert.equal(calls.filter(r=>r.op==='send').length,0);
+    await suggestion.click();
+    await confirm.waitFor({state:'visible'});
+    await confirm.evaluate(button=>{button.click();button.click();});
+    await page.locator('#mail-follow-status').filter({hasText:'preparing'}).waitFor({state:'visible'});
+    await page.clock.runFor(1900);
+    await page.locator('#mail-follow-status').filter({hasText:'Not sent'}).waitFor({state:'visible'});
+    assert.match(await page.locator('#mail-follow-status').textContent(),/Friday at 2 pm/);
+    const sends=calls.filter(r=>r.op==='send');
+    assert.equal(sends.length,1);
+    const {nonce,...fields}=sends[0].body;
+    assert.match(nonce,/^[0-9a-f-]{36}$/);
+    assert.deepEqual(fields,{prompt,home:true,link:'test-link',projectTask:false});
+    assert.deepEqual(calls.at(-1).body,{home:true,link:'test-link',id:'job1',chat:'new-chat'});
+    assert.ok(calls.every(r=>r.owner===user.userId));
+    if(process.env.UI_CAPTURE_DIR) await page.screenshot({path:process.env.UI_CAPTURE_DIR+'/mail-draft.png',animations:'disabled'});
+    await page.locator('#mail-detail-close').click();
+    assert.equal(await page.locator('#mail-follow-status').textContent(),'');
+    await suggestion.click();
+    await confirm.click();
+    await page.locator('#mail-follow-status').filter({hasText:'preparing'}).waitFor({state:'visible'});
+    assert.equal(calls.at(-1).body.nonce,nonce);
+    await page.evaluate(()=>{localStorage.removeItem('daily-space-auth-v1');window.dispatchEvent(new CustomEvent('daily-space-auth-updated'));});
+    await page.clock.runFor(2000);
+    assert.equal(await page.locator('#mail-follow-status').textContent(),'');
+    assert.equal(await page.locator('#mail-follow-prompt').textContent(),'');
+    assert.equal(calls.filter(r=>r.body.id).length,1);
+  });
+
+  await t.test('changed or spent mail cannot redispatch automatically or imply that another job is running',async()=>{
+    const {page}=await followPage();
+    let attempts=0;
+    await page.route('**/api/bridge/phone/send',route=>{
+      attempts++;
+      return route.fulfill({status:409,json:{ok:false,code:'CHANGED'}});
+    });
+    await page.locator('[data-follow-mail]').click();
+    await page.locator('#mail-follow-confirm').click();
+    await page.locator('#mail-follow-status').filter({hasText:'No new draft requested'}).waitFor();
+    await page.clock.runFor(7000);
+    assert.equal(attempts,1);
+    assert.equal(await page.locator('#mail-follow-confirm').isVisible(),false);
+    assert.ok(await page.locator('#mail-follow-pair').isVisible());
+  });
+
+  for (const stage of ['preview','poll']) {
+    await t.test('stale mail account during '+stage+' stops without implying a duplicate or retrying',async()=>{
+      const {page,calls}=await followPage();
+      let conflicts=0;
+      await page.route('**/api/bridge/phone/state',route=>{
+        if(stage==='poll' && !route.request().postDataJSON().id) return route.fallback();
+        conflicts++;
+        return route.fulfill({status:409,json:{ok:false,code:'CHANGED'}});
+      });
+      await page.locator('[data-follow-mail]').click();
+      const status=page.locator('#mail-follow-status');
+      if(stage==='poll'){
+        await page.locator('#mail-follow-confirm').click();
+        await status.filter({hasText:'preparing'}).waitFor();
+        await page.clock.runFor(1900);
+      }
+      await page.locator('#mail-follow-pair').waitFor();
+      const label=await status.textContent();
+      assert.match(label,/account changed/i);
+      assert.match(label,stage==='preview'?/nothing shared/i:/result unconfirmed/i);
+      assert.doesNotMatch(label,/already requested|no new draft|Friday/i);
+      await page.clock.runFor(7000);
+      assert.equal(conflicts,1);
+      assert.equal(calls.filter(r=>r.op==='send').length,stage==='preview'?0:1);
+      assert.equal(await page.locator('#mail-follow-confirm').isVisible(),false);
+    });
+  }
+
+  await t.test('offline or mismatched owner prevents any Bridge mail dispatch',async()=>{
+    for(const options of [{status:'offline'},{wrongOwner:true}]){
+      const {page,calls}=await followPage(options);
+      await page.locator('[data-follow-mail]').click();
+      await page.locator('#mail-follow-pair').waitFor({state:'visible'});
+      assert.equal(await page.locator('#mail-follow-confirm').isEnabled(),false);
+      assert.deepEqual(calls.map(row=>row.op),['state']);
+    }
+  });
+
   assert.deepEqual(errors, [], 'No browser JavaScript errors');
 });

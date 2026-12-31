@@ -929,8 +929,9 @@
 
       await fetch("/api/mail/accounts/disconnect-linked", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-Dayfly-Workspace-Owner": email },
         body: JSON.stringify({ provider, email }),
+        signal: AbortSignal.timeout(10000),
       });
     }
 
@@ -1053,14 +1054,28 @@
       logoutButton.addEventListener("click", async function () {
         logoutButton.setAttribute("disabled", "true");
         try {
-          await disconnectLinkedMailbox(readAuthState());
-          await fetch("/api/auth/logout", { method: "POST" });
-        } catch (_) {
-          /* best-effort signout sync */
-        } finally {
+          const auth = readAuthState();
+          const owner = auth?.email?.trim().toLowerCase();
+          await disconnectLinkedMailbox(auth).catch(() => {});
+          if (owner && owner !== readAuthState()?.email?.trim().toLowerCase()) return;
+          const response = await fetch("/api/auth/logout", {
+            method: "POST", headers: owner ? { "X-Dayfly-Workspace-Owner": owner } : {},
+            signal: AbortSignal.timeout(15000),
+          }).catch(() => null);
+          const revoked = owner && response?.ok ? await response.json().catch(() => null) : null;
+          if (owner && owner !== readAuthState()?.email?.trim().toLowerCase()) return;
+          if (owner && response?.status === 401) {
+            window.alert(t("Session expired. Signing out on this device only. Sign in again and unlink your Mac in Bridge to revoke access.",
+              "登录已过期，仅退出本机。Bridge 撤权未确认，请重新登录后在 Bridge 解除 Mac 绑定。"));
+          } else if (owner && revoked?.bridgeRevoked !== true) {
+            window.alert(t("Sign-out and Bridge revocation could not be confirmed. Please reconnect and retry.",
+              "还未确认退出和 Bridge 撤权，请联网后重试。"));
+            return;
+          }
           clearAuthState();
           renderAuth();
           closeModal();
+        } finally {
           logoutButton.removeAttribute("disabled");
         }
       });

@@ -97,14 +97,18 @@ const receiptScanner = require("./receipt-scan").createReceiptScanner();
 const attachments = require("./attachments").createAttachments({ getSnapshotStore: getUserSnapshotStore });
 const { createMcp, serverOrigins } = require("./mcp");
 const ProjectMcp = require("./project-mcp");
+const bridge = require('./ghostly-bridge').createBridge(getDb(), {
+  store: require('./bridge-store').configuredStore(),
+});
 const mcp = createMcp({
-  bridgeBusy: (owner,board,card)=>bridge.run("phone",owner,"planboard",{board}).cards.some(
+  bridgeBusy: async (owner,board,card)=>(await bridge.run("phone",owner,"planboard",{board})).cards.some(
     row=>row.card===card && ["running","queued","cancelling","unknown","review","accepted"].includes(row.state)),
   getSecret: getSessionSecret, getSnapshotStore: getUserSnapshotStore });
 const mcpPublicUrl = () => process.env.MCP_PUBLIC_URL || process.env.MAIL_OAUTH_BASE_URL || process.env.RENDER_EXTERNAL_URL || "";
 const mcpOrigins = request => serverOrigins(request, mcpPublicUrl());
-const bridge = require('./ghostly-bridge').createBridge(getDb());
-const bridgeCleanup = setInterval(bridge.expire, 60000);
+const bridgeCleanup = setInterval(async () => {
+  try { await bridge.expire(); } catch { console.error('Bridge cleanup unavailable.'); }
+}, 60000);
 bridgeCleanup.unref();
 // Background reminders also survive a wiped SQLite file through a Supabase copy (when configured).
 let reminderBackup = null;
@@ -787,9 +791,10 @@ async function handleApi(request, response, url) {
   }
 
   if (method === "POST" && url.pathname === "/api/auth/logout") {
-    if (session?.userId) { bridge.clear(session.userId); reminderStore.revokeOwner(session.userId); }
+    const bridgeRevoked = Boolean(session?.userId && session.userId !== "guest");
+    if (bridgeRevoked) { await bridge.clear(session.userId); reminderStore.revokeOwner(session.userId); }
     clearSessionCookie(response);
-    sendJson(response, { ok: true });
+    sendJson(response, { ok: true, bridgeRevoked });
     return;
   }
 
@@ -924,7 +929,7 @@ async function handleApi(request, response, url) {
     const userId = session.userId;
     await getUserSnapshotStore().setMcpKey(userId, null);
     watchSpending.revoke(userId);
-    bridge.purge(userId);
+    await bridge.purge(userId);
     reminderStore.revokeOwner(userId);
     const mail = removeAllMailAccountsForUser(userId);
     const snapshot = await getUserSnapshotStore().deleteSnapshot(userId);

@@ -19,8 +19,7 @@ function deviceKey(value){
   }
   invalid();
 }
-function createBridge(db, { now = Date.now } = {}) {
-  const attempts = createAgentLimiter({now, clientLimit:15, ipLimit:60});
+function createLocalState(db, { now = Date.now } = {}) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS bridge_links (
       owner TEXT PRIMARY KEY, id TEXT UNIQUE NOT NULL, pairing TEXT UNIQUE, verification TEXT,
@@ -31,7 +30,14 @@ function createBridge(db, { now = Date.now } = {}) {
       chat TEXT NOT NULL, nonce TEXT NOT NULL, prompt TEXT NOT NULL, created INTEGER NOT NULL,
       state TEXT NOT NULL, started INTEGER, reply TEXT, UNIQUE(link,nonce)
     );
+    CREATE TABLE IF NOT EXISTS bridge_spent (
+      link TEXT NOT NULL REFERENCES bridge_links(id) ON DELETE CASCADE,
+      nonce TEXT NOT NULL, PRIMARY KEY(link,nonce)
+    );
     CREATE INDEX IF NOT EXISTS bridge_history ON bridge_jobs(link,created);
+    CREATE TRIGGER IF NOT EXISTS bridge_spend_nonce BEFORE DELETE ON bridge_jobs
+      WHEN EXISTS (SELECT 1 FROM bridge_links WHERE id=OLD.link)
+      BEGIN INSERT OR IGNORE INTO bridge_spent VALUES(OLD.link, OLD.nonce); END;
     CREATE INDEX IF NOT EXISTS bridge_retention ON bridge_jobs(created);
     CREATE UNIQUE INDEX IF NOT EXISTS bridge_busy ON bridge_jobs(link) WHERE state IN ('queued','running');
   `);
@@ -59,10 +65,10 @@ function createBridge(db, { now = Date.now } = {}) {
   function expire() {
     planner.expire();
     db.prepare('DELETE FROM bridge_links WHERE expires<=?').run(now());
-    // Trust never extends the retention of personal chat transcripts.
-    db.prepare("DELETE FROM bridge_jobs WHERE created<=? AND state NOT IN ('queued','running')").run(now()-sessionMs);
     db.prepare(`UPDATE bridge_jobs SET state='expired' WHERE
       (state='queued' AND created<=?) OR (state='running' AND started<=?)`).run(now()-minute,now()-3*minute);
+    // Trust never extends the retention of personal chat transcripts.
+    db.prepare("DELETE FROM bridge_jobs WHERE created<=? AND state NOT IN ('queued','running')").run(now()-sessionMs);
   }
   function view(owner, scope) {
     const link = get(owner);
@@ -121,6 +127,8 @@ function createBridge(db, { now = Date.now } = {}) {
         if (existing.projectTask!==projectTask || body.prompt.trim()!==existing.prompt || (body.chat && body.chat!==existing.chat)) invalid('CHANGED',409);
         return {...view(owner,{home:body.home,link:link.id,chat:existing.chat,id:existing.id}),active:existing.chat};
       }
+      // A forgotten or aged-out prompt must not make its request reusable.
+      if (db.prepare('SELECT 1 FROM bridge_spent WHERE link=? AND nonce=?').get(link.id,body.nonce)) invalid('CHANGED',409);
       if (planner.busy(owner)) invalid('BUSY',409);
       if (!online(link)) invalid('OFFLINE',409);
       if (body.chat != null) {
@@ -248,6 +256,12 @@ function createBridge(db, { now = Date.now } = {}) {
       throw error;
     }
   }
+  return {clear,run,expire,purge:owner=>{clear(owner);planner.clear(owner);}};
+}
+
+function createBridge(db, { now = Date.now, store } = {}) {
+  const attempts = createAgentLimiter({now, clientLimit:15, ipLimit:60});
+  const backend=store ? store.bind(createLocalState) : createLocalState(db,{now});
   async function handle(req,res,path,session,{readJson,sendJson,origins,getUserSnapshotStore}) {
     const h=req.headers;
     let release;
@@ -265,6 +279,7 @@ function createBridge(db, { now = Date.now } = {}) {
       if (['pair','confirm','redeem','resume','challenge','send','planstart'].includes(op)) release=attempts.acquire(req.socket.remoteAddress,session?.userId);
       const body=await readJson(req,40000);
       const checkedRun=async()=>{
+        let snapshotRevision;
         if(kind==='phone' && op==='planstart'){
           // Check the synced card and exclude a simultaneous MCP claim.
           const snapshot=await getUserSnapshotStore().getSnapshot(session.userId,false);
@@ -272,8 +287,9 @@ function createBridge(db, { now = Date.now } = {}) {
           const source=require('./snapshot-values').readStore(snapshot?.payload||{},'planner-app-v1');
           const title=require('../agent-sources').plannerCardTitle(source,body?.board,body?.card);
           if(!title||title!==body.title) invalid('CHANGED',409);
+          snapshotRevision=snapshot.revision;
         }
-        return run(kind,kind==='phone'?session.userId:h.authorization||'',op,body);
+        return backend.run(kind,kind==='phone'?session.userId:h.authorization||'',op,body,snapshotRevision);
       };
       const data=kind==='phone' && op==='planstart'
         ? await require('./project-mcp').withCard(session.userId,body?.board,body?.card,checkedRun)
@@ -283,6 +299,6 @@ function createBridge(db, { now = Date.now } = {}) {
       return sendJson(res,{ok:false,code:e.statusCode ? e.code || 'INVALID':'UNAVAILABLE'},e.statusCode||503);
     } finally { release?.(); }
   }
-  return {handle,clear,run,expire,purge:owner=>{clear(owner);planner.clear(owner);}};
+  return {handle,...backend};
 }
-module.exports={createBridge};
+module.exports={createBridge,createLocalState};

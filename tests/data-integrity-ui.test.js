@@ -302,6 +302,44 @@ test('data integrity and recovery workflows', { timeout: 120000 }, async t => {
     assert.equal(stored.todos.some(task=>task.id==='bob-private'),true);
   });
 
+  await t.test('unconfirmed Bridge revocation on sign-out is visible and retryable',async()=>{
+    const page=await pageFor({viewport:{width:1280,height:850}});
+    const email='bridge-retry@example.com';
+    await signedApi(page,{provider:'Google',email,label:'Retry'});
+    const messages=[],owners=[];
+    page.on('dialog',async dialog=>{messages.push(dialog.message());await dialog.accept();});
+    await page.route('**/api/mail/accounts/disconnect-linked',route=>json(route,{},503));
+    await page.route('**/api/auth/logout',route=>{
+      owners.push(route.request().headers()['x-dayfly-workspace-owner']);
+      return json(route,{bridgeRevoked:owners.length===2},owners.length===1?503:200);
+    });
+    await page.goto(base+'/todo.html',{waitUntil:'load'});
+    await page.locator('.sidebar-auth-entry').first().evaluate(button=>button.click());
+    const signout=page.locator('.auth-logout');
+    await signout.click();
+    await page.locator('.auth-logout:enabled').waitFor({state:'visible'});
+    assert.match(messages.join(' '),/Bridge/);
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('daily-space-auth-v1'))?.email),email);
+    await signout.click();
+    await page.waitForFunction(()=>!localStorage.getItem('daily-space-auth-v1'));
+    assert.deepEqual(owners,[email,email]);
+  });
+
+  await t.test('expired sign-in ends local access and explicitly tells the owner how to revoke the Mac',async()=>{
+    const page=await pageFor({viewport:{width:1280,height:850}});
+    const email='bridge-expired@example.com';
+    await signedApi(page,{provider:'Google',email,label:'Expired'});
+    const messages=[];
+    page.on('dialog',async dialog=>{messages.push(dialog.message());await dialog.accept();});
+    await page.route('**/api/mail/accounts/disconnect-linked',route=>json(route,{},401));
+    await page.route('**/api/auth/logout',route=>json(route,{},401));
+    await page.goto(base+'/todo.html',{waitUntil:'load'});
+    await page.locator('.sidebar-auth-entry').first().evaluate(button=>button.click());
+    await page.locator('.auth-logout').click();
+    await page.waitForFunction(()=>!localStorage.getItem('daily-space-auth-v1'));
+    assert.match(messages.join(' '),/Session expired.*unlink your Mac in Bridge/);
+  });
+
   await t.test('storage failure during logout hides the previous account and keeps a reachable recovery path',async()=>{
     const page=await pageFor({isMobile:true,hasTouch:true});
     await signedApi(page,{provider:'Google',email:'logout@example.com',label:'Reader'});

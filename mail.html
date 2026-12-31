@@ -247,6 +247,16 @@
         <div class="mail-detail-body">
           <p class="mail-detail-from" id="mail-detail-from" data-i18n-ignore></p>
           <p class="mail-detail-time" id="mail-detail-time" data-i18n-ignore></p>
+          <section id="mail-follow-up" data-i18n-ignore hidden>
+            <h3 id="mail-follow-title"></h3>
+            <p id="mail-follow-prompt"></p>
+            <p id="mail-follow-status" role="status" aria-live="polite"></p>
+            <div class="mail-follow-actions">
+              <button type="button" class="btn btn-ghost" id="mail-follow-dismiss"></button>
+              <a href="tools.html#ghostly-bridge" id="mail-follow-pair" hidden></a>
+              <button type="button" class="btn btn-primary" id="mail-follow-confirm" disabled></button>
+            </div>
+          </section>
           <section id="mail-detail-summary-section" hidden>
             <h3>Summary</h3>
             <p id="mail-detail-summary" data-i18n-ignore></p>

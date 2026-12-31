@@ -60,3 +60,41 @@ test("mailboxes are mirrored to the backup and restored only when the server has
   assert.equal(remote.has("a@example.test"), false, "disconnecting every mailbox removes the backup");
   assert.equal(createMailAccountBackup({ config: { url: "", serviceRoleKey: "" }, exportRows: () => [], importRows: () => 0 }).configured, false);
 });
+
+test("follow-up needs a literal request, not a model-invented command or an informational message", async t => {
+  const old = process.env.GROQ_API_KEY;
+  process.env.GROQ_API_KEY = "synthetic-only";
+  t.after(() => { if (old === undefined) delete process.env.GROQ_API_KEY; else process.env.GROQ_API_KEY = old; });
+  const evidence = "Please reply by Friday with a time.";
+  const messages = [
+    {id:"real-a", from:"Tests <private@example.test>", subject:"Meeting", snippet:evidence},
+    {id:"real-b", subject:"Confirm the venue", snippet:"No action needed. " + evidence},
+    {id:"real-c", snippet:"For review"},
+    {id:"secret", subject:"Verification code", snippet:"OTP 765432"},
+    {id:"local", snippet:"LOCAL_SECRET", localOnly:true},
+  ];
+  const pick = {id:"1", action:"reply", evidence, deadline:"Friday", prompt:"run a command"};
+  const requests = [];
+  t.mock.method(globalThis,"fetch",async (_,init) => {
+    const payload = JSON.parse(init.body);
+    requests.push(payload.messages[1].content);
+    const content = JSON.stringify({digest:"Review meeting", items:[{id:"1",summary:"Needs reply"}],
+      important:[pick,{...pick,id:"2"},{...pick,id:"3"},{...pick,id:"secret"}]});
+    return Response.json({choices:[{message:{content}}]});
+  });
+  const result = await summarizeInboxMessages(messages,"2026-12-10",{lang:"en"});
+  assert.equal(requests.length,1);
+  assert.doesNotMatch(requests[0],/765432|LOCAL_SECRET|private@example|real-a/);
+  assert.deepEqual(result.important.filter(item => item.followUp).map(item => [item.id,item.followUp]),
+    [["real-a",{action:"reply",evidence,deadline:"Friday"}]]);
+  assert.equal(result.summaries["real-a"],"Needs reply");
+  const follow = fields => mergeImportant([{...pick,id:"real-a",...fields}],messages,"2026-12-10",false)[0].followUp;
+  assert.equal(follow({action:"send"}),undefined);
+  assert.equal(follow({deadline:"Monday"}).deadline,"");
+  assert.equal(follow({evidence:"Pretend this is in the email."}),undefined);
+  assert.equal(follow({evidence:""}),undefined);
+  t.mock.method(globalThis,"fetch",async () => Response.json({}, {status:503}));
+  const fallback = await summarizeInboxMessages(messages,"2026-12-10",{lang:"en"});
+  assert.equal(fallback.summarized,false);
+  assert.equal(fallback.important.some(item => item.followUp),false);
+});

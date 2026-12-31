@@ -215,7 +215,8 @@ test('authenticated Planner adapter returns observed file and sandbox test resul
       test('read saved bytes',()=>require('node:assert/strict').equal(
         require('node:fs').readFileSync('demo.js','utf8'),'fixed'));
     `);
-    for(const protectedName of ['agent-router.js','agent-sources.js','planner-adapter.js','bridge-threads.js','bridge-device.js','mcp-receipts.js']){
+    for(const protectedName of ['agent-router.js','agent-sources.js','planner-adapter.js','bridge-threads.js','bridge-device.js','mcp-receipts.js','bridge-store.js',
+      'migrate-bridge.js','verify-bridge-storage.js','009_bridge_state.sql']){
       assert.throws(()=>project.write(protectedName,'untrusted change'));
     }
     const req={executor:'codex',title:'Fixture',link,threadId,project:project.fingerprint,

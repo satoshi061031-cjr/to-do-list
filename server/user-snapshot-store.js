@@ -131,7 +131,7 @@ function createSnapshotStore(options = {}) {
     return migrate ? migrateLegacySnapshot(id) : null;
   }
 
-  async function saveSnapshot(userId, rawPayload, baseRevision = 0) {
+  async function saveSnapshot(userId, rawPayload, baseRevision = 0, guard) {
     const id = normalizeUserId(userId);
     if (!id) throw snapshotError("userId is required.", 400);
     if (!Number.isSafeInteger(baseRevision) || baseRevision < 0) {
@@ -141,7 +141,8 @@ function createSnapshotStore(options = {}) {
     if (!supabase) return sqliteUpsert(id, payload, baseRevision);
 
     // The database performs compare-and-swap atomically, including first creation.
-    const { data, error } = await supabase.rpc("save_user_snapshot", {
+    const { data, error } = await supabase.rpc(guard ? "bridge_publish_v1" : "save_user_snapshot", {
+      ...(guard ? {p_board: guard.board, p_card: guard.card} : {}),
       p_user_id: id, p_payload: payload, p_base_revision: baseRevision,
     });
     if (error) throw snapshotError(`Supabase write failed: ${error.message}`, 502);
@@ -200,8 +201,8 @@ function createSnapshotStore(options = {}) {
       }
     },
     getSnapshot,
-    async upsertSnapshot(userId, payload, revision) {
-      const saved = await saveSnapshot(userId, payload, revision);
+    async upsertSnapshot(userId, payload, revision, guard) {
+      const saved = await saveSnapshot(userId, payload, revision, guard);
       commits.emit("snapshot:" + normalizeUserId(userId));
       commits.emit("saved", normalizeUserId(userId), payload);
       return saved;

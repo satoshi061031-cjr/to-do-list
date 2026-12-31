@@ -140,7 +140,7 @@ Never expose the service role key in the browser. Without Supabase, the server f
 
 Personal snapshot writes require `baseRevision` (0 for first creation); GET and successful PUT return the current `revision`. A stale write returns HTTP 409 with `code: SNAPSHOT_CONFLICT`, and the app keeps local edits until you choose **Keep this device** or **Use cloud**. Missing revisions return HTTP 428 so old cached clients cannot silently overwrite new data; refresh those clients. SQLite schema upgrades run automatically at startup. Supabase needs the SQL migration above.
 
-Supabase currently stores **personal snapshots only**. Mail token records, shared workspaces/boards, notifications, and shared trips still use SQLite. Supabase does not remove their need for persistent disk and backups.
+Supabase deployments now require `supabase/migrations/009_bridge_state.sql` for Bridge trust, thread grants, execution receipts and guarded project publication. Follow the [Bridge cutover guide](docs/planner-bridge-v1.md#bridge-storage-and-upgrade) before replacing the old disk. Do not serve both versions during the switch. With Supabase enabled, an outage cannot restore a stale local grant. Other features still use SQLite, including shared workspaces and shared trips, so keep the persistent disk and backups.
 
 ## Environment
 

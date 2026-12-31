@@ -67,8 +67,7 @@ function guardLinkedDates(payload, value) {
     }
   }
 }
-// Bridge uses the local device queue. Serialise its snapshot check and
-// synchronous queue mutation with the publication CAS on this server.
+// Exclude competing operations on this server while the store checks the card.
 const reservations=new Set();
 async function withCard(owner,board,card,action) {
   if (!idOK(board) || !idOK(card)) throw error('Invalid project card.',400);
@@ -161,14 +160,14 @@ function createProjectMcp({getSecret,getSnapshotStore,now,bridgeBusy=()=>false})
       if (!boardOf(data,board)) throw keyId?denied():error('Sync this personal project first.',404);
       if (!s) { s={board,cards:[],clients:[]}; state.spaces.push(s); }
       const record=receipt?.(payload,claim?s.cards.find(c=>c.id===claim)?.version:undefined);
-      const {result,write,complete}=change(s,data,now());
+      const {result,write,complete,guard}=await change(s,data,now());
       if (!write) return result;
       const privatePayload=writeStore(payload,KEY,state);
       // An acceptance also changes the visible planner. Never rebase a stale
       // browser snapshot across it as though it were a private-only revision.
       const next=complete ? writeStore(privatePayload,PLANNER,data)
         : markDraftOnly(privatePayload,payload,row.revision);
-      try { await store.upsertSnapshot(userId,record?record(next):next,row.revision); return result; }
+      try { await store.upsertSnapshot(userId,record?record(next):next,row.revision,guard?{board,card:guard}:undefined); return result; }
       catch(e) {
         if(e.statusCode===413) throw error('Your ghostly account has reached its storage limit, so nothing was saved.',413);
         if(e.code!=='SNAPSHOT_CONFLICT') throw e;
@@ -185,7 +184,7 @@ function createProjectMcp({getSecret,getSnapshotStore,now,bridgeBusy=()=>false})
     return op==='card' && b.action==='publish' ? withCard(userId,board,b.cardId,update) : update();
   }
   function manageOperation(userId,board,op,b) {
-    return transaction({userId,board},(s,data,time)=>{
+    return transaction({userId,board},async (s,data,time)=>{
       if (op==='summary' || op==='review') {
         // The idle home only needs enough to match review IDs to local titles.
         const cards=s.cards.filter(c=>c.status==='review' && c.shared && entryOf(data,board,c.id)?.title===c.title)
@@ -213,7 +212,7 @@ function createProjectMcp({getSecret,getSnapshotStore,now,bridgeBusy=()=>false})
           s.cards.push(c);
         }
         if (c.status==='accepted') throw error('Already accepted.');
-        if (b.action==='publish' && c.status==='queued' && !bridgeBusy(userId,board,c.id)) {
+        if (b.action==='publish' && c.status==='queued' && !(await bridgeBusy(userId,board,c.id))) {
           c.shared=true;
         } else if (b.action==='private' && c.status==='queued') unshare(c);
         else if (b.action==='release' && c.status==='running') {
@@ -231,7 +230,7 @@ function createProjectMcp({getSecret,getSnapshotStore,now,bridgeBusy=()=>false})
         } else throw error('Action unavailable.');
         event(c,b.action,time);
       } else if (op!=='get') throw error('Unknown action.',400);
-      return {write:op!=='get',complete:op==='card' && b.action==='accept',result:{owner:userId,board,token,suffix:s.suffix||null,generation:s.generation,
+      return {guard:op==='card' && b.action==='publish'?b.cardId:null,write:op!=='get',complete:op==='card' && b.action==='accept',result:{owner:userId,board,token,suffix:s.suffix||null,generation:s.generation,
         clients:s.clients.filter(r=>time-r.at<7*86400000),cards:s.cards.map(c=>projection(c,true))}};
     });
   }
@@ -245,7 +244,7 @@ function createProjectMcp({getSecret,getSnapshotStore,now,bridgeBusy=()=>false})
     });
   }
   function execute(key,name,args,receipt) {
-    return transaction(key,(s,data,time)=>{
+    return transaction(key,async (s,data,time)=>{
       const visible=c=>{
         const entry=entryOf(data,s.board,c.id);
         return c.shared && entry && c.title===entry.title && (!entry.completed||c.status==='accepted');
@@ -262,7 +261,7 @@ function createProjectMcp({getSecret,getSnapshotStore,now,bridgeBusy=()=>false})
       if (!c || !visible(c)) throw error('Card unavailable.');
       let claimId;
       if (name==='claim_project_card') {
-        if (c.status!=='queued' || bridgeBusy(key.userId,s.board,c.id)) throw error('Card unavailable.');
+        if (c.status!=='queued' || await bridgeBusy(key.userId,s.board,c.id)) throw error('Card unavailable.');
         c.agentName=text(args.agentName,48);
         claimId=crypto.randomBytes(24).toString('base64url');
         c.proof=digest(claimId); c.claimedAt=time; c.status='running'; c.progress='';
@@ -277,7 +276,7 @@ function createProjectMcp({getSecret,getSnapshotStore,now,bridgeBusy=()=>false})
         } else throw error('No such capability.',403);
       }
       observed(s,c.agentName,time);
-      return {write:true,result:{card:projection(c),claimId}};
+      return {guard:claimId?c.id:null,write:true,result:{card:projection(c),claimId}};
     },receipt,name==='claim_project_card'?args.cardId:null);
   }
   return {manage,execute,authenticate,initialize,tools};

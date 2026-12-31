@@ -759,3 +759,24 @@ body.mail-booking-open {
 .mail-important-body .mail-row-meta { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-sm); min-width: 0; }
 .mail-important-body .mail-message-from { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mail-important-body .mail-message-time { flex-shrink: 0; }
+
+.mail-follow-link, .mail-follow-actions a {
+  min-height: var(--touch-target);
+  padding: var(--space-sm) var(--space-md);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--type-meta-size);
+  font-weight: var(--type-action-weight);
+  text-align: start;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.mail-follow-link:hover, .mail-follow-link:focus-visible { background: var(--surface-soft); }
+.mail-follow-link:focus-visible, .mail-follow-actions :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.mail-follow-actions { display: flex; align-items: center; justify-content: end; flex-wrap: wrap; gap: var(--space-sm); }
+.mail-follow-actions [hidden], #mail-follow-up[hidden] { display: none; }
+#mail-follow-up { padding: var(--space-md); border-radius: var(--radius-md); background: var(--surface-soft); }
+#mail-follow-up #mail-follow-status { margin-block: var(--space-sm); font-size: var(--type-meta-size); color: var(--text-muted); }
+#mail-follow-up #mail-follow-status.is-draft { font-size: var(--type-body-size); color: var(--text); }

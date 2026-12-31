@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dayfly-v394-bridge-recovery';
+const CACHE_NAME = 'dayfly-v396-bridge-mail';
 const SCOPE_PATH = new URL(self.registration.scope).pathname.replace(/\/$/, '');
 const withScope = (path) => `${SCOPE_PATH}${path}`;
 const urlsToCache = [
